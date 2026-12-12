@@ -1,32 +1,55 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Homes } from '@/components/home-card';
-import { pub, type Card, type Entry } from '@/lib/api';
+import { Homes, digits } from '@/components/home-card';
+import { getSite, pub, type Entry, projectData, type SearchResult } from '@/lib/api';
+import { aedNumber } from '@/lib/format';
 
-export const metadata = { title: 'Off-plan projects' };
+export const revalidate = 60;
+export const metadata: Metadata = {
+  title: 'Off-Plan Projects in Dubai',
+  description: 'New launches in Dubai with the payment plan, unit types, handover date and developer set out, and the brochure to download.',
+  alternates: { canonical: '/projects' },
+};
 
 export default async function ProjectsPage() {
-  const [projects, homes] = await Promise.all([pub<Entry[]>('/content/project'), pub<{ items: Card[] }>('/listings', { purpose: 'off_plan', pageSize: 12 })]);
+  const [projects, homes, site] = await Promise.all([pub<Entry[]>('/content/project'), pub<SearchResult>('/listings', { purpose: 'off_plan', pageSize: 6 }), getSite()]);
   return (
     <main>
       <header className="wrap page-top">
-        <h1 className="display">Off-plan</h1>
-        <p className="lede">New launches with the payment plan, handover date and developer spelled out.</p>
+        <p className="eyebrow"><span className="n">01</span>Off-plan</p>
+        <h1 className="display">New Launches, Explained.</h1>
+        <p className="lede">Each project with its payment plan, unit types, handover date and developer set out, and the brochure to download.</p>
       </header>
       {projects?.length ? (
-        <section className="wrap posts" style={{ paddingBottom: 'var(--space-3xl)' }}>
-          {projects.map((p) => (
-            <Link key={p.id} href={`/projects/${p.slug}`} className="post">
-              <b>{p.title}</b>
-              <span>{p.excerpt}</span>
-            </Link>
-          ))}
+        <section className="wrap" style={{ paddingBottom: 'var(--space-4xl)' }}>
+          <div className="project-cards">
+            {projects.map((pr) => {
+              const d = projectData(pr.data);
+              return (
+                <Link key={pr.id} href={`/projects/${pr.slug}`} className="project-card">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={pr.coverImage ?? d.images?.[0] ?? '/placeholder/3.svg'} alt="" loading="lazy" />
+                  <div>
+                    <span className="label">{[d.developer, d.handover ? `Handover ${d.handover}` : null].filter(Boolean).join(' · ')}</span>
+                    <h3>{pr.title}</h3>
+                    {d.startingPrice ? <p>From AED {aedNumber(d.startingPrice)}{d.paymentPlan?.length ? ` · ${d.paymentPlan.map((s) => s.percent).join('/')} plan` : ''}</p> : null}
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
         </section>
-      ) : null}
+      ) : (
+        <section className="wrap empty"><p>New projects are on their way. <Link href="/contact">Ask us about launches</Link>.</p></section>
+      )}
       {homes?.items.length ? (
-        <section className="band tint">
+        <section className="band mist">
           <div className="wrap">
-            <div className="band-head"><h2 className="display">Off-plan homes available</h2></div>
-            <Homes items={homes.items} />
+            <div className="band-head">
+              <div><p className="eyebrow"><span className="n">02</span>Available now</p><h2 className="display">Off-Plan Homes.</h2></div>
+              <Link className="text-link" href="/off-plan">View all</Link>
+            </div>
+            <Homes items={homes.items} phone={site?.profile.phone} whatsapp={digits(site?.profile.whatsapp)} />
           </div>
         </section>
       ) : null}

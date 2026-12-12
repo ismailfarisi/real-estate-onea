@@ -29,4 +29,28 @@ export const config = {
   get jobsEnabled() {
     return (process.env.JOBS_ENABLED ?? 'true') !== 'false';
   },
+  /** Where uploaded photos, floor plans, brochures and videos go: "local" (a folder) or "s3" (any S3-compatible store). */
+  get storageDriver(): 'local' | 's3' {
+    const d = process.env.STORAGE_DRIVER ?? 'local';
+    if (d !== 'local' && d !== 's3') throw new Error('STORAGE_DRIVER must be local or s3');
+    return d;
+  },
+  get uploadDir() {
+    return process.env.UPLOAD_DIR ?? './uploads';
+  },
+  /** Public address the files are served from. Local default: this API's /media path. */
+  get mediaPublicUrl() {
+    return (process.env.MEDIA_PUBLIC_URL ?? `http://localhost:${this.port}/media`).replace(/\/+$/, '');
+  },
+  get s3() {
+    return {
+      endpoint: required('S3_ENDPOINT').replace(/\/+$/, ''),
+      region: process.env.S3_REGION ?? 'auto',
+      bucket: required('S3_BUCKET'),
+      accessKeyId: required('S3_ACCESS_KEY_ID'),
+      secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+      /** Path-style addressing (endpoint/bucket/key) works with MinIO, R2 and AWS alike. */
+      publicUrl: (process.env.S3_PUBLIC_URL ?? '').replace(/\/+$/, ''),
+    };
+  },
 };

@@ -18,7 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { LIMITS, LISTING_STATUSES, PROPERTY_TYPES, PURPOSES } from '@re/shared';
-import { IsPermit } from '../../common/validation.js';
+import { IsMediaUrl, IsPermit, IsVideoUrl } from '../../common/validation.js';
 
 /** The agreement with the owner. Seen by admins only, never sent to portals or the website. */
 export class ContractDto {
@@ -62,6 +62,9 @@ class ListingFieldsDto {
   @Matches(/^(https?:\/\/[^\s<>"']+|\/[^\s<>"']+)$/, { each: true, message: 'each image must be a web address starting with https:// (or a path on this site starting with /)' })
   @MaxLength(1000, { each: true })
   images?: string[];
+  @IsOptional() @IsVideoUrl() videoUrl?: string;
+  @IsOptional() @IsMediaUrl() tourUrl?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(LIMITS.floorPlans) @IsMediaUrl({ each: true }) floorPlans?: string[];
   @IsOptional() @IsPermit() permitNumber?: string;
   @IsOptional() @ValidateNested() @Type(() => ContractDto) contract?: ContractDto;
   @IsOptional() @ValidateNested() @Type(() => PortalsDto) portals?: PortalsDto;

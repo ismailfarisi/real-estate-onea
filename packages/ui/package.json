@@ -3,6 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "description": "Design tokens and base styles shared by the admin panel and the website, built on the Impeccable design principles.",
-  "exports": { "./tokens.css": "./tokens.css", "./base.css": "./base.css" },
-  "scripts": { "build": "echo 'nothing to build'" }
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./base.css": "./base.css",
+    "./theme-onea.css": "./theme-onea.css"
+  },
+  "scripts": {
+    "build": "echo 'nothing to build'"
+  }
 }

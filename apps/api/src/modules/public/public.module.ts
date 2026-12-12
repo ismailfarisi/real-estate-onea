@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Modul
 import { Throttle } from '@nestjs/throttler';
 import { LIMITS, PROPERTY_TYPES, PURPOSES } from '@re/shared';
 import { Type } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
+import { IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
 import { IsPhone, LowerCase, OneOf } from '../../common/validation.js';
 import { and, asc, count, desc, eq, gte, ilike, lte, or, sql, type SQL } from 'drizzle-orm';
 import { Public } from '../../common/decorators.js';
@@ -40,12 +40,48 @@ class EnquiryDto {
   @IsOptional() @IsString() @MaxLength(500) website?: string;
 }
 
+/** "Get a valuation": an owner who may sell or let. Becomes a lead routed like any other (by area). */
+class ValuationDto {
+  @IsString() @Length(2, LIMITS.personName) name: string;
+  @IsOptional() @IsEmail() @MaxLength(LIMITS.email) @LowerCase() email?: string;
+  @IsOptional() @IsPhone() phone?: string;
+  @OneOf(['phone', 'email'], { message: 'please give a phone number or an email so we can reply' }) contact?: never;
+  /** Sell or let. */
+  @IsIn(['sale', 'rent']) purpose: 'sale' | 'rent';
+  @IsIn(PROPERTY_TYPES) propertyType: string;
+  @IsOptional() @IsString() @MaxLength(160) area?: string;
+  /** Community, building or street. */
+  @IsString() @Length(2, 200) location: string;
+  @IsOptional() @IsInt() @Min(0) @Max(LIMITS.rooms) bedrooms?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(LIMITS.sizeSqft) sizeSqft?: number;
+  @IsOptional() @IsIn(['original', 'upgraded', 'renovated']) condition?: string;
+  @IsOptional() @IsIn(['vacant', 'tenanted', 'owner_occupied']) occupancy?: string;
+  /** The owner's own idea of the price (AED). */
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(1) @Max(LIMITS.price) expectedPrice?: number;
+  @IsOptional() @IsIn(['now', '3_months', '6_months', 'exploring']) timeline?: string;
+  @IsOptional() @IsString() @MaxLength(3000) message?: string;
+  @IsOptional() @IsString() @MaxLength(200) sourceDetail?: string;
+  @IsOptional() @IsString() @MaxLength(500) website?: string;
+}
+
+/** Leaving details to download an off-plan project's brochure. */
+class BrochureDto {
+  @IsString() @Length(2, LIMITS.personName) name: string;
+  @IsOptional() @IsEmail() @MaxLength(LIMITS.email) @LowerCase() email?: string;
+  @IsOptional() @IsPhone() phone?: string;
+  @OneOf(['phone', 'email'], { message: 'please give a phone number or an email so we can reply' }) contact?: never;
+  @IsOptional() @IsString() @MaxLength(500) website?: string;
+}
+
 const SHORT_TYPES = ['testimonial', 'faq', 'banner'];
+const label = (v?: string) => (v ? v.replace(/_/g, ' ') : undefined);
 
 const listingCard = {
   id: listings.id, slug: listings.slug, reference: listings.reference, title: listings.title, purpose: listings.purpose, propertyType: listings.propertyType,
   price: listings.price, rentFrequency: listings.rentFrequency, bedrooms: listings.bedrooms, bathrooms: listings.bathrooms, sizeSqft: listings.sizeSqft,
   community: listings.community, building: listings.building, images: listings.images, featured: listings.featured, areaName: areas.name, areaSlug: areas.slug,
+  latitude: listings.latitude, longitude: listings.longitude, areaLatitude: areas.latitude, areaLongitude: areas.longitude,
+  videoUrl: listings.videoUrl, floorPlanCount: sql<number>`jsonb_array_length(${listings.floorPlans})`.mapWith(Number), approvedAt: listings.approvedAt,
 };
 
 @Injectable()
@@ -66,7 +102,7 @@ export class PublicService {
     const [banners, featured, areaList] = await Promise.all([
       this.content(t.id, 'banner'),
       this.db.select(listingCard).from(listings).leftJoin(areas, eq(listings.areaId, areas.id)).where(and(eq(listings.tenantId, t.id), eq(listings.status, 'published'), eq(listings.featured, true))).orderBy(desc(listings.approvedAt)).limit(6),
-      this.db.select({ name: areas.name, slug: areas.slug }).from(areas).where(eq(areas.tenantId, t.id)).orderBy(asc(areas.name)),
+      this.db.select({ name: areas.name, slug: areas.slug, latitude: areas.latitude, longitude: areas.longitude }).from(areas).where(eq(areas.tenantId, t.id)).orderBy(asc(areas.name)),
     ]);
     return { name: t.name, profile: t.profile, banners, featured, areas: areaList };
   }
@@ -103,7 +139,69 @@ export class PublicService {
     await this.db.update(listings).set({ views: sql`${listings.views} + 1` }).where(eq(listings.id, row.l.id));
     // Never expose the contract (owner details) on the website.
     const { contract: _c, createdById: _cb, approvedById: _ab, rejectionReason: _r, portals: _p, ...pub } = row.l;
-    return { ...pub, areaName: row.areaName, agent: row.agent };
+    const [area] = row.l.areaId ? await this.db.select({ slug: areas.slug, latitude: areas.latitude, longitude: areas.longitude }).from(areas).where(eq(areas.id, row.l.areaId)) : [];
+    return { ...pub, areaName: row.areaName, areaSlug: area?.slug ?? null, areaLatitude: area?.latitude ?? null, areaLongitude: area?.longitude ?? null, agent: row.agent };
+  }
+
+  /** How many live listings there are by purpose, type and area: drives the search landing pages and the sitemap. */
+  async facets(slug: string) {
+    const t = await this.tenant(slug);
+    const live = and(eq(listings.tenantId, t.id), eq(listings.status, 'published'));
+    const [byType, byArea, projects] = await Promise.all([
+      this.db.select({ purpose: listings.purpose, type: listings.propertyType, count: count() }).from(listings).where(live).groupBy(listings.purpose, listings.propertyType),
+      this.db
+        .select({ purpose: listings.purpose, type: listings.propertyType, area: areas.slug, areaName: areas.name, count: count(), lastUpdated: sql<string>`max(${listings.updatedAt})` })
+        .from(listings)
+        .innerJoin(areas, eq(listings.areaId, areas.id))
+        .where(live)
+        .groupBy(listings.purpose, listings.propertyType, areas.slug, areas.name),
+      this.db.select({ slug: contentEntries.slug, updatedAt: contentEntries.updatedAt }).from(contentEntries).where(and(eq(contentEntries.tenantId, t.id), eq(contentEntries.type, 'project'), eq(contentEntries.status, 'published'))),
+    ]);
+    const listingPages = await this.db.select({ slug: listings.slug, updatedAt: listings.updatedAt }).from(listings).where(live);
+    return { byType, byArea, listings: listingPages, projects };
+  }
+
+  async valuation(slug: string, dto: ValuationDto) {
+    if (dto.website) return { ok: true };
+    const t = await this.tenant(slug);
+    const areaId = await this.areaId(t.id, dto.area);
+    const facts = [
+      `${dto.purpose === 'sale' ? 'Wants to sell' : 'Wants to let'}: ${label(dto.propertyType)} in ${dto.location}`,
+      dto.bedrooms !== undefined ? `Bedrooms: ${dto.bedrooms === 0 ? 'studio' : dto.bedrooms}` : undefined,
+      dto.sizeSqft ? `Size: ${dto.sizeSqft} sq ft` : undefined,
+      dto.condition ? `Condition: ${label(dto.condition)}` : undefined,
+      dto.occupancy ? `Occupancy: ${label(dto.occupancy)}` : undefined,
+      dto.expectedPrice ? `Owner's expected price: AED ${dto.expectedPrice.toLocaleString('en-US')}` : undefined,
+      dto.timeline ? `Timeline: ${label(dto.timeline)}` : undefined,
+      dto.message ? `Message: ${dto.message}` : undefined,
+    ].filter(Boolean);
+    await this.leads.create(
+      { actor: null, tenantId: t.id },
+      { name: dto.name, email: dto.email, phone: dto.phone, message: facts.join('\n'), areaId, purpose: dto.purpose, source: 'valuation', sourceDetail: dto.sourceDetail ?? 'Valuation request', tags: ['valuation'] },
+    );
+    return { ok: true };
+  }
+
+  async brochure(slug: string, projectSlug: string, dto: BrochureDto) {
+    const t = await this.tenant(slug);
+    const [p] = await this.db
+      .select({ title: contentEntries.title, data: contentEntries.data })
+      .from(contentEntries)
+      .where(and(eq(contentEntries.tenantId, t.id), eq(contentEntries.type, 'project'), eq(contentEntries.slug, projectSlug), eq(contentEntries.status, 'published')));
+    const data = (p?.data ?? {}) as { brochureUrl?: string; areaSlug?: string };
+    if (!p || !data.brochureUrl) throw new NotFoundException('This project has no brochure');
+    if (dto.website) return { brochureUrl: data.brochureUrl };
+    await this.leads.create(
+      { actor: null, tenantId: t.id },
+      { name: dto.name, email: dto.email, phone: dto.phone, areaId: await this.areaId(t.id, data.areaSlug), purpose: 'off_plan', source: 'website', sourceDetail: `Brochure: ${p.title}`.slice(0, 200), message: `Downloaded the ${p.title} brochure`, tags: ['brochure'] },
+    );
+    return { brochureUrl: data.brochureUrl };
+  }
+
+  private async areaId(tenantId: string, areaSlug?: string) {
+    if (!areaSlug) return undefined;
+    const [a] = await this.db.select({ id: areas.id }).from(areas).where(and(eq(areas.tenantId, tenantId), eq(areas.slug, areaSlug)));
+    return a?.id;
   }
 
   async content(tenantId: string, type: string) {
@@ -153,11 +251,7 @@ export class PublicService {
     if (dto.website) return { ok: true }; // honeypot: quietly drop bots
     if (!dto.email && !dto.phone) throw new BadRequestException('Please give a phone number or an email');
     const t = await this.tenant(slug);
-    let areaId: string | undefined;
-    if (dto.area) {
-      const [a] = await this.db.select({ id: areas.id }).from(areas).where(and(eq(areas.tenantId, t.id), eq(areas.slug, dto.area)));
-      areaId = a?.id;
-    }
+    const areaId = await this.areaId(t.id, dto.area);
     if (dto.listingId) {
       const [l] = await this.db.select({ id: listings.id }).from(listings).where(and(eq(listings.id, dto.listingId), eq(listings.tenantId, t.id), eq(listings.status, 'published')));
       if (!l) dto.listingId = undefined;
@@ -204,6 +298,24 @@ class PublicController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   enquire(@Param('tenant') t: string, @Body() dto: EnquiryDto) {
     return this.svc.enquire(t, dto);
+  }
+
+  @Get('facets') facets(@Param('tenant') t: string) {
+    return this.svc.facets(t);
+  }
+
+  @Post('valuations')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  valuation(@Param('tenant') t: string, @Body() dto: ValuationDto) {
+    return this.svc.valuation(t, dto);
+  }
+
+  @Post('projects/:slug/brochure')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  brochure(@Param('tenant') t: string, @Param('slug') s: string, @Body() dto: BrochureDto) {
+    return this.svc.brochure(t, s, dto);
   }
 }
 

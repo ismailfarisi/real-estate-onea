@@ -16,7 +16,7 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
   return (
     <main className="wrap" style={{ paddingBottom: 'var(--space-4xl)' }}>
       <header className="page-top">
-        <p className="eyebrow"><Link href="/blog">Guides</Link> · {date(post.publishedAt)}</p>
+        <p className="eyebrow"><Link href="/blog">Guides.</Link> · {date(post.publishedAt)}</p>
         <h1 className="display" style={{ fontSize: 'var(--display-2)', maxWidth: '22ch', marginTop: 'var(--space-xs)' }}>{post.title}</h1>
         {post.excerpt ? <p className="lede">{post.excerpt}</p> : null}
       </header>

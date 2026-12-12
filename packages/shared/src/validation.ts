@@ -40,4 +40,25 @@ export const LIMITS = {
   splits: 10,
   /** Bytes of free-form JSON (CMS extra data, site profile). */
   jsonBytes: 20_000,
+  floorPlans: 20,
+  url: 1000,
+  paymentPlanSteps: 12,
+  unitTypes: 20,
 } as const;
+
+/** A web address starting with https:// (or http://), or a path on this site starting with /. */
+export const MEDIA_URL_PATTERN = '(https?://[^\\s<>"\']+|/[^\\s<>"\']+)';
+export function isMediaUrl(value: string): boolean {
+  return new RegExp(`^${MEDIA_URL_PATTERN}$`).test(value) && value.length <= LIMITS.url;
+}
+
+/** Hosts a listing or project video can be played from, besides files uploaded to this site. */
+export const VIDEO_HOSTS = ['youtube.com', 'www.youtube.com', 'youtu.be', 'vimeo.com', 'player.vimeo.com'];
+
+/** Files the media upload accepts, by kind, with their size limits in bytes. */
+export const UPLOAD_RULES = {
+  image: { types: ['image/jpeg', 'image/png', 'image/webp'], maxBytes: 10 * 1024 * 1024 },
+  document: { types: ['application/pdf'], maxBytes: 25 * 1024 * 1024 },
+  video: { types: ['video/mp4'], maxBytes: 200 * 1024 * 1024 },
+} as const;
+export type UploadKind = keyof typeof UPLOAD_RULES;

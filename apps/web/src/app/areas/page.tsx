@@ -1,24 +1,46 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import { pub, type Entry } from '@/lib/api';
+import { getFacets, getSite, pub, type Entry } from '@/lib/api';
+import { searchPath } from '@/lib/seo';
 
-export const metadata = { title: 'Areas' };
+export const revalidate = 60;
+export const metadata: Metadata = {
+  title: 'Dubai Area Guides',
+  description: 'What it’s like to live in Dubai’s main communities, what it costs, and the homes on the market there now.',
+  alternates: { canonical: '/areas' },
+};
 
 export default async function AreasPage() {
-  const guides = (await pub<Entry[]>('/content/area_guide')) ?? [];
+  const [guides, site, facets] = await Promise.all([pub<Entry[]>('/content/area_guide'), getSite(), getFacets()]);
+  const counts = new Map<string, number>();
+  for (const r of facets?.byArea ?? []) counts.set(r.area, (counts.get(r.area) ?? 0) + r.count);
   return (
     <main>
       <header className="wrap page-top">
-        <h1 className="display">Areas we know well</h1>
-        <p className="lede">What it’s like to live there, what it costs, and the homes we have on the market now.</p>
+        <p className="eyebrow"><span className="n">01</span>Areas</p>
+        <h1 className="display">Know Where You’re Moving.</h1>
+        <p className="lede">What it’s like to live there, what it costs, and the homes on the market now.</p>
       </header>
-      <section className="band deep">
-        <div className="wrap areas">
-          {guides.map((g) => (
-            <Link key={g.id} href={`/areas/${g.slug}`}>
-              <b>{g.title.replace(/^Living in /, '')}</b>
-              <span>{g.excerpt}</span>
-            </Link>
-          ))}
+      {guides?.length ? (
+        <section className="wrap" style={{ paddingBottom: 'var(--space-3xl)' }}>
+          <div className="area-tiles">
+            {guides.map((g, i) => (
+              <Link key={g.id} href={`/areas/${g.slug}`} className="area-tile">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={g.coverImage ?? `/placeholder/${(i % 6) + 1}.svg`} alt="" loading="lazy" />
+                <b>{g.title.replace(/^Living in /, '')}</b>
+                <span>{g.excerpt}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <section className="band mist">
+        <div className="wrap">
+          <div className="band-head"><div><p className="eyebrow"><span className="n">02</span>All communities</p><h2 className="display sm">Homes By Community.</h2></div></div>
+          <nav className="links-grid" aria-label="Communities">
+            {(site?.areas ?? []).map((a) => <Link key={a.slug} href={searchPath({ purpose: 'sale', area: a.slug })}>{a.name}<span>{counts.get(a.slug) ?? 0}</span></Link>)}
+          </nav>
         </div>
       </section>
     </main>

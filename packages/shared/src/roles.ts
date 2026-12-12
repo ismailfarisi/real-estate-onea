@@ -40,6 +40,8 @@ export const PERMISSIONS = [
   'deals.manage',
   'deals.payout',
   'cms.manage',
+  /** Upload photos, floor plans, brochures and videos (for listings and website content). */
+  'media.upload',
   'settings.manage',
   'reports.read',
   'audit.read',
@@ -66,6 +68,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'deals.read': 'team',
     'deals.manage': 'team',
     'reports.read': 'team',
+    'media.upload': 'own',
   },
   agent: {
     'users.read': 'own',
@@ -78,17 +81,20 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'listings.update': 'own',
     'deals.read': 'own',
     'reports.read': 'own',
+    'media.upload': 'own',
   },
   listing_coordinator: {
     'users.read': 'all',
     'listings.read': 'all',
     'listings.create': 'all',
     'listings.update': 'all',
+    'media.upload': 'all',
   },
   marketing: {
     'listings.read': 'all',
     'cms.manage': 'all',
     'users.read': 'all',
+    'media.upload': 'all',
   },
 };
 

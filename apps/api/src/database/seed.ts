@@ -42,15 +42,19 @@ export async function seed({ reset = false, quiet = false } = {}) {
     const [tenant] = await db
       .insert(tenants)
       .values({
-        name: 'Demo Realty',
+        // ONEA's public name, lines and office address come from oneaproperties.com.
+        // Phone, email, WhatsApp and the RERA ORN are placeholders until ONEA confirms them.
+        name: 'ONEA Properties',
         slug: 'demo',
         profile: {
-          tagline: 'Homes across Dubai, handled by people who know the street.',
+          tagline: 'The Art Of The Right Move.',
+          descriptor: 'Dubai Real Estate Advisory',
+          promise: 'Above Expectations, Beyond Transactions.',
           phone: '+971 4 000 0000',
           email: 'hello@example.com',
-          address: 'Office 1201, Business Bay, Dubai',
+          address: 'Bay Square Building 1, Level 8, Office 804, Business Bay, Dubai',
           whatsapp: '+971 50 000 0000',
-          reraOrn: '00000',
+          reraOrn: '',
         },
       })
       .returning();
@@ -100,13 +104,13 @@ export async function seed({ reset = false, quiet = false } = {}) {
     const areaRows = await db
       .insert(areas)
       .values([
-        { tenantId, name: 'Dubai Marina', slug: 'dubai-marina', teamId: marina.id },
-        { tenantId, name: 'Palm Jumeirah', slug: 'palm-jumeirah', teamId: marina.id },
-        { tenantId, name: 'JBR', slug: 'jbr', teamId: marina.id },
-        { tenantId, name: 'Downtown Dubai', slug: 'downtown-dubai', teamId: downtown.id },
-        { tenantId, name: 'Business Bay', slug: 'business-bay', teamId: downtown.id },
-        { tenantId, name: 'Dubai Hills Estate', slug: 'dubai-hills-estate', teamId: null },
-        { tenantId, name: 'Jumeirah Village Circle', slug: 'jumeirah-village-circle', teamId: null },
+        { tenantId, name: 'Dubai Marina', slug: 'dubai-marina', latitude: '25.0805', longitude: '55.1403', teamId: marina.id },
+        { tenantId, name: 'Palm Jumeirah', slug: 'palm-jumeirah', latitude: '25.1124', longitude: '55.139', teamId: marina.id },
+        { tenantId, name: 'JBR', slug: 'jbr', latitude: '25.078', longitude: '55.134', teamId: marina.id },
+        { tenantId, name: 'Downtown Dubai', slug: 'downtown-dubai', latitude: '25.1972', longitude: '55.2744', teamId: downtown.id },
+        { tenantId, name: 'Business Bay', slug: 'business-bay', latitude: '25.185', longitude: '55.265', teamId: downtown.id },
+        { tenantId, name: 'Dubai Hills Estate', slug: 'dubai-hills-estate', latitude: '25.112', longitude: '55.245', teamId: null },
+        { tenantId, name: 'Jumeirah Village Circle', slug: 'jumeirah-village-circle', latitude: '25.06', longitude: '55.21', teamId: null },
       ])
       .returning();
     const area = (slug: string) => areaRows.find((a) => a.slug === slug)!.id;
@@ -131,7 +135,11 @@ export async function seed({ reset = false, quiet = false } = {}) {
         sizeSqft, areaId: area(areaSlug), community: areaRows.find((a) => a.slug === areaSlug)!.name, agentId, createdById: agentId, status,
         rentFrequency: purpose === 'rent' ? 'yearly' : null,
         description: `${title}. Bright, well kept and close to everything ${areaRows.find((a) => a.slug === areaSlug)!.name} has to offer. Viewings by appointment.`,
-        images: [`/placeholder/${(i % 6) + 1}.svg`, `/placeholder/${((i + 2) % 6) + 1}.svg`],
+        images: [0, 2, 4, 1].map((k) => `/placeholder/${((i + k) % 6) + 1}.svg`),
+        floorPlans: ['/placeholder/floor-plan.svg'],
+        // Spread the pins a little around the area's centre.
+        latitude: (Number(areaRows.find((a) => a.slug === areaSlug)!.latitude) + ((i % 5) - 2) * 0.0021).toFixed(6),
+        longitude: (Number(areaRows.find((a) => a.slug === areaSlug)!.longitude) + ((i % 3) - 1) * 0.0024).toFixed(6),
         amenities: ['Balcony', 'Covered parking', 'Shared pool', 'Gym'].slice(0, (i % 4) + 1),
         permitNumber: status === 'published' ? `7${String(100000 + i)}` : null,
         contract: status === 'published' ? { type: purpose === 'rent' ? 'Landlord agreement' : 'Form A', exclusive: i % 2 === 0, ownerName: 'On file', expiresAt: '2027-06-30' } : {},
@@ -227,12 +235,59 @@ export async function seed({ reset = false, quiet = false } = {}) {
     // ─── Website content ───────────────────────────────────────
     const now = new Date();
     await db.insert(contentEntries).values([
-      { tenantId, type: 'banner', slug: 'home-hero', title: 'Find the home that fits the way you live', excerpt: 'Sales, rentals and off-plan across Dubai.', status: 'published', publishedAt: now, data: { cta: 'Browse homes', href: '/properties' } },
-      { tenantId, type: 'page', slug: 'about', title: 'About us', body: 'We are a Dubai brokerage with agents who specialise by area, so the person you speak to knows the buildings, the service charges and the best stacks.\n\nEvery listing we publish carries a valid advertising permit.', status: 'published', publishedAt: now },
+      { tenantId, type: 'banner', slug: 'home-hero', title: 'The Art Of The Right Move.', excerpt: 'Dubai real estate advisory for buying, selling, renting and off-plan.', status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
+      {
+        tenantId, type: 'page', slug: 'about', title: 'About ONEA', status: 'published', publishedAt: now,
+        excerpt: 'Dubai real estate advisory: honest advice, the client first, full transparency, selective by design.',
+        // ONEA's website doesn't publish its founding story, founders or figures. These lines stay
+        // marked as placeholders until ONEA supplies the real text.
+        body: '[Placeholder: ONEA to supply] When and why ONEA was founded, and by whom.\n\n## How we work\nWe advise first and sell second. Every move starts with a consultation, becomes a clear strategy, and is closed through to registration with the Dubai Land Department.\n\n## What we believe\nHonest advice. The client first. Full transparency. Selective by design.\n\n## Our team\n[Placeholder: ONEA to confirm] The number of advisors and the languages they speak.',
+        data: { placeholders: ['founding', 'founders', 'figures'] },
+      },
       { tenantId, type: 'blog', slug: 'buying-in-dubai-first-steps', title: 'Buying in Dubai: the first five steps', excerpt: 'From mortgage pre-approval to the transfer day, what happens and when.', body: '## 1. Get pre-approved\nKnow your budget before you view.\n\n## 2. Pick your areas\nCommute, schools and service charges matter more than the view.\n\n## 3. View and offer\nYour agent drafts the offer and the Form F.\n\n## 4. Deposit and NOC\nA 10% deposit is usual; the developer issues the NOC.\n\n## 5. Transfer\nAt the trustee office, with the DLD fee paid.', status: 'published', publishedAt: now, authorId: marketing.id },
       { tenantId, type: 'area_guide', slug: 'dubai-marina', title: 'Living in Dubai Marina', excerpt: 'Waterfront towers, the tram, and the beach a short walk away.', body: 'Dubai Marina suits people who want to walk to the water, cafés and the beach.\n\nExpect busier weekends and higher rents along the promenade.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-marina' } },
       { tenantId, type: 'area_guide', slug: 'dubai-hills-estate', title: 'Living in Dubai Hills Estate', excerpt: 'Parks, schools and family villas close to the city.', body: 'A green, planned community with a large park, a mall and well-rated schools.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-hills-estate' } },
-      { tenantId, type: 'project', slug: 'example-canal-residences', title: 'Canal Residences', excerpt: 'Off-plan one to three bedroom homes on the canal, handover 2028.', body: 'Payment plan 60/40. Handover expected Q2 2028.', status: 'published', publishedAt: now, data: { developer: 'Example Developments', handover: '2028-Q2', startingPrice: 1_250_000, paymentPlan: '60/40' } },
+      {
+        tenantId, type: 'project', slug: 'example-canal-residences', title: 'Canal Residences', status: 'published', publishedAt: now, coverImage: '/placeholder/3.svg',
+        excerpt: 'Off-plan one to three bedroom homes on the canal, handover 2028.',
+        body: 'A sample project to show how project pages look. Replace it with a real launch.\n\n## The location\nOn the water in Business Bay, a short drive from Downtown.',
+        data: {
+          developer: 'Example Developments', handover: 'Q2 2028', startingPrice: 1_250_000, areaSlug: 'business-bay', location: 'Business Bay, Dubai', latitude: 25.1861, longitude: 55.2611,
+          paymentPlan: [
+            { label: 'Down payment', percent: 20, milestone: 'On booking' },
+            { label: 'During construction', percent: 40, milestone: 'In eight instalments' },
+            { label: 'On handover', percent: 40, milestone: 'Q2 2028' },
+          ],
+          unitTypes: [
+            { type: 'apartment', bedrooms: 1, sizeFrom: 720, sizeTo: 860, priceFrom: 1_250_000 },
+            { type: 'apartment', bedrooms: 2, sizeFrom: 1_100, sizeTo: 1_300, priceFrom: 1_890_000 },
+            { type: 'apartment', bedrooms: 3, sizeFrom: 1_650, sizeTo: 1_900, priceFrom: 2_750_000 },
+          ],
+          brochureUrl: '/placeholder/brochure.pdf',
+          images: ['/placeholder/3.svg', '/placeholder/5.svg', '/placeholder/1.svg'],
+          floorPlans: ['/placeholder/floor-plan.svg'],
+          amenities: ['Infinity pool', 'Gym', 'Kids’ play area', 'Canal walk'],
+        },
+      },
+      {
+        tenantId, type: 'project', slug: 'example-hills-villas', title: 'Hillside Villas', status: 'published', publishedAt: now, coverImage: '/placeholder/6.svg',
+        excerpt: 'Sample off-plan four and five bedroom villas by the park, handover 2029.',
+        body: 'A second sample project. Replace it with a real launch.',
+        data: {
+          developer: 'Example Developments', handover: 'Q1 2029', startingPrice: 5_400_000, areaSlug: 'dubai-hills-estate', location: 'Dubai Hills Estate, Dubai', latitude: 25.1105, longitude: 55.2478,
+          paymentPlan: [
+            { label: 'Down payment', percent: 10, milestone: 'On booking' },
+            { label: 'During construction', percent: 50, milestone: 'Quarterly' },
+            { label: 'On handover', percent: 40, milestone: 'Q1 2029' },
+          ],
+          unitTypes: [
+            { type: 'villa', bedrooms: 4, sizeFrom: 3_900, sizeTo: 4_300, priceFrom: 5_400_000 },
+            { type: 'villa', bedrooms: 5, sizeFrom: 5_200, sizeTo: 5_800, priceFrom: 7_300_000 },
+          ],
+          brochureUrl: '/placeholder/brochure.pdf',
+          images: ['/placeholder/6.svg', '/placeholder/2.svg'],
+        },
+      },
       { tenantId, type: 'testimonial', slug: 'chloe', title: 'Chloe M.', body: 'Sara found us a flat within a week and handled everything with the landlord.', status: 'published', publishedAt: now },
       { tenantId, type: 'faq', slug: 'fees', title: 'What fees should I expect when renting?', body: 'Usually a 5% agency fee, a security deposit of 5% (unfurnished) and Ejari registration.', status: 'published', publishedAt: now },
     ]);

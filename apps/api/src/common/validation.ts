@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, type ArgumentMetadata, type PipeTransform, ValidationPipe, type ValidationError } from '@nestjs/common';
-import { isPhone, LIMITS, PERMIT_PATTERN, SLUG_PATTERN } from '@re/shared';
+import { isMediaUrl, isPhone, LIMITS, PERMIT_PATTERN, SLUG_PATTERN, VIDEO_HOSTS } from '@re/shared';
 import { Transform } from 'class-transformer';
 import { Matches, registerDecorator, type ValidationArguments, type ValidationOptions } from 'class-validator';
 
@@ -159,5 +159,40 @@ export function IsSmallJson(maxBytes: number = LIMITS.jsonBytes, maxDepth = 5, o
           return JSON.stringify(v).length <= maxBytes && depth(v) <= maxDepth;
         },
       },
+    });
+}
+
+/** A web address starting with https:// (or a path on this site starting with /), at most 1000 characters. */
+export function IsMediaUrl(options?: ValidationOptions) {
+  return (object: object, propertyName: string) =>
+    registerDecorator({
+      name: 'isMediaUrl',
+      target: object.constructor,
+      propertyName,
+      options: { message: `${propertyName} must be a web address starting with https:// (or a path on this site starting with /)`, ...options },
+      validator: { validate: (v: unknown) => typeof v === 'string' && isMediaUrl(v) },
+    });
+}
+
+/** A video that can be played on the website: YouTube, Vimeo, or an mp4 file uploaded to this site. */
+export function isVideoUrl(v: unknown): boolean {
+  if (typeof v !== 'string' || !isMediaUrl(v)) return false;
+  if (v.startsWith('/')) return /\.mp4$/i.test(v);
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && (VIDEO_HOSTS.includes(u.hostname) || /\.mp4$/i.test(u.pathname));
+  } catch {
+    return false;
+  }
+}
+
+export function IsVideoUrl(options?: ValidationOptions) {
+  return (object: object, propertyName: string) =>
+    registerDecorator({
+      name: 'isVideoUrl',
+      target: object.constructor,
+      propertyName,
+      options: { message: `${propertyName} must be a YouTube or Vimeo link, or an uploaded .mp4 file`, ...options },
+      validator: { validate: isVideoUrl },
     });
 }

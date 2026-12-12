@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { attempt, num, str, type FormState } from '@/lib/actions';
+import { attempt, lines, num, str, type FormState } from '@/lib/actions';
 
 export async function saveSite(_: FormState, fd: FormData): Promise<FormState> {
   const profile = Object.fromEntries(['tagline', 'phone', 'whatsapp', 'email', 'address', 'reraOrn'].map((k) => [k, str(fd, k) ?? '']));
@@ -12,14 +12,40 @@ export async function saveSite(_: FormState, fd: FormData): Promise<FormState> {
   return res;
 }
 
+const all = (fd: FormData, key: string) => fd.getAll(key).map((v) => String(v).trim());
+const toNum = (v: string) => (v === '' ? undefined : Number.isFinite(Number(v.replace(/,/g, ''))) ? Number(v.replace(/,/g, '')) : (v as unknown as number));
+const compact = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== '')) as T;
+
+/** Builds a project's structured details from the project form (rows of steps and unit types). */
+function projectData(fd: FormData) {
+  const percents = all(fd, 'plan.percent');
+  const milestones = all(fd, 'plan.milestone');
+  const paymentPlan = all(fd, 'plan.label')
+    .map((label, i) => compact({ label, percent: toNum(percents[i] ?? ''), milestone: milestones[i] || undefined }))
+    .filter((s) => s.label || s.percent !== undefined);
+  const [bedrooms, sizeFrom, sizeTo, priceFrom] = ['unit.bedrooms', 'unit.sizeFrom', 'unit.sizeTo', 'unit.priceFrom'].map((k) => all(fd, k));
+  const unitTypes = all(fd, 'unit.type')
+    .map((type, i) => compact({ type, bedrooms: toNum(bedrooms[i] ?? ''), sizeFrom: toNum(sizeFrom[i] ?? ''), sizeTo: toNum(sizeTo[i] ?? ''), priceFrom: toNum(priceFrom[i] ?? '') }))
+    .filter((u) => Object.keys(u).length > 1);
+  return compact({
+    developer: str(fd, 'project.developer'), handover: str(fd, 'project.handover'), startingPrice: num(fd, 'project.startingPrice'), areaSlug: str(fd, 'project.areaSlug'),
+    location: str(fd, 'project.location'), latitude: num(fd, 'project.latitude'), longitude: num(fd, 'project.longitude'), paymentPlan, unitTypes,
+    brochureUrl: str(fd, 'project.brochureUrl'), images: lines(fd, 'project.images'), floorPlans: lines(fd, 'project.floorPlans'), videoUrl: str(fd, 'project.videoUrl'), amenities: lines(fd, 'project.amenities'),
+  });
+}
+
 export async function saveEntry(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, 'id');
   let newId = '';
   let data: Record<string, unknown> | undefined;
-  try {
-    data = str(fd, 'data') ? JSON.parse(str(fd, 'data')!) : undefined;
-  } catch {
-    return { error: 'Extra fields must be valid JSON, for example {"ctaLabel": "Browse homes"}.' };
+  if (str(fd, 'type') === 'project') {
+    data = projectData(fd);
+  } else {
+    try {
+      data = str(fd, 'data') ? JSON.parse(str(fd, 'data')!) : undefined;
+    } catch {
+      return { error: 'Extra fields must be valid JSON, for example {"ctaLabel": "Browse homes"}.' };
+    }
   }
   const body = {
     type: str(fd, 'type'), title: str(fd, 'title'), slug: str(fd, 'slug'), excerpt: str(fd, 'excerpt'), body: str(fd, 'body') ?? '', coverImage: str(fd, 'coverImage'),

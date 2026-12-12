@@ -14,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { DealsModule } from './modules/deals/deals.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
+import { MediaModule } from './modules/media/media.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
 import { ListingsModule } from './modules/listings/listings.module.js';
 import { PoolModule } from './modules/pool/pool.module.js';
@@ -51,6 +52,7 @@ class HealthController {
     ListingsModule,
     DealsModule,
     CmsModule,
+    MediaModule,
     ReportsModule,
     PublicModule,
     JobsModule,

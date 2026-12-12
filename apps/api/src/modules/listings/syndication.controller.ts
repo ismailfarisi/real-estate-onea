@@ -72,6 +72,8 @@ export function propertyFinderXml(rows: Row[]) {
         tag('developer', l.developer),
         l.amenities.length ? tag('private_amenities', l.amenities.join(',')) : '',
         l.images.length ? `<photo>${l.images.map((u) => `<url>${esc(u)}</url>`).join('')}</photo>` : '',
+        tag('video_tour_url', l.videoUrl),
+        tag('view360', l.tourUrl),
         '<agent>',
         tag('name', agent.name),
         tag('email', agent.email),

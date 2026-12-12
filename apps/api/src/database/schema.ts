@@ -106,6 +106,9 @@ export const areas = pgTable(
     slug: varchar('slug', { length: 160 }).notNull(),
     /** Team that receives leads for this area. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Centre of the area, for maps and search pages. */
+    latitude: numeric('latitude', { precision: 9, scale: 6 }),
+    longitude: numeric('longitude', { precision: 9, scale: 6 }),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('areas_tenant_slug').on(t.tenantId, t.slug)],
@@ -245,6 +248,11 @@ export const listings = pgTable(
     handoverDate: varchar('handover_date', { length: 20 }),
     amenities: jsonb('amenities').$type<string[]>().notNull().default([]),
     images: jsonb('images').$type<string[]>().notNull().default([]),
+    /** A video walk-through (YouTube, Vimeo or an uploaded mp4). */
+    videoUrl: varchar('video_url', { length: 500 }),
+    /** A 360° virtual tour. */
+    tourUrl: varchar('tour_url', { length: 500 }),
+    floorPlans: jsonb('floor_plans').$type<string[]>().notNull().default([]),
     /** Trakheesi / RERA advertising permit. */
     permitNumber: varchar('permit_number', { length: 60 }),
     contract: jsonb('contract').$type<ListingContract>().notNull().default({}),

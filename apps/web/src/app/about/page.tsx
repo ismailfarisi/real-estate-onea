@@ -1,26 +1,74 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Body } from '@/components/entry';
-import { pub, type Entry } from '@/lib/api';
+import { getSite, pub, type Entry } from '@/lib/api';
 
-export const metadata = { title: 'About us' };
+export const revalidate = 60;
+
+export async function generateMetadata(): Promise<Metadata> {
+  const page = await pub<Entry>('/content/page/about');
+  return { title: page?.seo?.title || page?.title || 'About us', description: page?.seo?.description || page?.excerpt || undefined, alternates: { canonical: '/about' } };
+}
+
+const VALUES = [
+  ['Honest advice', 'We tell you what a home is worth and whether it suits you.'],
+  ['Client first', 'Your goals set the plan, not our listings.'],
+  ['Full transparency', 'Prices, fees and every step written down before you commit.'],
+  ['Selective by design', 'Fewer homes, each one checked.'],
+];
 
 export default async function AboutPage() {
-  const [page, faqs] = await Promise.all([pub<Entry>('/content/page/about'), pub<Entry[]>('/content/faq')]);
+  const [page, faqs, site] = await Promise.all([pub<Entry>('/content/page/about'), pub<Entry[]>('/content/faq'), getSite()]);
+  const p = site?.profile ?? {};
   return (
-    <main className="wrap" style={{ paddingBottom: 'var(--space-4xl)' }}>
-      <header className="page-top">
-        <h1 className="display">{page?.title ?? 'About us'}</h1>
-        {page?.excerpt ? <p className="lede">{page.excerpt}</p> : null}
-      </header>
-      <Body text={page?.body} />
+    <main>
+      <section className="hero short">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={page?.coverImage ?? '/placeholder/hero.svg'} alt="" />
+        <div className="wrap">
+          <p className="eyebrow"><span className="n">01</span>{p.descriptor ?? 'About us'}</p>
+          <h1 className="display xl">{p.promise ?? page?.title ?? 'About Us.'}</h1>
+          {page?.excerpt ? <p className="lede">{page.excerpt}</p> : null}
+        </div>
+      </section>
+
+      <section className="band">
+        <div className="wrap detail">
+          <article>
+            <p className="eyebrow"><span className="n">02</span>Our story</p>
+            <h2 className="display">{page?.title ?? 'About Us'}.</h2>
+            <div style={{ marginTop: 'var(--space-xl)' }}><Body text={page?.body} /></div>
+          </article>
+          <aside className="aside">
+            <p className="label">Visit us</p>
+            {p.address ? <p>{p.address}</p> : null}
+            <Link className="btn arrow" href="/contact">Speak to an Advisor</Link>
+            <Link className="text-link" href="/agents">Meet the team</Link>
+          </aside>
+        </div>
+      </section>
+
+      <section className="band mist">
+        <div className="wrap">
+          <div className="band-head"><div><p className="eyebrow"><span className="n">03</span>What we believe</p><h2 className="display">Our Values.</h2></div></div>
+          <ol className="numbered">{VALUES.map(([t, d]) => <li key={t}><b>{t}</b><p>{d}</p></li>)}</ol>
+        </div>
+      </section>
+
       {faqs?.length ? (
-        <section style={{ marginTop: 'var(--space-3xl)' }} className="prose">
-          <h2 className="display" style={{ fontSize: 'var(--display-3)' }}>Questions people ask us</h2>
-          {faqs.map((f) => (
-            <details key={f.id}>
-              <summary style={{ fontWeight: 600, cursor: 'pointer', paddingBlock: 'var(--space-xs)' }}>{f.title}</summary>
-              <p>{f.body}</p>
-            </details>
-          ))}
+        <section className="band">
+          <div className="wrap" style={{ maxWidth: 820 }}>
+            <p className="eyebrow"><span className="n">04</span>Questions</p>
+            <h2 className="display">Questions People Ask Us.</h2>
+            <div className="prose faq" style={{ marginTop: 'var(--space-xl)' }}>
+              {faqs.map((f) => (
+                <details key={f.id}>
+                  <summary>{f.title}</summary>
+                  <p>{f.body}</p>
+                </details>
+              ))}
+            </div>
+          </div>
         </section>
       ) : null}
     </main>

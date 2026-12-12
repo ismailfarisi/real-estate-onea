@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { attempt, bool, list, num, str, type FormState } from '@/lib/actions';
+import { attempt, bool, lines, list, num, str, type FormState } from '@/lib/actions';
 
 function body(fd: FormData) {
   const contract = { type: str(fd, 'contract.type'), expiresAt: str(fd, 'contract.expiresAt'), ownerName: str(fd, 'contract.ownerName'), exclusive: bool(fd, 'contract.exclusive') };
@@ -11,7 +11,8 @@ function body(fd: FormData) {
     title: str(fd, 'title'), description: str(fd, 'description'), purpose: str(fd, 'purpose'), propertyType: str(fd, 'propertyType'),
     price: num(fd, 'price'), rentFrequency: str(fd, 'rentFrequency'), bedrooms: num(fd, 'bedrooms'), bathrooms: num(fd, 'bathrooms'), sizeSqft: num(fd, 'sizeSqft'),
     areaId: str(fd, 'areaId'), community: str(fd, 'community'), building: str(fd, 'building'), furnished: str(fd, 'furnished'), completionStatus: str(fd, 'completionStatus'),
-    developer: str(fd, 'developer'), handoverDate: str(fd, 'handoverDate'), amenities: list(fd, 'amenities'), images: list(fd, 'images'), permitNumber: str(fd, 'permitNumber'),
+    developer: str(fd, 'developer'), handoverDate: str(fd, 'handoverDate'), amenities: list(fd, 'amenities'), images: lines(fd, 'images'), floorPlans: lines(fd, 'floorPlans'), videoUrl: str(fd, 'videoUrl') ?? null, tourUrl: str(fd, 'tourUrl') ?? null,
+    latitude: num(fd, 'latitude'), longitude: num(fd, 'longitude'), permitNumber: str(fd, 'permitNumber'),
     agentId: str(fd, 'agentId'), featured: bool(fd, 'featured'),
     portals: { propertyFinder: bool(fd, 'portals.propertyFinder'), bayut: bool(fd, 'portals.bayut'), dubizzle: bool(fd, 'portals.dubizzle') },
     // Only send contract details when someone filled them in (agents may not see this section).

@@ -38,3 +38,9 @@ export const list = (fd: FormData, key: string) =>
     .split(/[\n,]/)
     .map((s) => s.trim())
     .filter(Boolean);
+/** One entry per line (for links, which may contain commas). */
+export const lines = (fd: FormData, key: string) =>
+  (str(fd, key) ?? '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);

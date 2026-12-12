@@ -6,13 +6,15 @@ A CRM and public website for Dubai brokerages, built for one brokerage first and
 - listing management with admin approval and Property Finder, Bayut and Dubizzle feeds
 - deals with commission splits and agent payouts
 - a CMS for the website, dashboards and agent KPIs
+- photo, floor plan, video and brochure uploads to local disk or any S3-compatible store
+- a public website in ONEA's black and white style, with SEO search pages, a list/map toggle, full listing media, structured off-plan project pages with brochure downloads, and a valuation request flow that feeds lead routing
 
 ```
 apps/api      NestJS API (Postgres, Drizzle ORM). All business rules live here.
 apps/admin    Next.js admin panel for owners, admins, team leaders, agents, listing coordinators and marketing.
 apps/web      Next.js public website: search, property pages, areas, off-plan projects, agents, guides, enquiries.
 packages/shared  Roles, permissions, enums and default settings shared by all three apps.
-packages/ui      Design tokens and base CSS (Impeccable principles) shared by both frontends.
+packages/ui      Design tokens and base CSS (Impeccable principles) shared by both frontends, plus theme-onea.css for ONEA's website.
 ```
 
 ## Run it locally
@@ -90,7 +92,34 @@ The field names follow the common shape of these feeds. Check them against each 
 
 `POST /public/{brokerage}/enquiries` creates a lead and routes it like any other. It is rate-limited per visitor and has a hidden honeypot field for bots. The website's server forwards the visitor's address, and the API only believes forwarded addresses from proxies listed in `TRUST_PROXY` (loopback by default).
 
+Two more public forms become leads the same way, with the same limits and honeypot:
+
+- `POST /public/{brokerage}/valuations`: "Get a valuation" from an owner who wants to sell or let. The lead's source is `valuation`, it is routed to the team for the chosen area, and the property details go in the lead's message.
+- `POST /public/{brokerage}/projects/{slug}/brochure`: details left to download an off-plan brochure. It returns the brochure link and creates an off-plan lead for the project's area.
+
+### Website pages and SEO
+
+- **Search pages** live at `/buy`, `/rent` and `/off-plan`, each with an optional property type and area: `/buy/apartments/dubai-marina`. Each has its own heading, title, canonical link, breadcrumb and `ItemList` structured data, and links to the popular communities and types with counts. Filtered or paged views are `noindex`. Old `/properties?…` links redirect to the matching page.
+- **List or map:** `?view=map` shows the results beside a map. The map is a small built-in tile viewer (no map library); set `MAP_TILE_URL` and `MAP_ATTRIBUTION` for your tile provider. The OpenStreetMap default is for trying the site only and is not allowed for production traffic.
+- **Listing pages** have a photo gallery with a full-screen viewer, video (YouTube, Vimeo or an MP4), floor plans, a 360° tour link, a location map, asking prices per sq ft compared with similar live listings, a mortgage estimate with its assumptions, the permit, and `RealEstateListing` structured data.
+- **Off-plan projects** are edited in the admin panel with structured fields: developer, handover, starting price, payment plan steps (they must add up to 100%), unit types, brochure, gallery, floor plans and video.
+- **`/sell`** is a three-step valuation request.
+- **`/sitemap.xml`** lists the static pages, every search page that has homes, and each listing, project, area guide and article. `/robots.txt` points to it.
+
+### Uploads
+
+`POST /media` (permission `media.upload`) takes one file: JPEG, PNG or WebP photos up to 10 MB, PDF documents up to 25 MB, MP4 video up to 200 MB. The API checks the file's own bytes, not just its name, so a renamed file is refused. Files are stored under `{brokerage}/{year}/{month}/{random}.{ext}`.
+
+- `STORAGE_DRIVER=local` (default) writes to `UPLOAD_DIR` and serves files from the API at `/media/…` with safe headers. `MEDIA_PUBLIC_URL` sets the address used in links.
+- `STORAGE_DRIVER=s3` uploads to any S3-compatible store (AWS S3, Cloudflare R2, DigitalOcean Spaces, MinIO) using `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. `S3_PUBLIC_URL` is the public or CDN address of the bucket.
+
 ## Design
+
+The public website uses ONEA's own look, from `packages/ui/theme-onea.css` layered over the shared tokens: black ink on white and a pale grey, no accent colour, square corners, Plus Jakarta Sans with bold tight headings and light body text, small uppercase labels, numbered section eyebrows, and hazy photos under dark gradients. The page patterns (search bar on the hero, list/map switch, card actions, gallery viewer, payment-plan steps, valuation stepper) are the common best practice across the leading Dubai brokerage sites, adapted rather than copied: no other brokerage's logos, images or text are used.
+
+Still to confirm with ONEA before launch: the licence (ORN) number, phone, email and WhatsApp, the brand font and logo files, and the founding story, founders and figures. The About page shows these as dashed "Placeholder" boxes until they are filled in the admin panel.
+
+The admin panel keeps the original Impeccable design:
 
 Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) design principles. The tokens are in `packages/ui/tokens.css`.
 
@@ -113,28 +142,26 @@ Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) de
 ## Tests
 
 ```bash
-pnpm test                                   # unit tests
-TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test pnpm test
-                                            # adds the integration tests against a real Postgres
+pnpm test                                   # unit tests only
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test REQUIRE_DB=1 pnpm test
+                                            # the full suite against a real Postgres (193 tests)
 ```
 
-The unit tests cover:
+With `REQUIRE_DB=1` a missing database fails the run instead of skipping the integration tests, so they can't be skipped by accident. CI (`.github/workflows/ci.yml`) runs typecheck, the full suite against Postgres 16, and a build of all three apps on every push and pull request.
 
-- routing, escalation and hand-over rules
-- the role and scope matrix
-- commission splits in fils, so totals always add up
-- listing approval rules
-- phone number matching
-
-The integration tests seed a database and call the HTTP API as each role. They check who sees what, pool claims and the daily cap, repeat enquiries, termination, and that one brokerage can't see another's data.
+- `rules.spec.ts`: routing, escalation and hand-over rules, commission splits in fils, listing approval rules, phone matching.
+- `rbac.spec.ts`: every endpoint called as every role, checked against who should be allowed.
+- `integration.spec.ts`: who sees what, pool claims and the daily cap, repeat enquiries, termination and "Move their leads", and that one brokerage can't see another's data.
+- `validation.spec.ts`: strict input checks on every form: unknown fields refused, lengths, formats and numbers bounded, clear error messages.
+- `features.spec.ts`: uploads (type sniffing, size limits, refused SVG and HTML), S3 request signing against AWS's test vector, listing media, search facets, valuation and brochure leads and their routing, and structured off-plan project data.
 
 ## Not built yet
 
-- Photo and document upload (S3 or similar). Listings take photo links for now.
+- Image resizing and thumbnails for uploads (photos are served as uploaded).
 - Pulling leads back in from the portals (Property Finder, Bayut and Dubizzle lead APIs or email parsing).
 - WhatsApp Business and call-tracking integrations (the settings switches exist).
 - Notifications to agents (new lead, about to escalate) by email, push or WhatsApp.
 - A CSV upload screen for big lead imports. The API takes up to 20,000 rows per call, and the admin panel has a paste box.
 - An audit log screen (every change is already recorded in `audit_logs`).
 - Two-factor sign-in for owners and admins, password reset by email, and a secret token on portal feed addresses.
-- A Dockerfile per app, CI, backups and monitoring.
+- A Dockerfile per app, backups and monitoring.

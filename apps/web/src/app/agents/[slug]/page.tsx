@@ -20,7 +20,7 @@ export default async function AgentPage({ params }: { params: Promise<{ slug: st
       <div className="wrap detail page-top">
         <div>
           <p className="eyebrow"><Link href="/agents">Our team</Link></p>
-          <div className="agent" style={{ marginTop: 'var(--space-md)' }}>
+          <div className="agent-card" style={{ marginTop: 'var(--space-md)' }}>
             {a.photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img className="avatar big" src={a.photoUrl} alt="" />
@@ -36,12 +36,12 @@ export default async function AgentPage({ params }: { params: Promise<{ slug: st
         </div>
         <aside className="aside">
           <b>Talk to {a.name.split(' ')[0]}</b>
-          {a.phone ? <a className="button" href={`tel:${a.phone.replace(/\s/g, '')}`}>{a.phone}</a> : null}
+          {a.phone ? <a className="btn outline" href={`tel:${a.phone.replace(/\s/g, '')}`}>{a.phone}</a> : null}
           <EnquiryForm source={`agent ${a.slug}`} />
         </aside>
       </div>
       {a.listings.length ? (
-        <section className="band tint">
+        <section className="band mist">
           <div className="wrap">
             <div className="band-head"><h2 className="display">{a.name.split(' ')[0]}’s listings</h2></div>
             <Homes items={a.listings} />

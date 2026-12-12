@@ -9,8 +9,8 @@ export default async function AgentsPage() {
   return (
     <main className="wrap" style={{ paddingBottom: 'var(--space-4xl)' }}>
       <header className="page-top">
-        <h1 className="display">The people you’ll deal with</h1>
-        <p className="lede">Every agent is registered with RERA and works the areas they know best.</p>
+        <h1 className="display">Meet The Advisors.</h1>
+        <p className="lede">Every advisor is registered with RERA and works the areas they know best.</p>
       </header>
       <div className="people">
         {agents.map((a) => (

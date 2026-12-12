@@ -141,3 +141,11 @@ details.disclose[open] summary { margin-bottom: var(--space-md); }
 .login-form { display: flex; align-items: center; justify-content: center; padding: var(--space-2xl); }
 .login-form .form { width: min(360px, 100%); }
 @media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-art { display: none; } .shell { grid-template-columns: 1fr; } .side { position: static; height: auto; } .main { padding: var(--space-lg); } }
+
+/* Upload button under a list of media links */
+.upload-row { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
+.upload-row .error { color: var(--danger); }
+/* Rows of a repeating group (payment plan steps, unit types) */
+.rows { display: grid; gap: var(--space-xs); }
+.rows .row { display: grid; gap: var(--space-xs); align-items: end; }
+.rows .row input, .rows .row select { width: 100%; }

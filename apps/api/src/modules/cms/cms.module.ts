@@ -8,6 +8,7 @@ import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
 import { CurrentActor, RequirePermission } from '../../common/decorators.js';
 import { slugify } from '../../common/util.js';
+import { checkProjectData } from './project-data.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { contentEntries, tenants } from '../../database/schema.js';
 
@@ -77,8 +78,12 @@ export class CmsService {
     const now = new Date();
     const values = { ...dto, slug: dto.slug ? slugify(dto.slug) : dto.title ? slugify(dto.title) : undefined, updatedAt: now };
     let row;
-    if (id) {
-      const current = await this.get(actor.tenantId, id);
+    const current = id ? await this.get(actor.tenantId, id) : undefined;
+    // A project's extra fields have a fixed shape (payment plan, unit types…), checked strictly.
+    if ((dto.type ?? current?.type) === 'project' && (dto.data !== undefined || dto.type === 'project')) {
+      await checkProjectData(dto.data ?? current?.data);
+    }
+    if (id && current) {
       [row] = await this.db
         .update(contentEntries)
         .set({ ...values, publishedAt: dto.status === 'published' && !current.publishedAt ? now : undefined })

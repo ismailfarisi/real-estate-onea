@@ -9,7 +9,7 @@ export default async function BlogPage() {
   return (
     <main className="wrap">
       <header className="page-top">
-        <h1 className="display">Guides</h1>
+        <h1 className="display">Guides.</h1>
         <p className="lede">Plain answers on buying, renting and investing in Dubai.</p>
       </header>
       <div className="posts" style={{ paddingBottom: 'var(--space-4xl)' }}>

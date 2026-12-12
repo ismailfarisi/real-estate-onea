@@ -9,7 +9,7 @@ export default async function ContactPage() {
   return (
     <main className="wrap detail page-top">
       <div>
-        <h1 className="display">Tell us what you’re looking for</h1>
+        <h1 className="display">Speak To An Advisor.</h1>
         <p className="lede">Buying, renting, selling or letting. We’ll put you through to the agent who knows the area.</p>
         <dl className="facts">
           {p.phone ? <div><span>Phone</span><b>{p.phone}</b></div> : null}

@@ -2,11 +2,12 @@ import { LIMITS, PERMIT_PATTERN, PROPERTY_TYPES, PURPOSES } from '@re/shared';
 import { Field } from '@/components/ui';
 import type { Agent, Area } from '@/lib/data';
 import { label } from '@/lib/format';
+import { MediaField } from '@/components/media-field';
 
 export interface ListingValues {
   id?: string; title?: string; description?: string | null; purpose?: string; propertyType?: string; price?: string | null; rentFrequency?: string | null;
   bedrooms?: number | null; bathrooms?: number | null; sizeSqft?: number | null; areaId?: string | null; community?: string | null; building?: string | null;
-  furnished?: string | null; completionStatus?: string | null; developer?: string | null; handoverDate?: string | null; amenities?: string[]; images?: string[];
+  furnished?: string | null; completionStatus?: string | null; developer?: string | null; handoverDate?: string | null; amenities?: string[]; images?: string[]; floorPlans?: string[]; videoUrl?: string | null; tourUrl?: string | null; latitude?: string | null; longitude?: string | null;
   permitNumber?: string | null; contract?: { type?: string; expiresAt?: string; ownerName?: string; exclusive?: boolean }; agentId?: string;
   portals?: { propertyFinder?: boolean; bayut?: boolean; dubizzle?: boolean }; featured?: boolean;
 }
@@ -49,9 +50,12 @@ export function ListingFields({ v, areas, agents, showContract, pickAgent }: { v
       ) : null}
       <Field label="Description" wide><textarea name="description" rows={6} maxLength={LIMITS.description} defaultValue={v.description ?? ''} /></Field>
       <Field label="Amenities" hint="One per line or separated by commas." wide><textarea name="amenities" rows={3} defaultValue={(v.amenities ?? []).join('\n')} /></Field>
-      <Field label="Photo links" hint="One link per line, first one is the cover. Photo upload comes in the next version." wide>
-        <textarea name="images" rows={3} defaultValue={(v.images ?? []).join('\n')} />
-      </Field>
+      <MediaField name="images" label="Photos" kind="image" hint="Upload JPG, PNG or WebP photos up to 10 MB, or paste links, one per line. The first is the cover." defaultValue={v.images ?? []} />
+      <MediaField name="floorPlans" label="Floor plans" hint="Photos or PDFs, one per line." defaultValue={v.floorPlans ?? []} />
+      <MediaField name="videoUrl" label="Video" kind="video" multiple={false} wide={false} hint="A YouTube or Vimeo link, or upload an MP4." defaultValue={v.videoUrl ? [v.videoUrl] : []} />
+      <Field label="360° tour link" hint="For example a Matterport link."><input name="tourUrl" type="url" pattern="https?://.+" maxLength={1000} defaultValue={v.tourUrl ?? ''} /></Field>
+      <Field label="Map pin: latitude" hint="Leave empty to use the area’s centre."><input name="latitude" inputMode="decimal" pattern="-?\d{1,2}(\.\d+)?" defaultValue={v.latitude ?? ''} /></Field>
+      <Field label="Map pin: longitude"><input name="longitude" inputMode="decimal" pattern="-?\d{1,3}(\.\d+)?" defaultValue={v.longitude ?? ''} /></Field>
 
       {showContract ? (
         <fieldset className="wide form cols">

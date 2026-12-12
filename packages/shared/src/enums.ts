@@ -10,7 +10,7 @@ export const DEFAULT_STAGES: { name: string; category: StageCategory }[] = [
   { name: 'Lost', category: 'lost' },
 ];
 
-export const LEAD_SOURCES = ['website', 'property_finder', 'bayut', 'dubizzle', 'meta_ads', 'google_ads', 'referral', 'walk_in', 'import', 'other'] as const;
+export const LEAD_SOURCES = ['website', 'property_finder', 'bayut', 'dubizzle', 'meta_ads', 'google_ads', 'referral', 'valuation', 'walk_in', 'import', 'other'] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
 export const PURPOSES = ['sale', 'rent', 'off_plan'] as const;

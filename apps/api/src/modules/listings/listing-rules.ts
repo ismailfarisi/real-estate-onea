@@ -26,7 +26,7 @@ export function canTransition(from: string, to: string): boolean {
 }
 
 /** Fields an agent changing a live listing would send it back for approval (they change what is advertised). */
-export const RE_APPROVAL_FIELDS = ['price', 'purpose', 'title', 'description', 'images', 'permitNumber', 'bedrooms', 'sizeSqft', 'propertyType'];
+export const RE_APPROVAL_FIELDS = ['price', 'purpose', 'title', 'description', 'images', 'permitNumber', 'bedrooms', 'sizeSqft', 'propertyType', 'videoUrl', 'tourUrl', 'floorPlans'];
 
 /** Advertised fields whose value really changes (the admin form sends every field, changed or not). */
 export function changedAdvertisedFields(current: Record<string, unknown>, dto: Record<string, unknown>): string[] {
