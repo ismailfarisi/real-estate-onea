@@ -1,0 +1,169 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ActionForm, Submit } from '@/components/forms';
+import { Field, PageHead, Status } from '@/components/ui';
+import { ApiError, api } from '@/lib/api';
+import { getAgents, getStages } from '@/lib/data';
+import { due, label, money, when } from '@/lib/format';
+import { can, requirePermission } from '@/lib/session';
+import { assignLead, changeStage, logActivity, releaseLead } from '../actions';
+
+interface Lead {
+  id: string; name: string; email: string | null; phone: string | null; source: string; sourceDetail: string | null; purpose: string | null;
+  budgetMin: string | null; budgetMax: string | null; message: string | null; listingId: string | null; stageId: string; assignedAgentId: string | null;
+  assignmentReason: string | null; claimedFromPoolAt: string | null; firstContactedAt: string | null; responseDueAt: string | null; escalationCount: number;
+  duplicateOfId: string | null; createdAt: string; agent: { id: string; name: string } | null;
+  activities: { id: string; type: string; body: string | null; data: Record<string, unknown>; createdAt: string; actorName: string | null }[];
+  related: { id: string; createdAt: string; source: string }[];
+}
+
+const REASONS: Record<string, string> = {
+  listing_agent: 'it came in on their listing',
+  area_team: 'their team covers the area',
+  round_robin: 'it was their turn',
+  duplicate_owner: 'they already look after this person',
+  manual: 'it was assigned by hand',
+  pool_claim: 'they claimed it from the pool',
+  escalation: 'the previous agent didn’t respond in time',
+  handover: 'the previous agent left or went on leave',
+  team_leader: 'it went up to the team leader',
+  pool: 'it is waiting in the pool',
+  no_eligible_agent: 'no agent was available',
+};
+
+function describe(a: Lead['activities'][number], stageName: (id: string) => string) {
+  switch (a.type) {
+    case 'created': return `Lead came in from ${label(String(a.data.source ?? 'unknown'))}`;
+    case 'assigned': return `Assigned because ${REASONS[String(a.data.reason)] ?? label(String(a.data.reason))}`;
+    case 'stage_change': return `Moved to ${stageName(String(a.data.to))}`;
+    case 'reassigned': return `Reassigned${a.data.reason ? ` (${String(a.data.reason)})` : ''}`;
+    case 'duplicate_received': return 'The same person enquired again';
+    case 'escalated': return 'Not contacted in time, so it moved on';
+    case 'returned_to_pool': return 'Returned to the pool';
+    case 'claimed': return 'Claimed from the pool';
+    default: return label(a.type);
+  }
+}
+
+export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const session = await requirePermission('leads.read');
+  let lead: Lead;
+  try {
+    lead = await api<Lead>(`/leads/${id}`);
+  } catch (e) {
+    if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
+    throw e;
+  }
+  const [stages, agents] = await Promise.all([getStages(), getAgents()]);
+  const stage = stages.find((s) => s.id === lead.stageId);
+  const d = !lead.firstContactedAt ? due(lead.responseDueAt) : null;
+  const mayUpdate = can(session, 'leads.update');
+
+  return (
+    <>
+      <PageHead title={lead.name} back={{ href: '/leads', label: 'Leads' }} intro={stage ? <Status value={stage.category} text={stage.name} /> : null}>
+        {d ? <span className={`chip ${d.late ? 'danger' : 'warn'}`}>First contact {d.text}</span> : null}
+      </PageHead>
+
+      <div className="split">
+        <div>
+          {mayUpdate ? (
+            <section className="panel">
+              <h3>Log what happened</h3>
+              <ActionForm action={logActivity} className="form cols">
+                <input type="hidden" name="leadId" value={lead.id} />
+                <Field label="Type">
+                  <select name="type" defaultValue="call">
+                    <option value="call">Call</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option>
+                    <option value="meeting">Meeting</option><option value="viewing">Viewing</option><option value="note">Note</option>
+                  </select>
+                </Field>
+                <Field label="Details" wide><textarea name="body" placeholder="Spoke to them, wants to view on Saturday." /></Field>
+                <div className="wide"><Submit>Save</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
+          <section className="section">
+            <h2>Timeline</h2>
+            <ol className="timeline panel">
+              {lead.activities.map((a) => (
+                <li key={a.id}>
+                  <time dateTime={a.createdAt}>{when(a.createdAt)}</time>
+                  <div>
+                    <b style={{ fontWeight: 500 }}>{describe(a, (sid) => stages.find((s) => s.id === sid)?.name ?? 'a new stage')}</b>
+                    {a.actorName ? <span className="muted"> · {a.actorName}</span> : null}
+                    {a.body ? <p style={{ marginTop: 'var(--space-2xs)' }}>{a.body}</p> : null}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+
+        <aside>
+          <section className="panel">
+            <h3>Details</h3>
+            <dl className="facts">
+              <dt>Phone</dt><dd>{lead.phone ?? '—'}</dd>
+              <dt>Email</dt><dd>{lead.email ?? '—'}</dd>
+              <dt>Looking to</dt><dd>{label(lead.purpose)}</dd>
+              <dt>Budget</dt><dd>{lead.budgetMax ? `${lead.budgetMin ? `${money(lead.budgetMin)} to ` : 'Up to '}${money(lead.budgetMax)}` : '—'}</dd>
+              <dt>Source</dt><dd>{label(lead.source)}{lead.sourceDetail ? <span className="sub">{lead.sourceDetail}</span> : null}</dd>
+              <dt>Came in</dt><dd>{when(lead.createdAt)}</dd>
+              <dt>Agent</dt><dd>{lead.agent?.name ?? 'In the pool'}{lead.assignmentReason ? <span className="sub">because {REASONS[lead.assignmentReason] ?? label(lead.assignmentReason)}</span> : null}</dd>
+              {lead.listingId ? (<><dt>Listing</dt><dd><Link href={`/listings/${lead.listingId}`}>Open listing</Link></dd></>) : null}
+            </dl>
+            {lead.message ? <p style={{ marginTop: 'var(--space-md)', fontSize: 'var(--text-sm)' }}>“{lead.message}”</p> : null}
+            {lead.related.length ? (
+              <p className="notice info" style={{ marginTop: 'var(--space-md)' }}>
+                This person has enquired {lead.related.length} other {lead.related.length === 1 ? 'time' : 'times'}:{' '}
+                {lead.related.map((r, i) => (<span key={r.id}>{i ? ', ' : ''}<Link href={`/leads/${r.id}`}>{when(r.createdAt)}</Link></span>))}
+              </p>
+            ) : null}
+          </section>
+
+          {mayUpdate ? (
+            <section className="panel">
+              <h3>Stage</h3>
+              <ActionForm action={changeStage}>
+                <input type="hidden" name="leadId" value={lead.id} />
+                <select name="stageId" defaultValue={lead.stageId} aria-label="Stage">
+                  {stages.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+                <textarea name="note" placeholder="Why it moved (optional)" rows={2} />
+                <div><Submit variant="plain">Update stage</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
+          {can(session, 'leads.assign') ? (
+            <section className="panel">
+              <h3>Reassign</h3>
+              <ActionForm action={assignLead}>
+                <input type="hidden" name="leadId" value={lead.id} />
+                <select name="agentId" defaultValue={lead.assignedAgentId ?? ''} aria-label="Agent" required>
+                  <option value="" disabled>Pick an agent</option>
+                  {agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.status === 'on_leave' ? ' (on leave)' : ''}</option>)}
+                </select>
+                <input name="reason" placeholder="Reason (optional)" />
+                <div><Submit variant="plain">Reassign</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
+          {lead.claimedFromPoolAt && lead.assignedAgentId === session.user.id && !lead.firstContactedAt ? (
+            <section className="panel">
+              <ActionForm action={releaseLead} confirm="Put this lead back in the pool?">
+                <input type="hidden" name="leadId" value={lead.id} />
+                <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Claimed this by mistake? Put it back so someone else can take it.</p>
+                <div><Submit variant="plain" small>Return to pool</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+        </aside>
+      </div>
+    </>
+  );
+}

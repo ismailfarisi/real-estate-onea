@@ -1,0 +1,78 @@
+/*
+ * Design tokens, following the Impeccable design principles:
+ * - OKLCH colour; neutrals tinted toward the brand's warm sand hue (no pure black or white)
+ * - one dominant brand colour (deep palm green), a sharp accent (terracotta) used sparingly, 60-30-10 by weight
+ * - 4pt spacing scale with semantic names
+ * - few type sizes with clear steps; fixed rem scale for the app, fluid clamp() for the website
+ * - exponential ease-out, transform/opacity only
+ */
+:root {
+  /* Neutrals: hue 70 (sand), very low chroma */
+  --paper: oklch(0.972 0.008 75);
+  --surface: oklch(0.991 0.004 75);
+  --surface-sunk: oklch(0.948 0.01 75);
+  --line: oklch(0.885 0.012 72);
+  --line-strong: oklch(0.8 0.014 70);
+  --ink: oklch(0.235 0.016 60);
+  --ink-2: oklch(0.42 0.016 62);
+  --ink-3: oklch(0.55 0.014 65);
+
+  /* Brand: palm green. Chroma drops toward the light and dark ends. */
+  --brand: oklch(0.42 0.068 163);
+  --brand-strong: oklch(0.33 0.058 163);
+  --brand-soft: oklch(0.935 0.026 163);
+  --brand-ink: oklch(0.975 0.01 163);
+
+  /* Accent: terracotta, for the one action that matters on a screen */
+  --accent: oklch(0.62 0.14 42);
+  --accent-strong: oklch(0.54 0.14 40);
+  --accent-soft: oklch(0.94 0.03 45);
+
+  /* Status */
+  --ok: oklch(0.5 0.1 150);
+  --ok-soft: oklch(0.94 0.035 150);
+  --warn: oklch(0.6 0.13 75);
+  --warn-soft: oklch(0.95 0.045 85);
+  --danger: oklch(0.52 0.16 28);
+  --danger-soft: oklch(0.945 0.03 28);
+
+  /* Spacing: 4pt scale */
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+  --space-4xl: 96px;
+
+  /* App type scale (fixed rem): 12 / 14 / 16 / 20 / 28 */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.75rem;
+
+  /* Website type scale (fluid) */
+  --display-1: clamp(2.5rem, 1.6rem + 4vw, 5rem);
+  --display-2: clamp(1.75rem, 1.3rem + 2vw, 2.75rem);
+  --display-3: clamp(1.25rem, 1.1rem + 0.7vw, 1.6rem);
+
+  --font-body: var(--font-sans, 'Hanken Grotesk'), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-serif, 'Gloock'), ui-serif, Georgia, serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+  --dur-slow: 520ms;
+
+  --measure: 68ch;
+  --focus: 0 0 0 3px oklch(0.42 0.068 163 / 0.28);
+}

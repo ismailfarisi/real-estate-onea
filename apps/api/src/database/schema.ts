@@ -1,0 +1,365 @@
+/**
+ * Postgres schema (Drizzle). Every business table carries tenant_id so one deployment
+ * can serve several brokerages. Queries must always filter by tenant_id; the services
+ * take it from the signed-in user, never from the request body.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
+
+const id = () => uuid('id').primaryKey().default(sql`gen_random_uuid()`);
+const tenantId = () => uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' });
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () => timestamp('updated_at', { withTimezone: true }).notNull().defaultNow();
+
+export const roleEnum = pgEnum('role', ['owner', 'admin', 'team_leader', 'agent', 'listing_coordinator', 'marketing']);
+export const userStatusEnum = pgEnum('user_status', ['active', 'on_leave', 'terminated']);
+export const stageCategoryEnum = pgEnum('stage_category', ['open', 'won', 'lost']);
+export const purposeEnum = pgEnum('purpose', ['sale', 'rent', 'off_plan']);
+export const listingStatusEnum = pgEnum('listing_status', ['draft', 'pending_approval', 'published', 'rejected', 'archived']);
+export const dealStatusEnum = pgEnum('deal_status', ['in_progress', 'agreement_signed', 'completed', 'cancelled']);
+export const payoutStatusEnum = pgEnum('payout_status', ['pending', 'approved', 'paid']);
+export const contentStatusEnum = pgEnum('content_status', ['draft', 'published']);
+
+// ─── Tenancy ────────────────────────────────────────────────────────────────
+
+export const tenants = pgTable('tenants', {
+  id: id(),
+  name: varchar('name', { length: 200 }).notNull(),
+  slug: varchar('slug', { length: 80 }).notNull().unique(),
+  domain: varchar('domain', { length: 200 }).unique(),
+  /** Partial TenantSettings; merged over defaults in code. */
+  settings: jsonb('settings').notNull().default({}),
+  /** Branding / contact details used by the website. */
+  profile: jsonb('profile').notNull().default({}),
+  createdAt: createdAt(),
+});
+
+// ─── People ─────────────────────────────────────────────────────────────────
+
+export const teams = pgTable(
+  'teams',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 120 }).notNull(),
+    leaderId: uuid('leader_id'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('teams_tenant_name').on(t.tenantId, t.name)],
+);
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    email: varchar('email', { length: 200 }).notNull(),
+    passwordHash: text('password_hash').notNull(),
+    name: varchar('name', { length: 160 }).notNull(),
+    phone: varchar('phone', { length: 40 }),
+    role: roleEnum('role').notNull(),
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    status: userStatusEnum('status').notNull().default('active'),
+    leaveStartsAt: timestamp('leave_starts_at', { withTimezone: true }),
+    leaveEndsAt: timestamp('leave_ends_at', { withTimezone: true }),
+    terminatedAt: timestamp('terminated_at', { withTimezone: true }),
+    /** Dubai broker registration number. */
+    brn: varchar('brn', { length: 40 }),
+    languages: jsonb('languages').$type<string[]>().notNull().default([]),
+    photoUrl: text('photo_url'),
+    bio: text('bio'),
+    /** Shown on the public website's agents page. */
+    publicProfile: boolean('public_profile').notNull().default(false),
+    slug: varchar('slug', { length: 160 }),
+    /** Round-robin pointer: the agent who waited longest gets the next lead. */
+    lastAssignedAt: timestamp('last_assigned_at', { withTimezone: true }),
+    tokenVersion: integer('token_version').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('users_tenant_email').on(t.tenantId, t.email),
+    index('users_tenant_team').on(t.tenantId, t.teamId),
+  ],
+);
+
+export const areas = pgTable(
+  'areas',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 160 }).notNull(),
+    slug: varchar('slug', { length: 160 }).notNull(),
+    /** Team that receives leads for this area. */
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('areas_tenant_slug').on(t.tenantId, t.slug)],
+);
+
+// ─── Leads ──────────────────────────────────────────────────────────────────
+
+export const leadStages = pgTable(
+  'lead_stages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 80 }).notNull(),
+    category: stageCategoryEnum('category').notNull(),
+    position: integer('position').notNull(),
+    isDefault: boolean('is_default').notNull().default(false),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (t) => [uniqueIndex('lead_stages_tenant_name').on(t.tenantId, t.name)],
+);
+
+export const leads = pgTable(
+  'leads',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 200 }).notNull(),
+    email: varchar('email', { length: 200 }),
+    phone: varchar('phone', { length: 40 }),
+    /** Normalised copies used for duplicate matching. */
+    emailKey: varchar('email_key', { length: 200 }),
+    phoneKey: varchar('phone_key', { length: 40 }),
+    source: varchar('source', { length: 40 }).notNull().default('website'),
+    sourceDetail: varchar('source_detail', { length: 200 }),
+    purpose: purposeEnum('purpose'),
+    budgetMin: numeric('budget_min', { precision: 14, scale: 2 }),
+    budgetMax: numeric('budget_max', { precision: 14, scale: 2 }),
+    message: text('message'),
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
+    stageId: uuid('stage_id').notNull().references(() => leadStages.id),
+    /** null while the lead sits in the pool. */
+    assignedAgentId: uuid('assigned_agent_id').references(() => users.id, { onDelete: 'set null' }),
+    assignedAt: timestamp('assigned_at', { withTimezone: true }),
+    assignmentReason: varchar('assignment_reason', { length: 40 }),
+    inPool: boolean('in_pool').notNull().default(false),
+    claimedFromPoolAt: timestamp('claimed_from_pool_at', { withTimezone: true }),
+    firstContactedAt: timestamp('first_contacted_at', { withTimezone: true }),
+    lastActivityAt: timestamp('last_activity_at', { withTimezone: true }),
+    /** When the no-response timer runs out (null once contacted). */
+    responseDueAt: timestamp('response_due_at', { withTimezone: true }),
+    escalationCount: integer('escalation_count').notNull().default(0),
+    /** The earlier lead for the same person, when this one is a repeat. */
+    duplicateOfId: uuid('duplicate_of_id'),
+    importBatchId: uuid('import_batch_id'),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('leads_tenant_agent').on(t.tenantId, t.assignedAgentId),
+    index('leads_tenant_pool').on(t.tenantId, t.inPool),
+    index('leads_tenant_stage').on(t.tenantId, t.stageId),
+    index('leads_tenant_phone').on(t.tenantId, t.phoneKey),
+    index('leads_tenant_email').on(t.tenantId, t.emailKey),
+    index('leads_response_due').on(t.responseDueAt),
+    index('leads_tenant_created').on(t.tenantId, t.createdAt),
+  ],
+);
+
+export const leadActivities = pgTable(
+  'lead_activities',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    actorId: uuid('actor_id').references(() => users.id, { onDelete: 'set null' }),
+    type: varchar('type', { length: 40 }).notNull(),
+    body: text('body'),
+    data: jsonb('data').notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('lead_activities_lead').on(t.leadId, t.createdAt)],
+);
+
+/** One row per pool claim, used to enforce the daily claim cap. */
+export const poolClaims = pgTable(
+  'pool_claims',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    agentId: uuid('agent_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('pool_claims_agent_day').on(t.tenantId, t.agentId, t.createdAt)],
+);
+
+// ─── Listings ───────────────────────────────────────────────────────────────
+
+export interface ListingContract {
+  /** e.g. Form A (exclusive / non-exclusive) for sales, or the landlord agreement for rentals. */
+  type?: string;
+  exclusive?: boolean;
+  ownerName?: string;
+  ownerPhone?: string;
+  signedAt?: string;
+  expiresAt?: string;
+  documentUrl?: string;
+}
+
+export const listings = pgTable(
+  'listings',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    reference: varchar('reference', { length: 40 }).notNull(),
+    slug: varchar('slug', { length: 220 }).notNull(),
+    title: varchar('title', { length: 220 }).notNull(),
+    description: text('description'),
+    purpose: purposeEnum('purpose').notNull(),
+    propertyType: varchar('property_type', { length: 40 }).notNull(),
+    price: numeric('price', { precision: 14, scale: 2 }),
+    /** For rentals: yearly, monthly, … */
+    rentFrequency: varchar('rent_frequency', { length: 20 }),
+    bedrooms: integer('bedrooms'),
+    bathrooms: integer('bathrooms'),
+    sizeSqft: integer('size_sqft'),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
+    community: varchar('community', { length: 160 }),
+    building: varchar('building', { length: 160 }),
+    latitude: numeric('latitude', { precision: 9, scale: 6 }),
+    longitude: numeric('longitude', { precision: 9, scale: 6 }),
+    furnished: varchar('furnished', { length: 20 }),
+    completionStatus: varchar('completion_status', { length: 20 }),
+    developer: varchar('developer', { length: 160 }),
+    handoverDate: varchar('handover_date', { length: 20 }),
+    amenities: jsonb('amenities').$type<string[]>().notNull().default([]),
+    images: jsonb('images').$type<string[]>().notNull().default([]),
+    /** Trakheesi / RERA advertising permit. */
+    permitNumber: varchar('permit_number', { length: 60 }),
+    contract: jsonb('contract').$type<ListingContract>().notNull().default({}),
+    /** Which portals this listing is sent to. */
+    portals: jsonb('portals').$type<{ propertyFinder?: boolean; bayut?: boolean; dubizzle?: boolean }>().notNull().default({}),
+    featured: boolean('featured').notNull().default(false),
+    agentId: uuid('agent_id').notNull().references(() => users.id),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    status: listingStatusEnum('status').notNull().default('draft'),
+    submittedAt: timestamp('submitted_at', { withTimezone: true }),
+    approvedById: uuid('approved_by_id').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    rejectionReason: text('rejection_reason'),
+    views: integer('views').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('listings_tenant_reference').on(t.tenantId, t.reference),
+    uniqueIndex('listings_tenant_slug').on(t.tenantId, t.slug),
+    index('listings_tenant_status').on(t.tenantId, t.status),
+    index('listings_tenant_agent').on(t.tenantId, t.agentId),
+  ],
+);
+
+// ─── Deals ──────────────────────────────────────────────────────────────────
+
+export const deals = pgTable(
+  'deals',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
+    purpose: purposeEnum('purpose').notNull(),
+    value: numeric('value', { precision: 14, scale: 2 }).notNull(),
+    /** Commission the brokerage earns on the deal. */
+    commissionTotal: numeric('commission_total', { precision: 14, scale: 2 }).notNull(),
+    status: dealStatusEnum('status').notNull().default('in_progress'),
+    agreement: jsonb('agreement').$type<{ type?: string; signedAt?: string; documentUrl?: string; notes?: string }>().notNull().default({}),
+    expectedCloseAt: timestamp('expected_close_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('deals_tenant_status').on(t.tenantId, t.status)],
+);
+
+/** How a deal's commission is split between agents, and each agent's payout. */
+export const dealSplits = pgTable(
+  'deal_splits',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    dealId: uuid('deal_id').notNull().references(() => deals.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').notNull().references(() => users.id),
+    /** Share of the deal's commission credited to this agent (sums to 100 per deal). */
+    sharePercent: numeric('share_percent', { precision: 5, scale: 2 }).notNull(),
+    /** Agent's payout = commission × share × agent rate. */
+    agentRatePercent: numeric('agent_rate_percent', { precision: 5, scale: 2 }).notNull(),
+    payoutAmount: numeric('payout_amount', { precision: 14, scale: 2 }).notNull(),
+    payoutStatus: payoutStatusEnum('payout_status').notNull().default('pending'),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+    note: text('note'),
+  },
+  (t) => [index('deal_splits_deal').on(t.dealId), index('deal_splits_agent').on(t.tenantId, t.agentId)],
+);
+
+// ─── Website content ────────────────────────────────────────────────────────
+
+export const contentEntries = pgTable(
+  'content_entries',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    type: varchar('type', { length: 30 }).notNull(),
+    slug: varchar('slug', { length: 220 }).notNull(),
+    title: varchar('title', { length: 220 }).notNull(),
+    excerpt: text('excerpt'),
+    /** Markdown body. */
+    body: text('body'),
+    coverImage: text('cover_image'),
+    /** Type-specific fields (e.g. developer and handover date for an off-plan project, link for a banner). */
+    data: jsonb('data').notNull().default({}),
+    seo: jsonb('seo').$type<{ title?: string; description?: string }>().notNull().default({}),
+    status: contentStatusEnum('status').notNull().default('draft'),
+    position: integer('position').notNull().default(0),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('content_tenant_type_slug').on(t.tenantId, t.type, t.slug)],
+);
+
+// ─── Audit ──────────────────────────────────────────────────────────────────
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    actorId: uuid('actor_id'),
+    action: varchar('action', { length: 80 }).notNull(),
+    entity: varchar('entity', { length: 40 }).notNull(),
+    entityId: uuid('entity_id'),
+    data: jsonb('data').notNull().default({}),
+    createdAt: createdAt(),
+  },
+  (t) => [index('audit_tenant_created').on(t.tenantId, t.createdAt), index('audit_entity').on(t.entity, t.entityId)],
+);
+
+export const listingReferenceCounters = pgTable(
+  'listing_reference_counters',
+  { tenantId: tenantId(), year: integer('year').notNull(), value: integer('value').notNull().default(0) },
+  (t) => [primaryKey({ columns: [t.tenantId, t.year] })],
+);

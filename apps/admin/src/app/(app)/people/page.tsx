@@ -1,0 +1,164 @@
+import { ROLES, ROLE_LABELS } from '@re/shared';
+import { ActionForm, Submit } from '@/components/forms';
+import { Field, PageHead, Status } from '@/components/ui';
+import { api } from '@/lib/api';
+import { getAgents, getAreas, getTeams } from '@/lib/data';
+import { day } from '@/lib/format';
+import { can, requirePermission } from '@/lib/session';
+import { createUser, endLeave, saveArea, saveTeam, startLeave, terminateUser, updateUser } from './actions';
+
+interface User { id: string; name: string; email: string; phone: string | null; role: (typeof ROLES)[number]; teamId: string | null; status: string; leaveStartsAt: string | null; leaveEndsAt: string | null; terminatedAt: string | null; brn: string | null }
+
+export const metadata = { title: 'People & teams' };
+
+export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const sp = await searchParams;
+  const session = await requirePermission('users.read');
+  const manage = can(session, 'users.manage');
+  const [users, teams, areas, agents] = await Promise.all([api<User[]>('/users', { query: { status: sp.status } }), getTeams(), getAreas(), getAgents()]);
+  const teamName = (id: string | null) => teams.find((t) => t.id === id)?.name ?? '—';
+  const others = (id: string) => agents.filter((a) => a.id !== id && a.status === 'active');
+
+  return (
+    <>
+      <PageHead title="People & teams" intro="Who works here, which team they’re in, and what happens to their leads when they leave or take time off." />
+      <form className="filters" method="get">
+        <select name="status" defaultValue={sp.status ?? ''} aria-label="Status">
+          <option value="">Everyone</option><option value="active">Active</option><option value="on_leave">On leave</option><option value="terminated">Left the company</option>
+        </select>
+        <button className="btn" type="submit">Filter</button>
+      </form>
+
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Name</th><th>Role</th><th>Team</th><th>Status</th>{manage ? <th /> : null}</tr></thead>
+          <tbody>
+            {users.map((u) => (
+              <tr key={u.id}>
+                <td>{u.name}<span className="sub">{u.email}{u.brn ? ` · ${u.brn}` : ''}</span></td>
+                <td>{ROLE_LABELS[u.role]}</td>
+                <td>{teamName(u.teamId)}</td>
+                <td>
+                  <Status value={u.status} />
+                  {u.status === 'on_leave' || u.leaveStartsAt ? <span className="sub">{day(u.leaveStartsAt)} to {day(u.leaveEndsAt)}</span> : null}
+                  {u.terminatedAt ? <span className="sub">since {day(u.terminatedAt)}</span> : null}
+                </td>
+                {manage ? (
+                  <td style={{ minWidth: 280 }}>
+                    {u.status !== 'terminated' && u.id !== session.user.id && u.role !== 'owner' ? (
+                      <details className="disclose">
+                        <summary>Manage</summary>
+                        <div className="form">
+                          <ActionForm action={updateUser} className="form cols">
+                            <input type="hidden" name="id" value={u.id} />
+                            <Field label="Role"><select name="role" defaultValue={u.role}>{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select></Field>
+                            <Field label="Team"><select name="teamId" defaultValue={u.teamId ?? 'none'}><option value="none">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+                            <div className="wide"><Submit small variant="plain">Save</Submit></div>
+                          </ActionForm>
+                          {u.status === 'on_leave' ? (
+                            <ActionForm action={endLeave}>
+                              <input type="hidden" name="id" value={u.id} />
+                              <div><Submit small variant="plain">Back from leave</Submit></div>
+                            </ActionForm>
+                          ) : (
+                            <ActionForm action={startLeave} className="form cols">
+                              <input type="hidden" name="id" value={u.id} />
+                              <Field label="Leave from"><input type="date" name="startsAt" required /></Field>
+                              <Field label="Until"><input type="date" name="endsAt" required /></Field>
+                              <Field label="Their open leads" wide>
+                                <select name="strategy" defaultValue=""><option value="">Brokerage default</option><option value="keep">Stay with them</option><option value="team_leader">Go to their team leader</option><option value="round_robin">Shared out to the team</option></select>
+                              </Field>
+                              <Field label="Or give them all to" wide>
+                                <select name="coverAgentId" defaultValue=""><option value="">—</option>{others(u.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                              </Field>
+                              <div className="wide"><Submit small variant="plain">Record leave</Submit></div>
+                            </ActionForm>
+                          )}
+                          <ActionForm action={terminateUser} className="form" confirm={`End ${u.name}’s access now? This signs them out everywhere.`}>
+                            <input type="hidden" name="id" value={u.id} />
+                            <Field label="Hand their leads and listings to">
+                              <select name="reassignToAgentId" defaultValue=""><option value="">Follow the brokerage setting</option>{others(u.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+                            </Field>
+                            <input name="note" placeholder="Note for the record (optional)" />
+                            <div><Submit small variant="danger">End access</Submit></div>
+                          </ActionForm>
+                        </div>
+                      </details>
+                    ) : null}
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {manage ? (
+        <section className="section panel">
+          <details className="disclose">
+            <summary>Add a person</summary>
+            <ActionForm action={createUser} className="form cols">
+              <Field label="Name"><input name="name" required /></Field>
+              <Field label="Email"><input name="email" type="email" required /></Field>
+              <Field label="Role"><select name="role" defaultValue="agent">{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select></Field>
+              <Field label="Team"><select name="teamId" defaultValue=""><option value="">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+              <Field label="Phone"><input name="phone" /></Field>
+              <Field label="BRN" hint="Broker registration number, for agents."><input name="brn" /></Field>
+              <Field label="First password" hint="At least 10 characters."><input name="password" type="password" minLength={10} required autoComplete="new-password" /></Field>
+              <div className="wide"><Submit>Create account</Submit></div>
+            </ActionForm>
+          </details>
+        </section>
+      ) : null}
+
+      {can(session, 'teams.manage') ? (
+        <div className="split section">
+          <section>
+            <h2>Teams <small>a team leader sees their team’s leads, listings and numbers</small></h2>
+            <div className="panel form">
+              {[...teams, { id: '', name: '', leaderId: null, members: 0 }].map((t) => (
+                <ActionForm key={t.id || 'new'} action={saveTeam} className="form cols">
+                  <input type="hidden" name="id" value={t.id} />
+                  <Field label={t.id ? `${t.members} people` : 'New team'}><input name="name" defaultValue={t.name} required placeholder="Team name" /></Field>
+                  <Field label="Leader"><select name="leaderId" defaultValue={t.leaderId ?? ''}><option value="">None</option>{agents.filter((a) => a.role === 'team_leader').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
+                  <div className="wide"><Submit small variant="plain">{t.id ? 'Save' : 'Add team'}</Submit></div>
+                </ActionForm>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h2>Areas <small>new leads for an area go to the team that covers it</small></h2>
+            <div className="table-wrap">
+              <table>
+                <tbody>
+                  {areas.map((a) => (
+                    <tr key={a.id}>
+                      <td>
+                        <ActionForm action={saveArea} className="actions">
+                          <input type="hidden" name="id" value={a.id} />
+                          <input type="hidden" name="name" value={a.name} />
+                          <span style={{ minWidth: 140 }}>{a.name}</span>
+                          <select name="teamId" defaultValue={a.teamId ?? ''} aria-label={`Team for ${a.name}`} style={{ width: 'auto' }}><option value="">No team (shared out)</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+                          <Submit small variant="plain">Save</Submit>
+                        </ActionForm>
+                      </td>
+                    </tr>
+                  ))}
+                  <tr>
+                    <td>
+                      <ActionForm action={saveArea} className="actions">
+                        <input name="name" placeholder="New area" required style={{ width: 160 }} />
+                        <select name="teamId" defaultValue="" aria-label="Team" style={{ width: 'auto' }}><option value="">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+                        <Submit small variant="plain">Add</Submit>
+                      </ActionForm>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      ) : null}
+    </>
+  );
+}

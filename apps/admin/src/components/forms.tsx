@@ -1,0 +1,46 @@
+'use client';
+
+import { useActionState, type ReactNode } from 'react';
+import { useFormStatus } from 'react-dom';
+
+export interface FormState {
+  error?: string;
+  ok?: string;
+}
+type Action = (state: FormState, formData: FormData) => Promise<FormState>;
+
+/** A form bound to a server action, with the API's answer shown under it. */
+export function ActionForm({ action, children, className = 'form', confirm }: { action: Action; children: ReactNode; className?: string; confirm?: string }) {
+  const [state, formAction] = useActionState(action, {});
+  return (
+    <form
+      action={formAction}
+      className={className}
+      onSubmit={(e) => {
+        if (confirm && !window.confirm(confirm)) e.preventDefault();
+      }}
+    >
+      {children}
+      {state.error ? (
+        <p className="notice error wide" role="alert">
+          {state.error}
+        </p>
+      ) : null}
+      {state.ok ? (
+        <p className="notice ok wide" role="status">
+          {state.ok}
+        </p>
+      ) : null}
+    </form>
+  );
+}
+
+export function Submit({ children, variant = 'primary', small }: { children: ReactNode; variant?: 'primary' | 'accent' | 'danger' | 'plain'; small?: boolean }) {
+  const { pending } = useFormStatus();
+  const cls = ['btn', variant === 'plain' ? '' : variant, small ? 'small' : ''].filter(Boolean).join(' ');
+  return (
+    <button type="submit" className={cls} disabled={pending}>
+      {pending ? 'Working…' : children}
+    </button>
+  );
+}

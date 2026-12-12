@@ -1,0 +1,144 @@
+import { Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { CONTENT_TYPES } from '@re/shared';
+import { IsIn, IsInt, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import type { Actor } from '../../common/actor.js';
+import { AuditService } from '../../common/audit.service.js';
+import { CurrentActor, RequirePermission } from '../../common/decorators.js';
+import { slugify } from '../../common/util.js';
+import { InjectDb, type Db } from '../../database/database.module.js';
+import { contentEntries, tenants } from '../../database/schema.js';
+
+class ContentDto {
+  @IsOptional() @IsIn(CONTENT_TYPES) type?: string;
+  @IsOptional() @IsString() @Length(1, 220) title?: string;
+  @IsOptional() @IsString() @MaxLength(220) slug?: string;
+  @IsOptional() @IsString() @MaxLength(1000) excerpt?: string;
+  @IsOptional() @IsString() @MaxLength(100000) body?: string;
+  @IsOptional() @IsString() @MaxLength(500) coverImage?: string;
+  @IsOptional() @IsObject() data?: Record<string, unknown>;
+  @IsOptional() @IsObject() seo?: { title?: string; description?: string };
+  @IsOptional() @IsIn(['draft', 'published']) status?: 'draft' | 'published';
+  @IsOptional() @IsInt() position?: number;
+}
+
+/** Brand, contact details and homepage copy for the public website. */
+class SiteProfileDto {
+  @IsOptional() @IsString() @MaxLength(200) name?: string;
+  @IsOptional() @IsObject() profile?: Record<string, unknown>;
+}
+
+@Injectable()
+export class CmsService {
+  constructor(
+    @InjectDb() private readonly db: Db,
+    private readonly audit: AuditService,
+  ) {}
+
+  list(tenantId: string, type?: string) {
+    return this.db
+      .select({ id: contentEntries.id, type: contentEntries.type, slug: contentEntries.slug, title: contentEntries.title, status: contentEntries.status, position: contentEntries.position, publishedAt: contentEntries.publishedAt, updatedAt: contentEntries.updatedAt })
+      .from(contentEntries)
+      .where(and(eq(contentEntries.tenantId, tenantId), type ? eq(contentEntries.type, type) : undefined))
+      .orderBy(asc(contentEntries.type), asc(contentEntries.position), desc(contentEntries.updatedAt));
+  }
+
+  async get(tenantId: string, id: string) {
+    const [row] = await this.db.select().from(contentEntries).where(and(eq(contentEntries.id, id), eq(contentEntries.tenantId, tenantId)));
+    if (!row) throw new NotFoundException();
+    return row;
+  }
+
+  async save(actor: Actor, dto: ContentDto, id?: string) {
+    const now = new Date();
+    const values = { ...dto, slug: dto.slug ? slugify(dto.slug) : dto.title ? slugify(dto.title) : undefined, updatedAt: now };
+    let row;
+    if (id) {
+      const current = await this.get(actor.tenantId, id);
+      [row] = await this.db
+        .update(contentEntries)
+        .set({ ...values, publishedAt: dto.status === 'published' && !current.publishedAt ? now : undefined })
+        .where(eq(contentEntries.id, id))
+        .returning();
+    } else {
+      if (!dto.type || !dto.title) throw new NotFoundException('type and title are required');
+      [row] = await this.db
+        .insert(contentEntries)
+        .values({ ...values, type: dto.type, title: dto.title, slug: values.slug!, tenantId: actor.tenantId, authorId: actor.id, publishedAt: dto.status === 'published' ? now : null })
+        .returning();
+    }
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: id ? 'content.updated' : 'content.created', entity: 'content', entityId: row.id, data: { type: row.type, status: row.status } });
+    return row;
+  }
+
+  async remove(actor: Actor, id: string) {
+    await this.db.delete(contentEntries).where(and(eq(contentEntries.id, id), eq(contentEntries.tenantId, actor.tenantId)));
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'content.deleted', entity: 'content', entityId: id });
+    return { ok: true };
+  }
+
+  async site(tenantId: string) {
+    const [t] = await this.db.select({ name: tenants.name, slug: tenants.slug, domain: tenants.domain, profile: tenants.profile }).from(tenants).where(eq(tenants.id, tenantId));
+    return t;
+  }
+
+  async saveSite(actor: Actor, dto: SiteProfileDto) {
+    const [t] = await this.db
+      .update(tenants)
+      .set({ name: dto.name, profile: dto.profile ? sql`${tenants.profile} || ${JSON.stringify(dto.profile)}::jsonb` : undefined })
+      .where(eq(tenants.id, actor.tenantId))
+      .returning({ name: tenants.name, profile: tenants.profile });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'site.updated', entity: 'tenant', entityId: actor.tenantId });
+    return t;
+  }
+}
+
+@Controller('cms')
+class CmsController {
+  constructor(private readonly cms: CmsService) {}
+
+  @Get('site')
+  @RequirePermission('cms.manage')
+  site(@CurrentActor() actor: Actor) {
+    return this.cms.site(actor.tenantId);
+  }
+
+  @Patch('site')
+  @RequirePermission('cms.manage')
+  saveSite(@CurrentActor() actor: Actor, @Body() dto: SiteProfileDto) {
+    return this.cms.saveSite(actor, dto);
+  }
+
+  @Get('entries')
+  @RequirePermission('cms.manage')
+  list(@CurrentActor() actor: Actor, @Query('type') type?: string) {
+    return this.cms.list(actor.tenantId, type);
+  }
+
+  @Get('entries/:id')
+  @RequirePermission('cms.manage')
+  get(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.cms.get(actor.tenantId, id);
+  }
+
+  @Post('entries')
+  @RequirePermission('cms.manage')
+  create(@CurrentActor() actor: Actor, @Body() dto: ContentDto) {
+    return this.cms.save(actor, dto);
+  }
+
+  @Patch('entries/:id')
+  @RequirePermission('cms.manage')
+  update(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ContentDto) {
+    return this.cms.save(actor, dto, id);
+  }
+
+  @Delete('entries/:id')
+  @RequirePermission('cms.manage')
+  remove(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.cms.remove(actor, id);
+  }
+}
+
+@Module({ controllers: [CmsController], providers: [CmsService], exports: [CmsService] })
+export class CmsModule {}
