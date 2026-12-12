@@ -1,4 +1,5 @@
 import 'server-only';
+import type { PublicTracking } from './tracking';
 import { unstable_rethrow } from 'next/navigation';
 import { connection } from 'next/server';
 
@@ -63,7 +64,7 @@ export interface ProjectData {
 }
 export interface Entry { id: string; slug: string; title: string; excerpt: string | null; body?: string | null; coverImage: string | null; data: Record<string, unknown>; publishedAt: string; seo?: { title?: string; description?: string } }
 export interface Area { name: string; slug: string; latitude: string | null; longitude: string | null }
-export interface Site { name: string; profile: Record<string, string>; banners: Entry[]; featured: Card[]; areas: Area[] }
+export interface Site { name: string; profile: Record<string, string>; banners: Entry[]; featured: Card[]; areas: Area[]; tracking?: PublicTracking | null }
 export interface AgentCard { name: string; slug: string; photoUrl: string | null; languages: string[]; brn: string | null; role: string }
 
 /**

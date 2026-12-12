@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type DragEvent } from 'react';
-import { label, when } from '@/lib/format';
+import { label, when, sourceLabel } from '@/lib/format';
 import { moveLeadStage } from './actions';
 import { budget, followUpChip, responseChip, type BoardColumn, type LeadCard } from './types';
 
@@ -132,7 +132,7 @@ export function LeadBoard({ columns, showAgent, canRecordDeal, listQuery }: { co
                       {card.duplicateOfId ? <span className="chip">repeat</span> : null}
                     </div>
                     <p className="card-meta">
-                      {label(card.source)}
+                      {sourceLabel(card.source)}
                       {card.purpose ? ` · ${label(card.purpose)}` : ''}
                       {money ? <span className="sub">{money}</span> : null}
                       {showAgent ? <span className="sub">{card.agentName ?? 'Unassigned'}</span> : null}

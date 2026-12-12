@@ -9,6 +9,7 @@ import { leadActivities, leads, tenants } from '../../database/schema.js';
 import { AssignmentService } from '../assignment/assignment.service.js';
 import { decideEscalation, responseDeadline } from '../assignment/engine.js';
 import { LeadsService } from '../leads/leads.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PoolModule } from '../pool/pool.module.js';
 import { PoolService } from '../pool/pool.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -33,6 +34,7 @@ export class JobsService {
     private readonly settings: SettingsService,
     private readonly poolService: PoolService,
     private readonly lifecycle: AgentLifecycleService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Interval(60_000)
@@ -63,12 +65,14 @@ export class JobsService {
     const tenantRows = await this.db.select({ id: tenants.id }).from(tenants);
     let escalated = 0;
     let returned = 0;
+    let reminded = 0;
     for (const { id } of tenantRows) {
       escalated += await this.escalateOverdue(id, now);
       returned += await this.poolService.returnStaleLeads(id, now);
+      reminded += await this.notifications.remindFollowUps(id, now);
     }
-    if (escalated || returned || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} leaveStarted=${leave.started} leaveEnded=${leave.ended}`);
-    return { escalated, returned, ...leave };
+    if (escalated || returned || reminded || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} followUpReminders=${reminded} leaveStarted=${leave.started} leaveEnded=${leave.ended}`);
+    return { escalated, returned, reminded, ...leave };
   }
 
   /** Leads whose agent did not log a first contact in time move on per the brokerage's rule. */

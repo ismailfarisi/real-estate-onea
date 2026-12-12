@@ -1,6 +1,6 @@
 import { contains } from '../../common/search.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { CONTACT_ACTIVITIES, dubaiDay, isPhone, scopeFor, type ActivityType, type FollowUpView } from '@re/shared';
+import { CONTACT_ACTIVITIES, dubaiDay, isPhone, scopeFor, sourceFromAttribution, type ActivityType, type FollowUpView, type LeadAttribution } from '@re/shared';
 import { isEmail } from 'class-validator';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { allows } from '../../common/access.js';
@@ -12,13 +12,22 @@ import { InjectDb, type Db, type DbOrTx } from '../../database/database.module.j
 import { leadActivities, leads, leadStages, users } from '../../database/schema.js';
 import { AssignmentService } from '../assignment/assignment.service.js';
 import { responseDeadline, type Decision } from '../assignment/engine.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { ConversionsService } from '../tracking/conversions.service.js';
 import type { BoardQuery, BulkLeadsDto, CreateLeadDto, ImportLeadsDto, ListLeadsQuery, UpdateLeadDto } from './leads.dto.js';
 
 export interface LeadOrigin {
   /** Signed-in user creating the lead, or null for website / portal / ads. */
   actor: Actor | null;
   tenantId: string;
+  /** Where the lead came from: campaign tags, ad click IDs, consent (website, portals, ad forms). */
+  attribution?: LeadAttribution;
+  /**
+   * The portal's or ad platform's own ID for this lead (e.g. "meta:123"). A lead sent twice with the
+   * same ID is only created once; webhooks are often retried.
+   */
+  externalRef?: string;
 }
 
 @Injectable()
@@ -29,6 +38,8 @@ export class LeadsService {
     private readonly assignment: AssignmentService,
     private readonly settings: SettingsService,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationsService,
+    private readonly conversions: ConversionsService,
   ) {}
 
   // ─── Stages ────────────────────────────────────────────────────────────
@@ -62,6 +73,10 @@ export class LeadsService {
     return this.db.transaction(async (tx) => {
       const settings = await this.settings.get(tenantId, tx);
       await this.assignment.lockTenant(tx, tenantId);
+      if (origin.externalRef) {
+        const [already] = await tx.select().from(leads).where(and(eq(leads.tenantId, tenantId), eq(leads.externalRef, origin.externalRef)));
+        if (already) return { ...already, routing: null, repeat: true as const };
+      }
       const keys = { phoneKey: normalizePhone(dto.phone), emailKey: normalizeEmail(dto.email) };
       const duplicate = await this.assignment.findDuplicate(tx, tenantId, keys, settings);
 
@@ -89,7 +104,10 @@ export class LeadsService {
           email: dto.email?.trim() || null,
           phone: dto.phone?.trim() || null,
           ...keys,
-          source: dto.source ?? (actor ? 'other' : 'website'),
+          // A website enquiry that arrived from an ad click is credited to that ad.
+          source: (!dto.source || dto.source === 'website') && !actor ? (sourceFromAttribution(origin.attribution ?? {}) ?? dto.source ?? 'website') : (dto.source ?? (actor ? 'other' : 'website')),
+          attribution: origin.attribution ?? {},
+          externalRef: origin.externalRef ?? null,
           sourceDetail: dto.sourceDetail,
           purpose: dto.purpose,
           budgetMin: dto.budgetMin?.toString(),
@@ -113,7 +131,8 @@ export class LeadsService {
       await this.activity(tx, lead.id, tenantId, actor?.id ?? null, 'created', null, { source: lead.source });
       if (duplicate) await this.activity(tx, lead.id, tenantId, null, 'duplicate_received', null, { earlierLeadId: duplicate.id });
       await this.activity(tx, lead.id, tenantId, actor?.id ?? null, decision.agentId ? 'assigned' : 'returned_to_pool', null, { agentId: decision.agentId, reason: decision.reason });
-      return { ...lead, routing: decision };
+      await this.conversions.onLeadCreated(tx, lead);
+      return { ...lead, routing: decision, repeat: false as const };
     });
   }
 
@@ -258,7 +277,7 @@ export class LeadsService {
       this.relatedLeads(actor, lead),
     ]);
     const [agent] = lead.assignedAgentId ? await this.db.select({ id: users.id, name: users.name }).from(users).where(eq(users.id, lead.assignedAgentId)) : [];
-    return { ...lead, agent: agent ?? null, activities, related };
+    return { ...lead, attribution: shownAttribution(lead.attribution), agent: agent ?? null, activities, related };
   }
 
   /** Other enquiries from the same person that the viewer is allowed to see. */
@@ -493,6 +512,9 @@ export class LeadsService {
 
   async activity(tx: DbOrTx, leadId: string, tenantId: string, actorId: string | null, type: ActivityType, body: string | null, data: Record<string, unknown>) {
     const [row] = await tx.insert(leadActivities).values({ leadId, tenantId, actorId, type, body, data }).returning();
+    // Every change to a lead passes here, so alerts and ad conversions can't be missed by a new path.
+    await this.notifications.onActivity(tx, { tenantId, leadId, actorId, type, data });
+    if (type === 'stage_change' && typeof data.to === 'string') await this.conversions.onStageChange(tx, tenantId, leadId, data.to);
     return row;
   }
 
@@ -519,4 +541,13 @@ export function followUpCondition(view: FollowUpView, now = new Date()) {
   if (view === 'overdue') return lt(leads.followUpAt, now);
   if (view === 'today') return and(gte(leads.followUpAt, now), lt(leads.followUpAt, end));
   return lt(leads.followUpAt, end);
+}
+
+/**
+ * What staff see of where a lead came from: the campaign and ad, not the visitor's network address,
+ * browser or tracking cookies (those are kept only to match the ad platforms' records).
+ */
+export function shownAttribution(a: LeadAttribution | null | undefined) {
+  const { ip: _ip, userAgent: _ua, fbp: _fbp, fbc: _fbc, ttp: _ttp, eventId: _e, ...shown } = a ?? {};
+  return shown;
 }

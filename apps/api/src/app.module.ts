@@ -16,6 +16,10 @@ import { CmsModule } from './modules/cms/cms.module.js';
 import { DealsModule } from './modules/deals/deals.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { MediaModule } from './modules/media/media.module.js';
+import { InboundModule } from './modules/inbound/inbound.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.controller.js';
+import { OutboxModule } from './modules/outbox/outbox.service.js';
+import { TrackingModule } from './modules/tracking/tracking.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
 import { ListingsModule } from './modules/listings/listings.module.js';
 import { PoolModule } from './modules/pool/pool.module.js';
@@ -46,6 +50,9 @@ class HealthController {
     ScheduleModule.forRoot(),
     // Domain modules: each owns its tables, rules and routes.
     SettingsModule,
+    OutboxModule,
+    NotificationsModule,
+    TrackingModule,
     AssignmentModule,
     AuthModule,
     UsersModule,
@@ -57,6 +64,7 @@ class HealthController {
     MediaModule,
     ReportsModule,
     PublicModule,
+    InboundModule,
     JobsModule,
   ],
   controllers: [HealthController],

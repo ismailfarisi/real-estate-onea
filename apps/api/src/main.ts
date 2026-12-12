@@ -11,7 +11,11 @@ import { strictValidationPipe, TrimPipe } from './common/validation.js';
 export function configureApp(app: Awaited<ReturnType<typeof NestFactory.create>>, opts: { log?: boolean } = {}) {
   app.use(httpBasics({ log: opts.log }));
   // A bulk lead import of 10,000+ rows is a few megabytes; the default 100 kB would refuse it.
-  (app as NestExpressApplication).useBodyParser('json', { limit: config.bodyLimit });
+  // Lead webhooks keep the exact bytes received, so Meta's signature over them can be checked.
+  const keepRaw = (req: { url?: string; rawBody?: Buffer }, _res: unknown, buf: Buffer) => {
+    if (req.url?.includes('/inbound/')) req.rawBody = buf;
+  };
+  (app as NestExpressApplication).useBodyParser('json', { limit: config.bodyLimit, verify: keepRaw } as never);
   app.enableCors({ origin: config.corsOrigins, credentials: true, exposedHeaders: ['x-request-id'] });
   // The website's server forwards each visitor's address, so rate limits apply per visitor.
   // Only proxies listed in TRUST_PROXY are believed (loopback by default).

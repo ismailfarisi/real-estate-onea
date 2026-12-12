@@ -1,11 +1,13 @@
 import { cookies } from 'next/headers';
 import { ROLE_LABELS, type Permission } from '@re/shared';
 import { Nav } from '@/components/nav';
+import { api } from '@/lib/api';
 import { can, getSession } from '@/lib/session';
 import { signOut } from '../login/actions';
 
 const NAV: { href: string; label: string; needs?: Permission }[] = [
   { href: '/', label: 'Dashboard', needs: 'reports.read' },
+  { href: '/notifications', label: 'Alerts' },
   { href: '/leads', label: 'Leads', needs: 'leads.read' },
   { href: '/pool', label: 'Lead pool', needs: 'pool.claim' },
   { href: '/listings', label: 'Listings', needs: 'listings.read' },
@@ -18,7 +20,9 @@ const NAV: { href: string; label: string; needs?: Permission }[] = [
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
   const org = (await cookies()).get('re_org')?.value ?? 'Brokerage';
-  const items = NAV.filter((n) => !n.needs || can(session, n.needs));
+  // The unread count is a nicety: if it can't be read, the panel still works.
+  const unread = await api<number>('/notifications/unread-count', { timeoutMs: 3000 }).catch(() => 0);
+  const items = NAV.filter((n) => !n.needs || can(session, n.needs)).map((n) => (n.href === '/notifications' ? { ...n, badge: Number(unread) || 0 } : n));
   return (
     <div className="shell">
       <aside className="side">

@@ -154,7 +154,7 @@ Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) de
 ```bash
 pnpm test                                   # unit tests only
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test REQUIRE_DB=1 pnpm test
-                                            # the full suite against a real Postgres (290 tests)
+                                            # the full suite against a real Postgres (337 tests)
 ```
 
 With `REQUIRE_DB=1` a missing database fails the run instead of skipping the integration tests, so they can't be skipped by accident. CI (`.github/workflows/ci.yml`) runs typecheck, the full suite against Postgres 16, and a build of all three apps on every push and pull request.
@@ -173,6 +173,20 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 - `setup.spec.ts`: creating a brokerage and its owner on a fresh production database.
 - `listing-page.spec.ts`: the listing page's figures: mortgage maths and minimum deposits, rent annualising, median and yield, the market endpoint against seeded rentals (and that drafts and the listing itself are left out), resized photo addresses and which hosts are allowed, the saved-homes list and its lookup.
 
+### Leads coming in from portals and ad lead forms
+
+`POST /inbound/{brokerage}/leads/{source}` takes leads from `property_finder`, `bayut`, `dubizzle`, `meta_ads` or `tiktok_ads`. It needs the brokerage's inbound key (made in Settings, Lead sources) as `?key=`, an `x-api-key` header or a bearer token. The body is one lead or up to 50; flat fields, nested `contact`/`property` objects and label/value arrays are all read. A `reference` that matches a listing sends the lead to that listing's agent, and each portal's own lead ID makes a resend harmless. Property Finder's own webhooks only send lead IDs, and Bayut and Dubizzle have no public lead API, so in practice their account managers or a lead tool (Zapier, PropBridge and the like) post here.
+
+Meta lead ads post to `/inbound/{brokerage}/meta` directly: Meta checks the address with the verify token, every delivery is checked against the app secret, and the lead's answers are fetched with the page token.
+
+### Agent alerts
+
+New leads, leads passed on for no response, leads returned to the pool and due follow-ups show under Alerts in the admin panel and are emailed (`EMAIL_PROVIDER` resend, postmark or sendgrid; `log` writes them to the server log). Each person can turn kinds of email off; WhatsApp has a place in the same preferences for later. Emails and ad events go through an outbox table that retries with backoff, so an outage at the email provider or an ad platform never loses or blocks a lead.
+
+### Ad conversion tracking
+
+Each brokerage turns on Meta, TikTok, Google Ads and Snapchat in Settings with its pixel IDs; tokens are saved encrypted (`SECRETS_KEY`). The website asks for cookie consent, remembers UTM tags and ad click IDs, and stores them on the lead. An enquiry is reported by the browser pixel and by the server (Meta Conversions API, TikTok Events API) with one event ID so it counts once; qualified and won leads are sent later from the CRM. Google Ads takes later results as a file downloaded from Settings. Visitors who decline get no pixels and no server events.
+
 ## Running it in production
 
 Everything for a real server is in `deploy/`: one Docker Compose file with Postgres, the API, the website, the admin panel, Caddy for HTTPS, a migration step that runs before each release, and daily backups with a restore script. Errors in the API, website and admin panel are sent to a Slack or Discord webhook (`ALERT_WEBHOOK_URL`), and `.github/workflows/uptime.yml` checks the public addresses every 10 minutes. Start with `deploy/README.md`.
@@ -180,8 +194,8 @@ Everything for a real server is in `deploy/`: one Docker Compose file with Postg
 ## Not built yet
 
 - Image resizing and thumbnails for uploads (photos are served as uploaded).
-- Pulling leads back in from the portals (Property Finder, Bayut and Dubizzle lead APIs or email parsing).
+- Pulling leads from the portals ourselves (Property Finder's lead API, email parsing); today they are posted to the inbound address.
 - WhatsApp Business and call-tracking integrations (the settings switches exist).
-- Notifications to agents (new lead, about to escalate) by email, push or WhatsApp.
+- Agent alerts by WhatsApp or push (in-app and email are built).
 - An audit log screen (every change is already recorded in `audit_logs`).
 - Two-factor sign-in for owners and admins, password reset by email, and a secret token on portal feed addresses.

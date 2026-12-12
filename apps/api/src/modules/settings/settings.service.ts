@@ -52,5 +52,10 @@ function validate(s: TenantSettings) {
   if (!['team_leader', 'round_robin', 'pool'].includes(s.agentExit.onTerminate)) errors.push('agentExit.onTerminate is invalid');
   if (!['keep', 'team_leader', 'round_robin'].includes(s.agentExit.onLeave)) errors.push('agentExit.onLeave is invalid');
   if (s.commission.defaultAgentSharePercent < 0 || s.commission.defaultAgentSharePercent > 100) errors.push('commission.defaultAgentSharePercent must be 0 to 100');
+  const t = s.tracking;
+  if (t.meta.enabled && !t.meta.pixelId) errors.push('Add the Meta pixel ID before switching Meta on');
+  if (t.tiktok.enabled && !t.tiktok.pixelId) errors.push('Add the TikTok pixel code before switching TikTok on');
+  if (t.google.enabled && !(t.google.adsId && t.google.leadLabel)) errors.push('Add the Google Ads ID and conversion label before switching Google on');
+  if (t.snapchat.enabled && !t.snapchat.pixelId) errors.push('Add the Snap pixel ID before switching Snapchat on');
   if (errors.length) throw new BadRequestException(errors);
 }

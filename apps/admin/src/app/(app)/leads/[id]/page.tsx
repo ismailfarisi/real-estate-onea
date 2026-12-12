@@ -4,13 +4,14 @@ import { ActionForm, Submit } from '@/components/forms';
 import { Field, PageHead, Status } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { getAgents, getStages } from '@/lib/data';
-import { due, label, money, when } from '@/lib/format';
+import { due, label, money, when, sourceLabel } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
 import { assignLead, changeStage, clearFollowUp, logActivity, releaseLead, setFollowUp } from '../actions';
 import { followUpChip } from '../types';
 
 interface Lead {
   id: string; name: string; email: string | null; phone: string | null; source: string; sourceDetail: string | null; purpose: string | null;
+  attribution: Record<string, string | boolean | undefined>;
   budgetMin: string | null; budgetMax: string | null; message: string | null; listingId: string | null; stageId: string; assignedAgentId: string | null;
   assignmentReason: string | null; claimedFromPoolAt: string | null; firstContactedAt: string | null; responseDueAt: string | null; escalationCount: number;
   duplicateOfId: string | null; inPool: boolean; followUpAt: string | null; followUpNote: string | null; createdAt: string; agent: { id: string; name: string } | null;
@@ -34,7 +35,7 @@ const REASONS: Record<string, string> = {
 
 function describe(a: Lead['activities'][number], stageName: (id: string) => string) {
   switch (a.type) {
-    case 'created': return `Lead came in from ${label(String(a.data.source ?? 'unknown'))}`;
+    case 'created': return `Lead came in from ${sourceLabel(String(a.data.source ?? 'unknown'))}`;
     case 'assigned': return `Assigned because ${REASONS[String(a.data.reason)] ?? label(String(a.data.reason))}`;
     case 'stage_change': return `Moved to ${stageName(String(a.data.to))}`;
     case 'reassigned': return `Reassigned${a.data.reason ? ` (${String(a.data.reason)})` : ''}`;
@@ -116,9 +117,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <dt>Email</dt><dd>{lead.email ?? '—'}</dd>
               <dt>Looking to</dt><dd>{label(lead.purpose)}</dd>
               <dt>Budget</dt><dd>{lead.budgetMax ? `${lead.budgetMin ? `${money(lead.budgetMin)} to ` : 'Up to '}${money(lead.budgetMax)}` : '—'}</dd>
-              <dt>Source</dt><dd>{label(lead.source)}{lead.sourceDetail ? <span className="sub">{lead.sourceDetail}</span> : null}</dd>
+              <dt>Source</dt><dd>{sourceLabel(lead.source)}{lead.sourceDetail ? <span className="sub">{lead.sourceDetail}</span> : null}</dd>
               <dt>Came in</dt><dd>{when(lead.createdAt)}</dd>
               <dt>Agent</dt><dd>{lead.agent?.name ?? 'In the pool'}{lead.assignmentReason ? <span className="sub">because {REASONS[lead.assignmentReason] ?? label(lead.assignmentReason)}</span> : null}</dd>
+              {campaign(lead.attribution).map(([k, v]) => (<span key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd className="clip">{v}</dd></span>))}
               {lead.listingId ? (<><dt>Listing</dt><dd><Link href={`/listings/${lead.listingId}`}>Open listing</Link></dd></>) : null}
             </dl>
             {lead.message ? <p style={{ marginTop: 'var(--space-md)', fontSize: 'var(--text-sm)' }}>“{lead.message}”</p> : null}
@@ -200,4 +202,17 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
       </div>
     </>
   );
+}
+
+/** The ad or campaign that brought the lead in, in words, for the details panel. */
+function campaign(a: Record<string, string | boolean | undefined> | null | undefined): [string, string][] {
+  if (!a) return [];
+  const rows: [string, string | undefined][] = [
+    ['Campaign', [a.utmSource, a.utmMedium, a.utmCampaign].filter(Boolean).join(' / ') || (a.campaignId as string | undefined)],
+    ['Ad', (a.utmContent as string | undefined) ?? (a.adId as string | undefined)],
+    ['Ad click', a.fbclid ? 'Meta' : a.ttclid ? 'TikTok' : a.gclid ? 'Google' : a.sccid ? 'Snapchat' : undefined],
+    ['Landing page', a.landingPage as string | undefined],
+    ['Lead form', a.formId as string | undefined],
+  ];
+  return rows.filter((r): r is [string, string] => !!r[1]);
 }

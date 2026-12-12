@@ -6,6 +6,7 @@ import { sendValuation, type EnquiryState } from '@/app/actions';
 import type { Area } from '@/lib/api';
 import { typeText } from '@/lib/format';
 import { ContactFields, Submit } from './enquiry';
+import { LeadSent } from './tracking';
 
 const STEPS = ['Your property', 'Details', 'Your contact'];
 
@@ -35,6 +36,7 @@ export function ValuationForm({ areas }: { areas: Area[] }) {
     return (
       <div className="form">
         <p className="note ok" role="status">Thank you. An advisor who knows the area will call you to arrange the valuation.</p>
+        <LeadSent />
       </div>
     );
   }

@@ -26,6 +26,14 @@ x-api-env: &api-env
   S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
   ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
   ALERT_ENV: ${ALERT_ENV:-production}
+  # Agent alert emails, and where their links open
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-off}
+  EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  ADMIN_URL: https://${ADMIN_DOMAIN}
+  # Encrypts each brokerage's ad-platform and lead-source keys in the database
+  SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
+  META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v21.0}
 
 services:
   postgres:
@@ -93,6 +101,8 @@ services:
     restart: unless-stopped
     environment:
       API_URL: http://api:4000
+      # Shown in Settings as the address portals and Meta send leads to
+      PUBLIC_API_URL: https://${API_DOMAIN}
       TENANT_SLUG: ${TENANT_SLUG:?set TENANT_SLUG}
       WEB_URL: https://${WEB_DOMAIN}
       ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}

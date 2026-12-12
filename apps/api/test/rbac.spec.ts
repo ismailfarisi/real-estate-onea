@@ -85,6 +85,14 @@ const MATRIX: Array<[method: string, path: string, body: unknown, allowed: Who[]
   ['GET', '/settings', undefined, EVERYONE],
   ['PATCH', '/settings', { pool: { dailyClaimCap: -5 } }, MANAGERS],
   ['GET', '/reports/dashboard', undefined, SALES],
+  // Keys, conversion tracking and alerts
+  ['GET', '/settings/secrets', undefined, MANAGERS],
+  ['PUT', '/settings/secrets', { metaAccessToken: 'not a token!' }, MANAGERS],
+  ['GET', '/tracking/deliveries', undefined, MANAGERS],
+  ['GET', '/tracking/google-conversions.csv?days=0', undefined, MANAGERS],
+  ['GET', '/notifications', undefined, EVERYONE],
+  ['GET', '/notifications/unread-count', undefined, EVERYONE],
+  ['PUT', '/notifications/preferences', { email: { made_up: true } }, EVERYONE],
 ];
 
 describe.skipIf(!dbUp)('Roles and permissions', () => {

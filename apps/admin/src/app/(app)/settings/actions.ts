@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { TYPED_SECRET_KEYS } from '@re/shared';
 import { api } from '@/lib/api';
 import { attempt, bool, num, str, type FormState } from '@/lib/actions';
 
@@ -32,4 +33,51 @@ export async function removeStage(_: FormState, fd: FormData): Promise<FormState
   const res = await attempt(() => api(`/lead-stages/${str(fd, 'id')}`, { method: 'DELETE' }), 'Stage removed. If leads were using it, it was archived instead.');
   revalidatePath('/settings');
   return res;
+}
+
+/** Ad platform IDs and alert emails. Each platform is sent whole, since a change replaces it. */
+export async function saveTracking(_: FormState, fd: FormData): Promise<FormState> {
+  const id = (k: string) => str(fd, k) ?? '';
+  const patch = {
+    notifications: { email: bool(fd, 'alertEmail'), followUpLeadMinutes: num(fd, 'followUpLeadMinutes') },
+    tracking: {
+      consentBanner: bool(fd, 'consentBanner'),
+      meta: { enabled: bool(fd, 'metaOn'), pixelId: id('metaPixel'), testEventCode: id('metaTest') },
+      tiktok: { enabled: bool(fd, 'tiktokOn'), pixelId: id('tiktokPixel'), crmEventSetId: id('tiktokCrm') },
+      google: { enabled: bool(fd, 'googleOn'), adsId: id('googleAds'), leadLabel: id('googleLabel') },
+      snapchat: { enabled: bool(fd, 'snapOn'), pixelId: id('snapPixel') },
+      qualifiedStages: fd.getAll('qualifiedStages').map(String),
+      events: { lead: id('evLead'), qualified: id('evQualified'), won: id('evWon') },
+    },
+  };
+  const res = await attempt(() => api('/settings', { method: 'PATCH', body: patch }), 'Saved. The website picks up pixel changes within a few minutes.');
+  revalidatePath('/settings');
+  return res;
+}
+
+/** Keys are write-only: an empty box leaves the saved key as it is; "Remove" deletes it. */
+export async function saveSecrets(_: FormState, fd: FormData): Promise<FormState> {
+  const body: Record<string, string> = {};
+  for (const k of TYPED_SECRET_KEYS) {
+    if (bool(fd, `remove.${k}`)) body[k] = '';
+    else {
+      const v = str(fd, k);
+      if (v) body[k] = v;
+    }
+  }
+  if (!Object.keys(body).length) return { error: 'Type a key to save, or tick Remove next to one.' };
+  const res = await attempt(() => api('/settings/secrets', { method: 'PUT', body }), 'Keys saved. They are stored encrypted and never shown again.');
+  revalidatePath('/settings');
+  return res;
+}
+
+/** Makes a new key for portals to send leads with. The old one stops working at once. */
+export async function newInboundKey(_: FormState, _fd: FormData): Promise<FormState> {
+  try {
+    const { inboundKey } = await api<{ inboundKey: string }>('/settings/secrets/inbound-key', { method: 'POST' });
+    revalidatePath('/settings');
+    return { ok: `New key: ${inboundKey}. Copy it now into each portal's lead delivery settings. It won't be shown again, and the old key no longer works.` };
+  } catch (e) {
+    return attempt(() => Promise.reject(e));
+  }
 }

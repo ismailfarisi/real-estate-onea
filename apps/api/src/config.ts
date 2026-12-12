@@ -66,4 +66,23 @@ export const config = {
       publicUrl: (process.env.S3_PUBLIC_URL ?? '').replace(/\/+$/, ''),
     };
   },
+  /**
+   * How alert emails are sent: resend, postmark or sendgrid (each over HTTPS with EMAIL_API_KEY),
+   * log (written to the server log, for trying things out), or off (default: no emails).
+   */
+  get email() {
+    const provider = process.env.EMAIL_PROVIDER ?? 'off';
+    if (!['off', 'log', 'resend', 'postmark', 'sendgrid'].includes(provider)) throw new Error('EMAIL_PROVIDER must be off, log, resend, postmark or sendgrid');
+    const from = process.env.EMAIL_FROM ?? '';
+    if (['resend', 'postmark', 'sendgrid'].includes(provider) && (!process.env.EMAIL_API_KEY || !from)) throw new Error('EMAIL_API_KEY and EMAIL_FROM are needed to send email');
+    return { provider: provider as 'off' | 'log' | 'resend' | 'postmark' | 'sendgrid', apiKey: process.env.EMAIL_API_KEY ?? '', from };
+  },
+  /** Address of the admin panel, for links in alert emails. */
+  get adminUrl() {
+    return (process.env.ADMIN_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
+  },
+  /** Graph API version for Meta's Conversions API and lead fetches. */
+  get metaGraphVersion() {
+    return process.env.META_GRAPH_VERSION ?? 'v21.0';
+  },
 };

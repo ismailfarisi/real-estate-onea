@@ -2,7 +2,7 @@ import { PURPOSES } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Empty, PageHead, Pager } from '@/components/ui';
 import { api } from '@/lib/api';
-import { label, when } from '@/lib/format';
+import { label, when, sourceLabel } from '@/lib/format';
 import { claimLead } from './actions';
 import { requirePermission } from '@/lib/session';
 
@@ -48,7 +48,7 @@ export default async function PoolPage({ searchParams }: { searchParams: Promise
                 <tr key={l.id}>
                   <td>{l.name}{l.message ? <span className="sub">{l.message.slice(0, 90)}</span> : null}</td>
                   <td>{label(l.purpose)}</td>
-                  <td>{label(l.source)}{l.sourceDetail ? <span className="sub">{l.sourceDetail}</span> : null}</td>
+                  <td>{sourceLabel(l.source)}{l.sourceDetail ? <span className="sub">{l.sourceDetail}</span> : null}</td>
                   <td className="muted">{when(l.createdAt)}</td>
                   <td className="num">
                     <ActionForm action={claimLead} className="">

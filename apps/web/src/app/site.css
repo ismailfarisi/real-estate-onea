@@ -521,3 +521,10 @@ input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
   .aside { top: 64px; }
   #enquire, #mortgage, #prices { scroll-margin-top: 64px; }
 }
+
+/* Cookie banner: sits above the phone contact bar and the WhatsApp button until answered. */
+.consent { position: fixed; inset: auto var(--space-sm) var(--space-sm); z-index: 70; max-width: 560px; margin-inline: auto; padding: var(--space-md); background: var(--paper); color: var(--ink); border: 1px solid var(--ink); box-shadow: 0 8px 30px oklch(0 0 0 / 0.18); }
+.consent p { margin: 0 0 var(--space-sm); font-size: 0.95rem; }
+.consent-actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.consent-actions .btn { flex: 1 1 140px; }
+.linklike { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; margin-left: var(--space-sm); }

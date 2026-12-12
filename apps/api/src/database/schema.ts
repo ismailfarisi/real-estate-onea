@@ -19,6 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
+import type { LeadAttribution, NotificationPrefs } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -48,6 +49,8 @@ export const tenants = pgTable('tenants', {
   settings: jsonb('settings').notNull().default({}),
   /** Branding / contact details used by the website. */
   profile: jsonb('profile').notNull().default({}),
+  /** Keys for ad platforms and lead webhooks, encrypted (see common/secrets.ts). Never sent to a browser. */
+  secrets: jsonb('secrets').$type<Record<string, string>>().notNull().default({}),
   createdAt: createdAt(),
 });
 
@@ -90,6 +93,8 @@ export const users = pgTable(
     slug: varchar('slug', { length: 160 }),
     /** Round-robin pointer: the agent who waited longest gets the next lead. */
     lastAssignedAt: timestamp('last_assigned_at', { withTimezone: true }),
+    /** Which alerts go out by email (and later WhatsApp); in-app alerts are always on. */
+    notificationPrefs: jsonb('notification_prefs').$type<NotificationPrefs>().notNull().default({}),
     tokenVersion: integer('token_version').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -171,10 +176,15 @@ export const leads = pgTable(
     /** The agent's next follow-up reminder, cleared when done or when the lead closes. */
     followUpAt: timestamp('follow_up_at', { withTimezone: true }),
     followUpNote: varchar('follow_up_note', { length: 300 }),
+    /** Where the lead came from: campaign tags, ad click IDs, consent. See LeadAttribution. */
+    attribution: jsonb('attribution').$type<LeadAttribution>().notNull().default({}),
+    /** The portal's or ad platform's own id for this lead ("property_finder:123"), so a resent lead isn't added twice. */
+    externalRef: varchar('external_ref', { length: 200 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    uniqueIndex('leads_tenant_external_ref').on(t.tenantId, t.externalRef).where(sql`external_ref is not null`),
     index('leads_tenant_agent').on(t.tenantId, t.assignedAgentId),
     index('leads_tenant_follow_up').on(t.tenantId, t.followUpAt).where(sql`follow_up_at is not null`),
     index('leads_tenant_pool').on(t.tenantId, t.inPool),
@@ -379,6 +389,60 @@ export const auditLogs = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('audit_tenant_created').on(t.tenantId, t.createdAt), index('audit_entity').on(t.entity, t.entityId)],
+);
+
+// ─── Alerts to staff ────────────────────────────────────────────────────────
+
+/** An alert shown in the admin panel (the bell). */
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 40 }).notNull(),
+    title: varchar('title', { length: 200 }).notNull(),
+    body: varchar('body', { length: 500 }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'cascade' }),
+    /** Stops the same alert twice (a follow-up reminder for one due time). */
+    dedupeKey: varchar('dedupe_key', { length: 200 }),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('notifications_user_created').on(t.userId, t.createdAt),
+    index('notifications_user_unread').on(t.userId).where(sql`read_at is null`),
+    uniqueIndex('notifications_user_dedupe').on(t.userId, t.dedupeKey).where(sql`dedupe_key is not null`),
+  ],
+);
+
+/**
+ * Work waiting to go to another system: alert emails, conversions for ad platforms. Written in the same
+ * transaction as the change that caused it, then sent by a worker with retries (an "outbox").
+ */
+export const outbox = pgTable(
+  'outbox',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    /** email, whatsapp, meta, tiktok… */
+    channel: varchar('channel', { length: 20 }).notNull(),
+    /** Stops the same message twice (one conversion per lead, step and platform). */
+    dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
+    payload: jsonb('payload').notNull(),
+    status: varchar('status', { length: 12 }).notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true }).notNull().defaultNow(),
+    lastError: varchar('last_error', { length: 500 }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('outbox_tenant_dedupe').on(t.tenantId, t.dedupeKey),
+    index('outbox_pending').on(t.nextAttemptAt).where(sql`status = 'pending'`),
+    index('outbox_lead').on(t.leadId),
+  ],
 );
 
 export const listingReferenceCounters = pgTable(

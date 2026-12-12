@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { PageHead } from '@/components/ui';
 import { api } from '@/lib/api';
-import { count, label, minutes, money } from '@/lib/format';
+import { count, label, minutes, money, sourceLabel } from '@/lib/format';
 import { can, getSession } from '@/lib/session';
 
 interface Dashboard {
@@ -103,7 +103,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               <tbody>
                 {leads.bySource.map((s) => (
                   <tr key={s.source}>
-                    <td>{label(s.source)}</td>
+                    <td>{sourceLabel(s.source)}</td>
                     <td><span className="bar"><i style={{ width: `${(s.leads / maxSource) * 160}px` }} />{s.leads}</span></td>
                     <td className="num">{s.won}</td>
                   </tr>

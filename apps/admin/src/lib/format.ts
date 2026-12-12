@@ -22,3 +22,10 @@ export function due(v: string | null | undefined, now = Date.now()) {
   const diff = Math.round((new Date(v).getTime() - now) / 60000);
   return diff >= 0 ? { late: false, text: `due in ${minutes(diff)}` } : { late: true, text: `${minutes(-diff)} late` };
 }
+
+const SOURCES: Record<string, string> = {
+  meta_ads: 'Meta ads', tiktok_ads: 'TikTok ads', google_ads: 'Google ads', snapchat_ads: 'Snapchat ads',
+  property_finder: 'Property Finder', bayut: 'Bayut', dubizzle: 'Dubizzle',
+};
+/** Where a lead came from, with platform names spelled the way they spell them. */
+export const sourceLabel = (v: string | null | undefined) => (v && SOURCES[v]) || label(v);

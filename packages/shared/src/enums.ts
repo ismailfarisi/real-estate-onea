@@ -10,7 +10,7 @@ export const DEFAULT_STAGES: { name: string; category: StageCategory }[] = [
   { name: 'Lost', category: 'lost' },
 ];
 
-export const LEAD_SOURCES = ['website', 'property_finder', 'bayut', 'dubizzle', 'meta_ads', 'google_ads', 'referral', 'valuation', 'walk_in', 'import', 'other'] as const;
+export const LEAD_SOURCES = ['website', 'property_finder', 'bayut', 'dubizzle', 'meta_ads', 'tiktok_ads', 'google_ads', 'snapchat_ads', 'referral', 'valuation', 'walk_in', 'import', 'other'] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 
 export const PURPOSES = ['sale', 'rent', 'off_plan'] as const;
@@ -66,3 +66,26 @@ export type RentFrequency = (typeof RENT_FREQUENCIES)[number];
 
 /** Website search: most areas, types and amenities one search can ask for at once. */
 export const SEARCH_MAX_CHOICES = 20;
+
+/** What an alert to a staff member is about. */
+export const NOTIFICATION_KINDS = ['lead_assigned', 'lead_escalated_to_you', 'lead_escalated_away', 'lead_returned_to_pool', 'follow_up_due'] as const;
+export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
+/** Where alerts can go. In-app is always on; WhatsApp is not connected yet. */
+export const NOTIFICATION_CHANNELS = ['email', 'whatsapp'] as const;
+export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+export type NotificationPrefs = Partial<Record<NotificationChannel, Partial<Record<NotificationKind, boolean>>>>;
+/** Email is on for every kind unless the person turns it off; WhatsApp is off. */
+export function wantsAlert(prefs: NotificationPrefs | null | undefined, channel: NotificationChannel, kind: NotificationKind) {
+  const v = prefs?.[channel]?.[kind];
+  return v === undefined ? channel === 'email' : v;
+}
+
+/** Ad platforms the brokerage can send conversions to. */
+export const AD_PLATFORMS = ['meta', 'tiktok', 'google', 'snapchat'] as const;
+export type AdPlatform = (typeof AD_PLATFORMS)[number];
+/** The steps of a lead sent back to the ad platforms. */
+export const CONVERSION_STEPS = ['lead', 'qualified', 'won'] as const;
+export type ConversionStep = (typeof CONVERSION_STEPS)[number];
+/** Portals and ad lead forms that can send leads in. */
+export const INBOUND_SOURCES = ['property_finder', 'bayut', 'dubizzle', 'meta_ads', 'tiktok_ads'] as const;
+export type InboundSource = (typeof INBOUND_SOURCES)[number];

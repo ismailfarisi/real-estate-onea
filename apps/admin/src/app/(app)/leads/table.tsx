@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Status } from '@/components/ui';
-import { label, when } from '@/lib/format';
+import { label, when, sourceLabel } from '@/lib/format';
 import { bulkLeads, type BulkInput } from './actions';
 import { followUpChip, responseChip, type AgentOption, type LeadCard, type StageOption } from './types';
 
@@ -91,7 +91,7 @@ export function LeadTable({ items, stages, agents, canAssign, showAgent }: { ite
                     <span className="sub">{l.phone ?? l.email ?? 'No contact details'}</span>
                   </td>
                   <td><Status value={l.stageCategory ?? ''} text={l.stageName} /></td>
-                  <td>{label(l.source)}{l.purpose ? <span className="sub">{label(l.purpose)}</span> : null}</td>
+                  <td>{sourceLabel(l.source)}{l.purpose ? <span className="sub">{label(l.purpose)}</span> : null}</td>
                   {showAgent ? <td>{l.agentName ?? <span className="muted">Unassigned</span>}</td> : null}
                   <td>
                     {reply ? <span className={`chip ${reply.tone}`}>{reply.text}</span> : null}

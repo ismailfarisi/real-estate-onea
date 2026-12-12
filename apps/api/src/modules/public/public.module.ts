@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Modul
 import { Throttle } from '@nestjs/throttler';
 import { annualRent, COMPLETION_STATUSES, FURNISHING, grossYield, LIMITS, MARKET_MIN_SAMPLE, median, PROPERTY_TYPES, PURPOSES, RENT_FREQUENCIES, SEARCH_MAX_CHOICES, SLUG_PATTERN } from '@re/shared';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { IsPhone, LowerCase, OneOf } from '../../common/validation.js';
 import { wordPatterns } from '../../common/search.js';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -11,6 +11,8 @@ import { page } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, contentEntries, listings, LISTING_TEXT, tenants, users } from '../../database/schema.js';
 import { LeadsService } from '../leads/leads.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { publicTracking, toAttribution, TrackingDto } from './tracking.dto.js';
 
 /** A query value that may be sent as "a,b" or as ?x=a&x=b; becomes a list either way. */
 const toList = ({ value }: { value: unknown }) => {
@@ -73,6 +75,7 @@ class EnquiryDto {
   @IsOptional() @IsString() @MaxLength(200) sourceDetail?: string;
   /** Hidden field: real people leave it empty, bots fill it. */
   @IsOptional() @IsString() @MaxLength(500) website?: string;
+  @IsOptional() @ValidateNested() @Type(() => TrackingDto) tracking?: TrackingDto;
 }
 
 /** "Get a valuation": an owner who may sell or let. Becomes a lead routed like any other (by area). */
@@ -97,6 +100,7 @@ class ValuationDto {
   @IsOptional() @IsString() @MaxLength(3000) message?: string;
   @IsOptional() @IsString() @MaxLength(200) sourceDetail?: string;
   @IsOptional() @IsString() @MaxLength(500) website?: string;
+  @IsOptional() @ValidateNested() @Type(() => TrackingDto) tracking?: TrackingDto;
 }
 
 /** Leaving details to download an off-plan project's brochure. */
@@ -106,6 +110,7 @@ class BrochureDto {
   @IsOptional() @IsPhone() phone?: string;
   @OneOf(['phone', 'email'], { message: 'please give a phone number or an email so we can reply' }) contact?: never;
   @IsOptional() @IsString() @MaxLength(500) website?: string;
+  @IsOptional() @ValidateNested() @Type(() => TrackingDto) tracking?: TrackingDto;
 }
 
 const SHORT_TYPES = ['testimonial', 'faq', 'banner'];
@@ -160,6 +165,7 @@ export class PublicService {
   constructor(
     @InjectDb() private readonly db: Db,
     private readonly leads: LeadsService,
+    private readonly settings: SettingsService,
   ) {}
 
   async tenant(slug: string) {
@@ -175,7 +181,8 @@ export class PublicService {
       this.db.select(listingCard).from(listings).leftJoin(areas, eq(listings.areaId, areas.id)).where(and(eq(listings.tenantId, t.id), eq(listings.status, 'published'), eq(listings.featured, true))).orderBy(desc(listings.approvedAt)).limit(6),
       this.db.select({ name: areas.name, slug: areas.slug, latitude: areas.latitude, longitude: areas.longitude }).from(areas).where(eq(areas.tenantId, t.id)).orderBy(asc(areas.name)),
     ]);
-    return { name: t.name, profile: t.profile, banners, featured, areas: areaList };
+    const settings = await this.settings.get(t.id);
+    return { name: t.name, profile: t.profile, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
   }
 
   async search(slug: string, q: SearchQuery) {
@@ -292,7 +299,7 @@ export class PublicService {
       dto.message ? `Message: ${dto.message}` : undefined,
     ].filter(Boolean);
     await this.leads.create(
-      { actor: null, tenantId: t.id },
+      { actor: null, tenantId: t.id, attribution: toAttribution(dto.tracking) },
       { name: dto.name, email: dto.email, phone: dto.phone, message: facts.join('\n'), areaId, purpose: dto.purpose, source: 'valuation', sourceDetail: dto.sourceDetail ?? 'Valuation request', tags: ['valuation'] },
     );
     return { ok: true };
@@ -308,7 +315,7 @@ export class PublicService {
     if (!p || !data.brochureUrl) throw new NotFoundException('This project has no brochure');
     if (dto.website) return { brochureUrl: data.brochureUrl };
     await this.leads.create(
-      { actor: null, tenantId: t.id },
+      { actor: null, tenantId: t.id, attribution: toAttribution(dto.tracking) },
       { name: dto.name, email: dto.email, phone: dto.phone, areaId: await this.areaId(t.id, data.areaSlug), purpose: 'off_plan', source: 'website', sourceDetail: `Brochure: ${p.title}`.slice(0, 200), message: `Downloaded the ${p.title} brochure`, tags: ['brochure'] },
     );
     return { brochureUrl: data.brochureUrl };
@@ -373,7 +380,7 @@ export class PublicService {
       if (!l) dto.listingId = undefined;
     }
     await this.leads.create(
-      { actor: null, tenantId: t.id },
+      { actor: null, tenantId: t.id, attribution: toAttribution(dto.tracking) },
       { name: dto.name, email: dto.email, phone: dto.phone, message: dto.message, listingId: dto.listingId, areaId, purpose: dto.purpose, source: 'website', sourceDetail: dto.sourceDetail },
     );
     // Don't reveal routing details to the public.

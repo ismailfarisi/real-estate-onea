@@ -54,6 +54,28 @@ export interface TenantSettings {
     whatsappTracking: boolean;
     callTracking: boolean;
   };
+  notifications: {
+    /** Send alerts by email as well as in the admin panel (needs EMAIL_PROVIDER set on the server). */
+    email: boolean;
+    /** Remind an agent this many minutes before a follow-up is due. */
+    followUpLeadMinutes: number;
+  };
+  /**
+   * Ad platform conversion tracking. Everything is off until switched on with an ID; the server-side
+   * keys (access tokens) are kept apart, in the brokerage's secrets, never in these settings.
+   */
+  tracking: {
+    /** Show the cookie banner; pixels only load after a visitor accepts. */
+    consentBanner: boolean;
+    meta: { enabled: boolean; pixelId: string; testEventCode: string };
+    tiktok: { enabled: boolean; pixelId: string; crmEventSetId: string };
+    google: { enabled: boolean; adsId: string; leadLabel: string };
+    snapchat: { enabled: boolean; pixelId: string };
+    /** Entering one of these stages (by name) counts as a qualified lead. */
+    qualifiedStages: string[];
+    /** Event names sent to the ad platforms for each step. */
+    events: { lead: string; qualified: string; won: string };
+  };
 }
 
 export const DEFAULT_SETTINGS: TenantSettings = {
@@ -65,6 +87,16 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   listings: { requireApproval: true, requiredForApproval: ['permitNumber', 'contract.type', 'contract.expiresAt', 'price', 'images'] },
   commission: { defaultAgentSharePercent: 50 },
   integrations: { whatsappTracking: false, callTracking: false },
+  notifications: { email: true, followUpLeadMinutes: 15 },
+  tracking: {
+    consentBanner: true,
+    meta: { enabled: false, pixelId: '', testEventCode: '' },
+    tiktok: { enabled: false, pixelId: '', crmEventSetId: '' },
+    google: { enabled: false, adsId: '', leadLabel: '' },
+    snapchat: { enabled: false, pixelId: '' },
+    qualifiedStages: ['Viewing', 'Offer'],
+    events: { lead: 'Lead', qualified: 'QualifiedLead', won: 'Converted' },
+  },
 };
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] };

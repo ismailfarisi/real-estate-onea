@@ -4,6 +4,7 @@ import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
 import { LIMITS, PHONE_PATTERN } from '@re/shared';
 import { requestBrochure, sendEnquiry, type BrochureState, type EnquiryState } from '@/app/actions';
+import { LeadSent, TrackingField } from './tracking';
 
 export function Submit({ label = 'Send', busy = 'Sending…' }: { label?: string; busy?: string }) {
   const { pending } = useFormStatus();
@@ -15,6 +16,7 @@ export function ContactFields() {
   return (
     <>
       <label className="hp" aria-hidden="true">Leave this empty <input name="website" tabIndex={-1} autoComplete="off" /></label>
+      <TrackingField />
       <label className="field"><span>Name</span><input name="name" autoComplete="name" required minLength={2} maxLength={LIMITS.personName} /></label>
       <div className="two">
         <label className="field"><span>Phone or WhatsApp</span><input name="phone" autoComplete="tel" inputMode="tel" pattern={PHONE_PATTERN} maxLength={LIMITS.phone} placeholder="+971 50 123 4567" title="A phone number with country code, like +971 50 123 4567" /></label>
@@ -26,7 +28,7 @@ export function ContactFields() {
 
 export function EnquiryForm({ listingId, area, purpose, source, prompt, cta }: { listingId?: string; area?: string; purpose?: string; source: string; prompt?: string; cta?: string }) {
   const [state, action] = useActionState<EnquiryState, FormData>(sendEnquiry, {});
-  if (state.ok) return <p className="note ok" role="status">Thank you. The right advisor will call you back shortly.</p>;
+  if (state.ok) return <p className="note ok" role="status">Thank you. The right advisor will call you back shortly.<LeadSent /></p>;
   return (
     <form action={action} className="form">
       {listingId ? <input type="hidden" name="listingId" value={listingId} /> : null}
@@ -49,6 +51,7 @@ export function BrochureForm({ project }: { project: string }) {
     return (
       <div className="form">
         <p className="note ok" role="status">Thank you. Your brochure is ready, and an advisor will be in touch.</p>
+        <LeadSent />
         <a className="btn block arrow" href={state.url} target="_blank" rel="noopener" download>Download brochure</a>
       </div>
     );

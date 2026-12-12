@@ -204,3 +204,13 @@ tr.picked { background: var(--brand-soft); }
 .dialog h2 { font-size: var(--text-md); }
 
 .follow-now { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-sm); margin-bottom: var(--space-md); font-size: var(--text-sm); }
+.clip { overflow-wrap: anywhere; }
+.nav-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--brand, var(--ink)); color: var(--paper, #fff); font-size: var(--text-xs); line-height: 20px; text-align: center; font-weight: 600; }
+.alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2xs); }
+.alerts li { display: flex; gap: var(--space-sm); align-items: flex-start; justify-content: space-between; padding: var(--space-sm) var(--space-md); border: 1px solid var(--line); background: var(--paper); }
+.alerts li.unread { border-left: 3px solid var(--brand, var(--ink)); }
+.alerts li p { margin: var(--space-3xs) 0 0; font-size: var(--text-sm); color: var(--ink-2, inherit); }
+.prefs { width: 100%; border-collapse: collapse; }
+.prefs th, .prefs td { text-align: left; padding: var(--space-xs); border-bottom: 1px solid var(--line); }
+.secret-row { display: grid; grid-template-columns: minmax(160px, 1fr) 2fr; gap: var(--space-sm); align-items: center; }
+.code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-sm); overflow-wrap: anywhere; background: var(--surface-sunk, #f4f4f4); padding: var(--space-2xs) var(--space-xs); }

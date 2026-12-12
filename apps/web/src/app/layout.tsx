@@ -9,6 +9,7 @@ import { WhatsApp } from '@/components/icons';
 import { SavedLink } from '@/components/listing-actions';
 import { Wordmark } from '@/components/wordmark';
 import { digits } from '@/components/home-card';
+import { CookieChoice, Tracking } from '@/components/tracking';
 import { getSite } from '@/lib/api';
 import { abs, jsonLd, SITE_URL } from '@/lib/seo';
 
@@ -110,11 +111,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
             <div className="legal">
               <span>© {new Date().getFullYear()} {name}{p.reraOrn ? ` · RERA ORN ${p.reraOrn}` : ''}</span>
-              <span><Link href="/sitemap.xml" style={{ display: 'inline' }}>Sitemap</Link></span>
+              <span><Link href="/sitemap.xml" style={{ display: 'inline' }}>Sitemap</Link> <CookieChoice /></span>
             </div>
           </div>
         </footer>
         {wa ? <a className="wa-float" href={`https://wa.me/${wa}`} aria-label="Chat on WhatsApp"><WhatsApp /></a> : null}
+        <Tracking config={site?.tracking ?? null} />
       </body>
     </html>
   );
