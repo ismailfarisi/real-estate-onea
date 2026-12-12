@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
 import { attempt, num, str, type FormState } from '@/lib/actions';
+import { csvToLeadRows } from '@re/shared';
 
 export async function createLead(_: FormState, fd: FormData): Promise<FormState> {
   let id: string | undefined;
@@ -50,23 +51,16 @@ export async function releaseLead(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function importLeads(_: FormState, fd: FormData): Promise<FormState> {
-  const text = str(fd, 'csv') ?? '';
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (!lines.length) return { error: 'Paste at least one row.' };
-  const header = lines[0].toLowerCase().split(',').map((h) => h.trim());
-  const hasHeader = header.includes('name');
-  const cols = hasHeader ? header : ['name', 'phone', 'email', 'purpose'];
-  const rows = (hasHeader ? lines.slice(1) : lines).map((line) => {
-    const cells = line.split(',').map((c) => c.trim());
-    const row: Record<string, string> = {};
-    cols.forEach((c, i) => {
-      if (cells[i]) row[c] = cells[i];
-    });
-    return row;
-  });
+  // An uploaded .csv file wins over pasted rows.
+  const file = fd.get('file');
+  const text = file instanceof File && file.size > 0 ? await file.text() : (str(fd, 'csv') ?? '');
+  if (file instanceof File && file.size > 8 * 1024 * 1024) return { error: 'That file is over 8 MB. Split it into smaller files.' };
+  const rows = csvToLeadRows(text);
+  if (!rows.length) return { error: 'Paste at least one row or choose a CSV file.' };
+  if (rows.length > 20000) return { error: `That list has ${rows.length.toLocaleString('en-AE')} rows. Import up to 20,000 at a time.` };
   let summary = '';
   const res = await attempt(async () => {
-    const r = await api<{ imported: number; skippedInvalidOrRepeated: number; skippedAlreadyInSystem: number }>('/leads/import', { method: 'POST', body: { rows, sourceDetail: str(fd, 'sourceDetail') } });
+    const r = await api<{ imported: number; skippedInvalidOrRepeated: number; skippedAlreadyInSystem: number }>('/leads/import', { method: 'POST', body: { rows, sourceDetail: str(fd, 'sourceDetail') }, timeoutMs: 120_000 });
     summary = `${r.imported} added to the pool. ${r.skippedAlreadyInSystem} were already in the system and ${r.skippedInvalidOrRepeated} had no usable phone or email or repeated a row.`;
   });
   revalidatePath('/pool');

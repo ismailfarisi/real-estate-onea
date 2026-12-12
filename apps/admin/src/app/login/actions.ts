@@ -1,6 +1,6 @@
 'use server';
 
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { ApiError, TOKEN_COOKIE, login } from '@/lib/api';
 import type { FormState } from '@/lib/actions';
@@ -11,7 +11,9 @@ export async function signIn(_: FormState, fd: FormData): Promise<FormState> {
   const password = String(fd.get('password') ?? '');
   if (!tenant || !email || !password) return { error: 'Enter your brokerage, email and password.' };
   try {
-    const { token, user } = await login(tenant, email, password);
+    const h = await headers();
+    const forwarded = h.get('x-forwarded-for') ?? h.get('x-real-ip') ?? undefined;
+    const { token, user } = await login(tenant, email, password, forwarded);
     const jar = await cookies();
     jar.set('re_org', user.tenantName, { sameSite: 'lax', path: '/', maxAge: 60 * 60 * 12 });
     jar.set(TOKEN_COOKIE, token, {

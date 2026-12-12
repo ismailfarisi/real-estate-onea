@@ -55,6 +55,8 @@ Brokerage: `demo`. The password for every demo account is `ChangeMe-2026!`.
 - **Sign-in** uses a JWT. On every request the API re-reads the user, so ending someone's access or changing their role takes effect immediately, not when the token runs out. The admin panel keeps the token in an httpOnly cookie and calls the API from the server, so the token never reaches the browser.
 - **Routing rules are pure functions** in `apps/api/src/modules/assignment/engine.ts`, which makes them easy to test. Assignment takes a per-brokerage database lock, so two leads arriving at once can't both be given to the same "next" agent.
 - **Background jobs** run once a minute: no-response escalation, returning unworked pool claims, and starting and ending leave. They take a Postgres advisory lock, so only one API instance runs them. Set `JOBS_ENABLED=false` on extra replicas if you like.
+- **Rate limits** count signed-in staff by their sign-in and visitors by their address, so an office of agents behind one admin-panel server isn't cut off. The website's server sends `SITE_API_KEY` with its page reads so they don't share one visitor's allowance; the enquiry, valuation and brochure forms stay limited per visitor. The limits are kept in each API instance's memory: with several instances, move them to a shared store (Redis).
+- **Running it:** every API response has an `x-request-id` (kept from the caller when given) and the API writes one JSON line per request with its status and time (`ACCESS_LOG=false` turns it off). The website and admin panel give up on the API after `API_TIMEOUT_MS`, and the website still renders its header and footer if the API is down. All three apps send the usual safety headers (no framing by other sites, no MIME sniffing, HSTS in production).
 - **Settings** are stored per brokerage and merged over the defaults in `packages/shared/src/settings.ts`. They're editable in the admin panel under Settings.
 
 ### The rules, and where to change them
@@ -152,7 +154,7 @@ Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) de
 ```bash
 pnpm test                                   # unit tests only
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test REQUIRE_DB=1 pnpm test
-                                            # the full suite against a real Postgres (216 tests)
+                                            # the full suite against a real Postgres (223 tests)
 ```
 
 With `REQUIRE_DB=1` a missing database fails the run instead of skipping the integration tests, so they can't be skipped by accident. CI (`.github/workflows/ci.yml`) runs typecheck, the full suite against Postgres 16, and a build of all three apps on every push and pull request.
@@ -162,6 +164,7 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 - `integration.spec.ts`: who sees what, pool claims and the daily cap, repeat enquiries, termination and "Move their leads", and that one brokerage can't see another's data.
 - `validation.spec.ts`: strict input checks on every form: unknown fields refused, lengths, formats and numbers bounded, clear error messages.
 - `features.spec.ts`: uploads (type sniffing, size limits, refused SVG and HTML), S3 request signing against AWS's test vector, listing media, search facets, valuation and brochure leads and their routing, and structured off-plan project data.
+- `hardening.spec.ts`: a 10,000-row lead import in one request, CSV files with quotes and commas, request ids and safety headers, and rate limits that count each person (the website's server with its key, staff by sign-in, forms per visitor).
 - `listing-page.spec.ts`: the listing page's figures: mortgage maths and minimum deposits, rent annualising, median and yield, the market endpoint against seeded rentals (and that drafts and the listing itself are left out), resized photo addresses and which hosts are allowed, the saved-homes list and its lookup.
 
 ## Not built yet

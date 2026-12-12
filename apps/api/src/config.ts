@@ -26,6 +26,19 @@ export const config = {
   get trustProxy() {
     return process.env.TRUST_PROXY ?? 'loopback';
   },
+  /**
+   * Shared secret the website's server sends with its page reads, so they are not rate limited as one
+   * visitor. Set the same value as SITE_API_KEY on the website. At least 24 characters.
+   */
+  get siteApiKey() {
+    const k = process.env.SITE_API_KEY ?? '';
+    if (k && k.length < 24) throw new Error('SITE_API_KEY must be at least 24 characters');
+    return k;
+  },
+  /** Largest JSON body accepted. Big enough for a 20,000-row lead import. */
+  get bodyLimit() {
+    return process.env.BODY_LIMIT ?? '8mb';
+  },
   get jobsEnabled() {
     return (process.env.JOBS_ENABLED ?? 'true') !== 'false';
   },

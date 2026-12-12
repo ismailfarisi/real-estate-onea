@@ -1,6 +1,15 @@
 import type { NextConfig } from 'next';
 import { DEVICE_SIZES, IMAGE_SIZES, imageHosts } from './src/lib/images';
 
+/** Safe defaults for every page; listings can be shared but the site is never framed by another site. */
+const SECURITY_HEADERS = [
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), payment=(), geolocation=()' },
+  ...(process.env.NODE_ENV === 'production' ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
+];
+
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
@@ -14,6 +23,9 @@ const config: NextConfig = {
     // Media served by an API on this machine (local development) has a local address.
     dangerouslyAllowLocalIP: process.env.IMAGE_ALLOW_LOCAL === '1',
     minimumCacheTTL: 60 * 60 * 24 * 30,
+  },
+  async headers() {
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
   },
 };
 

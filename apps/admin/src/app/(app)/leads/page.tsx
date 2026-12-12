@@ -121,10 +121,11 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               <summary>Import leads into the pool</summary>
               <ActionForm action={importLeads}>
                 <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>
-                  Paste rows as CSV with a header line, for example <code>name,phone,email,purpose</code>. Imported leads go to the pool for agents to claim. People already in the system are skipped.
+                  Choose a CSV file or paste rows, with a header line such as <code>name,phone,email,purpose</code> (up to 20,000 rows; spreadsheet exports with quotes work). Imported leads go to the pool for agents to claim. People already in the system are skipped.
                 </p>
                 <Field label="Where the list came from"><input name="sourceDetail" placeholder="Cityscape 2026 visitors" maxLength={LIMITS.shortText} /></Field>
-                <Field label="Rows"><textarea name="csv" rows={6} placeholder={'name,phone,email,purpose\nLayla Hassan,0501112233,,rent'} /></Field>
+                <Field label="CSV file"><input type="file" name="file" accept=".csv,text/csv" /></Field>
+                <Field label="Or paste rows"><textarea name="csv" rows={6} placeholder={'name,phone,email,purpose\nLayla Hassan,0501112233,,rent'} /></Field>
                 <div><Submit variant="plain">Import</Submit></div>
               </ActionForm>
             </details>

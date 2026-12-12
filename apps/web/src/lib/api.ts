@@ -3,6 +3,10 @@ import 'server-only';
 export const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 export const TENANT = process.env.TENANT_SLUG ?? 'demo';
 
+const SITE_KEY = process.env.SITE_API_KEY;
+/** How long a page waits for the API before giving up, so a slow API can't hang every page. */
+const TIMEOUT_MS = Number(process.env.API_TIMEOUT_MS ?? 8000);
+
 /** Reads the brokerage's public API. Pages are re-rendered at most once a minute. */
 export async function pub<T>(path: string, query: Record<string, string | number | undefined> = {}, opts: { fresh?: boolean } = {}): Promise<T | null> {
   const url = new URL(`/public/${TENANT}${path}`, API_URL);
@@ -10,7 +14,12 @@ export async function pub<T>(path: string, query: Record<string, string | number
   // fresh: skip the cache (a property page counts a view each time it is opened).
   let res: Response;
   try {
-    res = await fetch(url, opts.fresh ? { cache: 'no-store' } : { next: { revalidate: 60 } });
+    res = await fetch(url, {
+      ...(opts.fresh ? { cache: 'no-store' as const } : { next: { revalidate: 60 } }),
+      // The site key keeps the website's page reads from being rate limited as one visitor (see the API's SITE_API_KEY).
+      headers: SITE_KEY ? { 'x-site-key': SITE_KEY } : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
   } catch (e) {
     // During `next build` the API may not be running; pages fill in on the first revalidation.
     if (process.env.NEXT_PHASE === 'phase-production-build') return null;
@@ -47,7 +56,15 @@ export interface Area { name: string; slug: string; latitude: string | null; lon
 export interface Site { name: string; profile: Record<string, string>; banners: Entry[]; featured: Card[]; areas: Area[] }
 export interface AgentCard { name: string; slug: string; photoUrl: string | null; languages: string[]; brn: string | null; role: string }
 
-export const getSite = () => pub<Site>('/site');
+/**
+ * The brokerage's name, contacts and featured homes. Used by the layout on every page, so if the API
+ * is down or slow the pages still render (with defaults) instead of the whole site failing.
+ */
+export const getSite = () =>
+  pub<Site>('/site').catch((e: unknown) => {
+    console.error('Site details unavailable:', (e as Error).message);
+    return null;
+  });
 export const getFacets = () => pub<Facets>('/facets');
 
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
