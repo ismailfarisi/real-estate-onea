@@ -3,7 +3,8 @@
  * so both always agree. All amounts are AED.
  */
 
-export type RentFrequency = 'yearly' | 'monthly' | 'weekly' | 'daily';
+import type { RentFrequency } from './enums.js';
+export type { RentFrequency };
 
 /** A rent as a yearly figure, whatever period it was advertised for. */
 export function annualRent(price: number, frequency: string | null | undefined): number {

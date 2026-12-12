@@ -51,3 +51,18 @@ export type FollowUpView = (typeof FOLLOW_UP_VIEWS)[number];
 /** Bulk changes an agent or manager can make to many leads at once. */
 export const BULK_LEAD_ACTIONS = ['reassign', 'stage', 'release'] as const;
 export type BulkLeadAction = (typeof BULK_LEAD_ACTIONS)[number];
+
+/** How furnished a home is. */
+export const FURNISHING = ['furnished', 'unfurnished', 'partly'] as const;
+export type Furnishing = (typeof FURNISHING)[number];
+
+/** Whether a home is built yet. */
+export const COMPLETION_STATUSES = ['ready', 'off_plan'] as const;
+export type CompletionStatus = (typeof COMPLETION_STATUSES)[number];
+
+/** How often a rent is quoted. */
+export const RENT_FREQUENCIES = ['yearly', 'monthly', 'weekly', 'daily'] as const;
+export type RentFrequency = (typeof RENT_FREQUENCIES)[number];
+
+/** Website search: most areas, types and amenities one search can ask for at once. */
+export const SEARCH_MAX_CHOICES = 20;

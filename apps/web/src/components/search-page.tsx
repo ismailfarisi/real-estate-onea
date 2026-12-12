@@ -5,14 +5,15 @@ import { PROPERTY_TYPES } from '@re/shared';
 import { Homes, digits } from '@/components/home-card';
 import { ListIcon, MapIcon } from '@/components/icons';
 import { SlippyMap, type MapPin } from '@/components/map';
-import { getFacets, getSite, pub, type Facets, type SearchResult } from '@/lib/api';
+import { SearchFilters, type Option } from '@/components/search-filters';
+import { getFacets, getSite, pub, type Facets, type SearchOptions, type SearchResult } from '@/lib/api';
+import { activeCount, apiQuery, chips, clearedHref, filtersHref, parseFilters, type Filters } from '@/lib/filters';
 import { typeText } from '@/lib/format';
 import { mapConfig, pinFor } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd, parseSearchPath, searchHeading, searchPath, typeSlug, type Purpose, type SearchKey } from '@/lib/seo';
 
 type Params = Promise<{ slug?: string[] }>;
-type Q = Promise<{ beds?: string; minPrice?: string; maxPrice?: string; q?: string; sort?: string; page?: string; view?: string }>;
-const FILTER_KEYS = ['beds', 'minPrice', 'maxPrice', 'q', 'sort'] as const;
+type Q = Promise<Record<string, string | string[] | undefined>>;
 const PAGE_SIZE = 24;
 
 async function resolve(purposeSeg: string, params: Params) {
@@ -25,7 +26,7 @@ async function resolve(purposeSeg: string, params: Params) {
   return { key, site, facets, areaName };
 }
 
-const clean = (v?: string) => (v && /^\d{1,11}$/.test(v.replace(/[,\s]/g, '')) ? v.replace(/[,\s]/g, '') : undefined);
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
 /** Search pages: /buy, /buy/villas, /buy/dubai-marina, /buy/apartments/dubai-marina (and the same for /rent, /off-plan). */
 export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
@@ -34,8 +35,9 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
     const sp = await searchParams;
     const heading = searchHeading(key, areaName);
     const n = countFor(facets, key);
-    const filtered = FILTER_KEYS.some((k) => sp[k]) || (sp.page && sp.page !== '1') || sp.view === 'map';
     const path = searchPath(key);
+    // Any filter beyond the page's own area and type, a later page or the map: send search engines to the clean page.
+    const filtered = filtersHref(key.purpose, parseFilters(sp, key)) !== path || (first(sp.page) ?? '1') !== '1' || first(sp.view) === 'map';
     return {
       title: heading,
       description: `${n ? `${n} ` : ''}${heading.toLowerCase().replace(/^./, (c) => c.toUpperCase())}, checked and listed by our advisors. Prices, photos, floor plans and maps.`,
@@ -49,24 +51,24 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
   async function Page({ params, searchParams }: { params: Params; searchParams: Q }) {
     const { key, site, facets, areaName } = await resolve(purposeSeg, params);
     const sp = await searchParams;
-    const page = Math.max(1, Math.min(500, Number(sp.page) || 1));
-    const view = sp.view === 'map' ? 'map' : 'list';
-    const sort = ['newest', 'price_asc', 'price_desc'].includes(sp.sort ?? '') ? sp.sort : undefined;
-    const beds = sp.beds && /^[0-9]$/.test(sp.beds) ? sp.beds : undefined;
-    const filters = { beds, minPrice: clean(sp.minPrice), maxPrice: clean(sp.maxPrice), q: sp.q?.trim().slice(0, 100) || undefined, sort };
-    const res = await pub<SearchResult>('/listings', { purpose: key.purpose, type: key.type, area: key.area, ...filters, page, pageSize: view === 'map' ? 48 : PAGE_SIZE });
+    const page = Math.max(1, Math.min(500, Number(first(sp.page)) || 1));
+    const view = first(sp.view) === 'map' ? 'map' : 'list';
+    const filters = parseFilters(sp, key);
+    const [res, options] = await Promise.all([
+      pub<SearchResult>('/listings', { ...apiQuery(key.purpose, filters), page, pageSize: view === 'map' ? 48 : PAGE_SIZE }),
+      pub<SearchOptions>('/listings/options', { purpose: key.purpose }),
+    ]);
     const heading = searchHeading(key, areaName);
     const path = searchPath(key);
     const p = site?.profile ?? {};
     const wa = digits(p.whatsapp);
     const pages = res ? Math.max(1, Math.ceil(res.total / res.pageSize)) : 1;
 
-    const qs = (over: Record<string, string | undefined>) => {
-      const u = new URLSearchParams();
-      for (const [k, v] of Object.entries({ ...filters, view: view === 'map' ? 'map' : undefined, ...over })) if (v) u.set(k, v);
-      const s = u.toString();
-      return s ? `?${s}` : '';
-    };
+    const mapView = view === 'map' ? 'map' : undefined;
+    const href = (over: Record<string, string | undefined> = {}) => filtersHref(key.purpose, filters, { view: mapView, ...over });
+    const areaNames = new Map((site?.areas ?? []).map((a) => [a.slug, a.name]));
+    const active = chips(key.purpose, filters, (s) => areaNames.get(s) ?? s, { view: mapView });
+    const clearAll = clearedHref(key.purpose, filters, { view: mapView });
 
     const crumbs = [{ name: 'Home', path: '/' }, { name: key.purpose === 'sale' ? 'Buy' : key.purpose === 'rent' ? 'Rent' : 'Off-plan', path: `/${purposeSeg}` }];
     if (key.type) crumbs.push({ name: typeText(typeSlug(key.type)), path: searchPath({ purpose: key.purpose, type: key.type }) });
@@ -97,21 +99,33 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
           </nav>
         </div>
 
-        <form className="filters" method="get" action={path} role="search" aria-label="Filter results">
-          {view === 'map' ? <input type="hidden" name="view" value="map" /> : null}
-          <label className="field"><span>Keyword</span><input name="q" defaultValue={filters.q} placeholder="Building or community" maxLength={100} /></label>
-          <label className="field"><span>Bedrooms</span><select name="beds" defaultValue={beds ?? ''}><option value="">Any</option><option value="0">Studio+</option>{[1, 2, 3, 4, 5].map((b) => <option key={b} value={b}>{b}+</option>)}</select></label>
-          <label className="field"><span>Min price (AED)</span><input name="minPrice" inputMode="numeric" pattern="[0-9,\s]*" maxLength={14} defaultValue={filters.minPrice} placeholder="Any" /></label>
-          <label className="field"><span>Max price (AED)</span><input name="maxPrice" inputMode="numeric" pattern="[0-9,\s]*" maxLength={14} defaultValue={filters.maxPrice} placeholder="Any" /></label>
-          <label className="field"><span>Sort</span><select name="sort" defaultValue={sort ?? 'newest'}><option value="newest">Newest</option><option value="price_asc">Lowest price</option><option value="price_desc">Highest price</option></select></label>
-          <button className="btn" type="submit">Update</button>
-        </form>
+        <SearchFilters
+          purposeSeg={purposeSeg}
+          purpose={key.purpose}
+          filters={filters}
+          areas={areaOptions(site?.areas ?? [], facets, key, filters)}
+          types={typeOptions(facets, key, filters)}
+          amenities={amenityOptions(options, filters)}
+          total={res?.total ?? 0}
+          view={view}
+          clearHref={clearAll}
+          active={activeCount(filters)}
+        />
+
+        {active.length ? (
+          <ul className="chips" aria-label="Filters in use">
+            {active.map((c) => (
+              <li key={c.href + c.label}><Link href={c.href} aria-label={`Remove filter: ${c.label}`}>{c.label}<span aria-hidden="true">×</span></Link></li>
+            ))}
+            {active.length > 1 ? <li className="clear"><Link href={clearAll}>Clear all</Link></li> : null}
+          </ul>
+        ) : null}
 
         <div className="results-bar">
           <p><b>{res?.total ?? 0}</b> {res?.total === 1 ? 'property' : 'properties'}</p>
           <nav className="view-switch" aria-label="View">
-            <Link href={`${path}${qs({ view: undefined, page: undefined })}`} aria-current={view === 'list' ? 'true' : undefined}><ListIcon />List</Link>
-            <Link href={`${path}${qs({ view: 'map', page: undefined })}`} aria-current={view === 'map' ? 'true' : undefined}><MapIcon />Map</Link>
+            <Link href={filtersHref(key.purpose, filters)} aria-current={view === 'list' ? 'true' : undefined}><ListIcon />List</Link>
+            <Link href={filtersHref(key.purpose, filters, { view: 'map' })} aria-current={view === 'map' ? 'true' : undefined}><MapIcon />Map</Link>
           </nav>
         </div>
 
@@ -127,9 +141,9 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
                 <Homes items={res.items} phone={p.phone} whatsapp={wa} />
                 {pages > 1 ? (
                   <nav className="pager" aria-label="Pages">
-                    {page > 1 ? <Link href={`${path}${qs({ page: page - 1 > 1 ? String(page - 1) : undefined })}`} rel="prev">Previous</Link> : null}
+                    {page > 1 ? <Link href={href({ page: page - 1 > 1 ? String(page - 1) : undefined })} rel="prev">Previous</Link> : null}
                     <span>Page {page} of {pages}</span>
-                    {page < pages ? <Link href={`${path}${qs({ page: String(page + 1) })}`} rel="next">Next</Link> : null}
+                    {page < pages ? <Link href={href({ page: String(page + 1) })} rel="next">Next</Link> : null}
                   </nav>
                 ) : null}
               </div>
@@ -158,6 +172,29 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
   }
 
   return { generateMetadata, Page };
+}
+
+/** Every area of the brokerage, with how many live homes match this purpose (and the page's type). */
+function areaOptions(all: { slug: string; name: string }[], facets: Facets | null, k: SearchKey, f: Filters): Option[] {
+  const counts = new Map<string, number>();
+  for (const r of facets?.byArea ?? []) if (r.purpose === k.purpose) counts.set(r.area, (counts.get(r.area) ?? 0) + r.count);
+  return all
+    .map((a) => ({ value: a.slug, label: a.name, count: counts.get(a.slug) ?? 0 }))
+    .filter((a) => a.count || f.areas.includes(a.value))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
+
+function typeOptions(facets: Facets | null, k: SearchKey, f: Filters): Option[] {
+  const counts = new Map<string, number>();
+  for (const r of facets?.byType ?? []) if (r.purpose === k.purpose) counts.set(r.type, (counts.get(r.type) ?? 0) + r.count);
+  return PROPERTY_TYPES.filter((t) => counts.get(t) || f.types.includes(t)).map((t) => ({ value: t, label: typeText(typeSlug(t)), count: counts.get(t) ?? 0 }));
+}
+
+function amenityOptions(options: SearchOptions | null, f: Filters): Option[] {
+  const out: Option[] = (options?.amenities ?? []).map((a) => ({ value: a.name, label: a.name, count: a.count }));
+  const known = new Set(out.map((o) => o.value.toLowerCase()));
+  for (const a of f.amenities) if (!known.has(a.toLowerCase())) out.push({ value: a, label: a });
+  return out;
 }
 
 function countFor(facets: Facets | null, k: SearchKey) {

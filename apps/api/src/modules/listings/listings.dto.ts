@@ -17,7 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { LIMITS, LISTING_STATUSES, PROPERTY_TYPES, PURPOSES } from '@re/shared';
+import { COMPLETION_STATUSES, FURNISHING, LIMITS, LISTING_STATUSES, PROPERTY_TYPES, PURPOSES, RENT_FREQUENCIES } from '@re/shared';
 import { IsMediaUrl, IsPermit, IsVideoUrl } from '../../common/validation.js';
 
 /** The agreement with the owner. Seen by admins only, never sent to portals or the website. */
@@ -41,7 +41,7 @@ export class PortalsDto {
 class ListingFieldsDto {
   @IsOptional() @IsString() @MaxLength(LIMITS.description) description?: string;
   @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(1) @Max(LIMITS.price) price?: number;
-  @IsOptional() @IsIn(['yearly', 'monthly', 'weekly', 'daily']) rentFrequency?: string;
+  @IsOptional() @IsIn(RENT_FREQUENCIES) rentFrequency?: string;
   @IsOptional() @IsInt() @Min(0) @Max(LIMITS.rooms) bedrooms?: number;
   @IsOptional() @IsInt() @Min(0) @Max(LIMITS.rooms) bathrooms?: number;
   @IsOptional() @IsInt() @Min(1) @Max(LIMITS.sizeSqft) sizeSqft?: number;
@@ -50,8 +50,8 @@ class ListingFieldsDto {
   @IsOptional() @IsString() @MaxLength(160) building?: string;
   @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
   @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?: number;
-  @IsOptional() @IsIn(['furnished', 'unfurnished', 'partly']) furnished?: string;
-  @IsOptional() @IsIn(['ready', 'off_plan']) completionStatus?: string;
+  @IsOptional() @IsIn(FURNISHING) furnished?: string;
+  @IsOptional() @IsIn(COMPLETION_STATUSES) completionStatus?: string;
   @IsOptional() @IsString() @MaxLength(160) developer?: string;
   /** A date (2027-06-30) or a quarter (Q3 2027). */
   @IsOptional() @IsString() @Length(4, 20) handoverDate?: string;

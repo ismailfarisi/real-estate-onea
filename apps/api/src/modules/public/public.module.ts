@@ -1,8 +1,8 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { annualRent, grossYield, LIMITS, MARKET_MIN_SAMPLE, median, PROPERTY_TYPES, PURPOSES } from '@re/shared';
-import { Type } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
+import { annualRent, COMPLETION_STATUSES, FURNISHING, grossYield, LIMITS, MARKET_MIN_SAMPLE, median, PROPERTY_TYPES, PURPOSES, RENT_FREQUENCIES, SEARCH_MAX_CHOICES, SLUG_PATTERN } from '@re/shared';
+import { Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { IsPhone, LowerCase, OneOf } from '../../common/validation.js';
 import { wordPatterns } from '../../common/search.js';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -12,19 +12,51 @@ import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, contentEntries, listings, LISTING_TEXT, tenants, users } from '../../database/schema.js';
 import { LeadsService } from '../leads/leads.service.js';
 
-class SearchQuery {
+/** A query value that may be sent as "a,b" or as ?x=a&x=b; becomes a list either way. */
+const toList = ({ value }: { value: unknown }) => {
+  const raw = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  const out = raw.flatMap((v) => String(v).split(',')).map((v) => v.trim()).filter(Boolean);
+  return [...new Set(out)];
+};
+/** Same, but a value is never split at a comma: an amenity's name may hold one. */
+const toNames = ({ value }: { value: unknown }) => {
+  const raw = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
+  return [...new Set(raw.map((v) => String(v).trim()).filter(Boolean))];
+};
+const num = () => Type(() => Number);
+
+export class SearchQuery {
   @IsOptional() @IsIn(PURPOSES) purpose?: string;
-  @IsOptional() @IsIn(PROPERTY_TYPES) type?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(LIMITS.rooms) beds?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(LIMITS.price) minPrice?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(LIMITS.price) maxPrice?: number;
-  @IsOptional() @IsString() @MaxLength(160) area?: string;
+  /** One or more property types. */
+  @IsOptional() @Transform(toList) @IsArray() @ArrayMaxSize(SEARCH_MAX_CHOICES) @IsIn(PROPERTY_TYPES, { each: true }) type?: string[];
+  /** One or more areas (community pages), by their address. */
+  @IsOptional() @Transform(toList) @IsArray() @ArrayMaxSize(SEARCH_MAX_CHOICES) @Matches(new RegExp(`^${SLUG_PATTERN}$`), { each: true, message: 'each area must be an area address like dubai-marina' }) @MaxLength(160, { each: true }) area?: string[];
+  /** Older name for minBeds. 0 is a studio. */
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.rooms) beds?: number;
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.rooms) minBeds?: number;
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.rooms) maxBeds?: number;
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.rooms) minBaths?: number;
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.price) minPrice?: number;
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.price) maxPrice?: number;
+  /** Built-up area, sq ft. */
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.sizeSqft) minSize?: number;
+  @IsOptional() @num() @IsInt() @Min(0) @Max(LIMITS.sizeSqft) maxSize?: number;
+  @IsOptional() @Transform(toList) @IsArray() @ArrayMaxSize(FURNISHING.length) @IsIn(FURNISHING, { each: true }) furnished?: string[];
+  /** Ready also covers homes with no status set: resale homes are built. */
+  @IsOptional() @IsIn(COMPLETION_STATUSES) completion?: string;
+  @IsOptional() @IsIn(RENT_FREQUENCIES) rentFrequency?: string;
+  /** Every amenity named must be on the listing (letter case doesn't matter). */
+  @IsOptional() @Transform(toNames) @IsArray() @ArrayMaxSize(SEARCH_MAX_CHOICES) @IsString({ each: true }) @Length(1, 80, { each: true }) amenities?: string[];
   @IsOptional() @IsString() @MaxLength(100) q?: string;
-  @IsOptional() @IsIn(['newest', 'price_asc', 'price_desc']) sort?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(48) pageSize?: number;
+  @IsOptional() @IsIn(['newest', 'price_asc', 'price_desc', 'size_desc']) sort?: string;
+  @IsOptional() @num() @IsInt() @Min(1) page?: number;
+  @IsOptional() @num() @IsInt() @Min(1) @Max(48) pageSize?: number;
   /** Saved homes: up to 50 listing slugs, comma-separated. */
   @IsOptional() @IsString() @MaxLength(5000) @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:,[a-z0-9]+(?:-[a-z0-9]+)*){0,47}$/, { message: 'slugs must be up to 50 listing addresses separated by commas' }) slugs?: string;
+}
+
+class OptionsQuery {
+  @IsOptional() @IsIn(PURPOSES) purpose?: string;
 }
 
 class EnquiryDto {
@@ -87,6 +119,42 @@ const listingCard = {
   videoUrl: listings.videoUrl, floorPlanCount: sql<number>`jsonb_array_length(${listings.floorPlans})`.mapWith(Number), approvedAt: listings.approvedAt,
 };
 
+/** Most amenities the filter form lists. */
+const SEARCH_AMENITY_OPTIONS = 40;
+
+/** The filters of a website search, as conditions on published listings (joined to their area). */
+export function searchConditions(q: SearchQuery): SQL[] {
+  const range = (label: string, min?: number, max?: number) => {
+    if (min !== undefined && max !== undefined && min > max) throw new BadRequestException(`The lowest ${label} can't be more than the highest`);
+  };
+  const minBeds = q.minBeds ?? q.beds;
+  range('bedrooms', minBeds, q.maxBeds);
+  range('price', q.minPrice || undefined, q.maxPrice || undefined);
+  range('size', q.minSize || undefined, q.maxSize || undefined);
+  const where: SQL[] = [];
+  if (q.purpose) where.push(sql`${listings.purpose} = ${q.purpose}`);
+  if (q.type?.length) where.push(inArray(listings.propertyType, q.type));
+  if (q.area?.length) where.push(inArray(areas.slug, q.area));
+  if (minBeds !== undefined) where.push(gte(listings.bedrooms, minBeds));
+  if (q.maxBeds !== undefined) where.push(lte(listings.bedrooms, q.maxBeds));
+  if (q.minBaths) where.push(gte(listings.bathrooms, q.minBaths));
+  if (q.minPrice) where.push(gte(listings.price, String(q.minPrice)));
+  if (q.maxPrice) where.push(lte(listings.price, String(q.maxPrice)));
+  if (q.minSize) where.push(gte(listings.sizeSqft, q.minSize));
+  if (q.maxSize) where.push(lte(listings.sizeSqft, q.maxSize));
+  if (q.furnished?.length) where.push(inArray(listings.furnished, q.furnished));
+  if (q.completion === 'off_plan') where.push(eq(listings.completionStatus, 'off_plan'));
+  if (q.completion === 'ready') where.push(sql`${listings.completionStatus} is distinct from 'off_plan'`);
+  if (q.rentFrequency) where.push(eq(listings.rentFrequency, q.rentFrequency));
+  for (const a of q.amenities ?? []) {
+    where.push(sql`exists (select 1 from jsonb_array_elements_text(${listings.amenities}) am where lower(trim(am)) = ${a.toLowerCase()})`);
+  }
+  if (q.slugs) where.push(inArray(listings.slug, q.slugs.split(',')));
+  // Every word must appear; matches the trigram index on LISTING_TEXT.
+  if (q.q) for (const w of wordPatterns(q.q)) where.push(sql`${LISTING_TEXT} like ${w}`);
+  return where;
+}
+
 @Injectable()
 export class PublicService {
   constructor(
@@ -113,23 +181,31 @@ export class PublicService {
   async search(slug: string, q: SearchQuery) {
     const t = await this.tenant(slug);
     const { limit, offset, page: p, pageSize } = page({ page: q.page, pageSize: q.pageSize ?? 12 });
-    const where: (SQL | undefined)[] = [eq(listings.tenantId, t.id), eq(listings.status, 'published')];
-    if (q.purpose) where.push(sql`${listings.purpose} = ${q.purpose}`);
-    if (q.type) where.push(eq(listings.propertyType, q.type));
-    if (q.beds !== undefined) where.push(gte(listings.bedrooms, q.beds));
-    if (q.minPrice) where.push(gte(listings.price, String(q.minPrice)));
-    if (q.maxPrice) where.push(lte(listings.price, String(q.maxPrice)));
-    if (q.area) where.push(eq(areas.slug, q.area));
-    if (q.slugs) where.push(inArray(listings.slug, q.slugs.split(',')));
-    // Every word must appear; matches the trigram index on LISTING_TEXT.
-    if (q.q) for (const w of wordPatterns(q.q)) where.push(sql`${LISTING_TEXT} like ${w}`);
-    const order = q.sort === 'price_asc' ? asc(listings.price) : q.sort === 'price_desc' ? desc(listings.price) : desc(listings.approvedAt);
-    const cond = and(...where);
+    const cond = and(eq(listings.tenantId, t.id), eq(listings.status, 'published'), ...searchConditions(q));
+    const order = q.sort === 'price_asc' ? [asc(listings.price), desc(listings.approvedAt)]
+      : q.sort === 'price_desc' ? [sql`${listings.price} desc nulls last`, desc(listings.approvedAt)]
+      : q.sort === 'size_desc' ? [sql`${listings.sizeSqft} desc nulls last`, desc(listings.approvedAt)]
+      : [desc(listings.approvedAt)];
     const [items, [{ total }]] = await Promise.all([
-      this.db.select(listingCard).from(listings).leftJoin(areas, eq(listings.areaId, areas.id)).where(cond).orderBy(order).limit(limit).offset(offset),
+      this.db.select(listingCard).from(listings).leftJoin(areas, eq(listings.areaId, areas.id)).where(cond).orderBy(...order, asc(listings.id)).limit(limit).offset(offset),
       this.db.select({ total: count() }).from(listings).leftJoin(areas, eq(listings.areaId, areas.id)).where(cond),
     ]);
     return { items, total, page: p, pageSize };
+  }
+
+  /** What the website's filter form can offer: the amenities on live listings (most common first). */
+  async searchOptions(slug: string, q: OptionsQuery) {
+    const t = await this.tenant(slug);
+    const purpose = q.purpose ? sql`and l.purpose = ${q.purpose}` : sql``;
+    const res = await this.db.execute(sql`
+      select min(trim(a)) as name, count(*)::int as count
+      from ${listings} l, jsonb_array_elements_text(l.amenities) a
+      where l.tenant_id = ${t.id} and l.status = 'published' ${purpose} and length(trim(a)) between 1 and 80
+      group by lower(trim(a))
+      order by count(*) desc, lower(trim(a))
+      limit ${SEARCH_AMENITY_OPTIONS}`);
+    const rows = res.rows as { name: string; count: number }[];
+    return { amenities: rows.map((r) => ({ name: r.name, count: Number(r.count) })) };
   }
 
   async listing(slug: string, listingSlug: string) {
@@ -315,6 +391,9 @@ class PublicController {
   }
   @Get('listings') search(@Param('tenant') t: string, @Query() q: SearchQuery) {
     return this.svc.search(t, q);
+  }
+  @Get('listings/options') options(@Param('tenant') t: string, @Query() q: OptionsQuery) {
+    return this.svc.searchOptions(t, q);
   }
   @Get('listings/:slug/market') market(@Param('tenant') t: string, @Param('slug') s: string) {
     return this.svc.market(t, s);

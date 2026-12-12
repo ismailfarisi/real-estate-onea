@@ -10,9 +10,12 @@ const SITE_KEY = process.env.SITE_API_KEY;
 const TIMEOUT_MS = Number(process.env.API_TIMEOUT_MS ?? 8000);
 
 /** Reads the brokerage's public API. Pages are re-rendered at most once a minute. */
-export async function pub<T>(path: string, query: Record<string, string | number | undefined> = {}, opts: { fresh?: boolean } = {}): Promise<T | null> {
+export async function pub<T>(path: string, query: Record<string, string | number | string[] | undefined> = {}, opts: { fresh?: boolean } = {}): Promise<T | null> {
   const url = new URL(`/public/${TENANT}${path}`, API_URL);
-  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
+  for (const [k, v] of Object.entries(query)) {
+    if (Array.isArray(v)) for (const x of v) url.searchParams.append(k, x);
+    else if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
+  }
   // fresh: skip the cache (a property page counts a view each time it is opened).
   let res: Response;
   try {
@@ -45,6 +48,7 @@ export interface Listing extends Omit<Card, 'floorPlanCount'> {
   description: string | null; amenities: string[]; floorPlans: string[]; tourUrl: string | null; permitNumber: string | null; furnished: string | null; completionStatus: string | null;
   developer: string | null; handoverDate: string | null; updatedAt: string; agent: { name: string; slug: string | null; phone: string | null; email: string | null; photoUrl: string | null; brn: string | null; languages: string[] };
 }
+export interface SearchOptions { amenities: { name: string; count: number }[] }
 export interface SearchResult { items: Card[]; total: number; page: number; pageSize: number }
 export interface Facets {
   byType: { purpose: string; type: string; count: number }[];
