@@ -179,7 +179,7 @@ describe.skipIf(!dbUp)('Roles and permissions', () => {
   });
 
   it('listings are visible to everyone in the brokerage, but only their agent, the team leader or a coordinator can edit them', async () => {
-    const [rahulListing] = await h.q(`select l.id from listings l join users u on u.id = l.agent_id where u.email = 'rahul@demo.test' limit 1`);
+    const [rahulListing] = await h.q(`select l.id from listings l join users u on u.id = l.agent_id where u.email = 'rahul@demo.test' and l.status = 'published' order by l.created_at limit 1`);
     expect((await h.api('sara', 'GET', `/listings/${rahulListing.id}`)).status).toBe(200);
     expect((await h.api('mkt', 'GET', `/listings/${rahulListing.id}`)).status).toBe(200);
     expect((await h.api('sara', 'PATCH', `/listings/${rahulListing.id}`, { title: 'Hijacked title' })).status).toBe(403);
