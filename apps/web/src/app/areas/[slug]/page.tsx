@@ -9,6 +9,7 @@ import { SlippyMap } from '@/components/map';
 import { getFacets, getSite, pub, type Entry, type SearchResult } from '@/lib/api';
 import { mapConfig } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd, searchHeading, searchPath, type Purpose } from '@/lib/seo';
+import { Photo } from '@/components/photo';
 
 type Params = Promise<{ slug: string }>;
 
@@ -39,8 +40,7 @@ export default async function AreaPage({ params }: { params: Params }) {
     <main>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd(crumbs))} />
       <section className="hero short">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={guide.coverImage ?? '/placeholder/hero.svg'} alt="" />
+        <Photo src={guide.coverImage ?? '/placeholder/hero.svg'} fetchPriority="high" />
         <div className="wrap">
           <p className="eyebrow"><Link href="/areas">Area guide</Link></p>
           <h1 className="display xl">{guide.title}.</h1>

@@ -10,6 +10,8 @@ import { getSite, pub, type Entry, projectData } from '@/lib/api';
 import { aedNumber, beds, typeText } from '@/lib/format';
 import { mapConfig } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd } from '@/lib/seo';
+import { pic } from '@/lib/images';
+import { Photo } from '@/components/photo';
 
 type Params = Promise<{ slug: string }>;
 
@@ -55,8 +57,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
       })} />
 
       <section className="hero short">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={images[0] ?? '/placeholder/3.svg'} alt="" fetchPriority="high" />
+        <Photo src={images[0] ?? '/placeholder/3.svg'} fetchPriority="high" />
         <div className="wrap">
           <p className="eyebrow"><Link href="/projects">Off-plan</Link>{d.developer ? ` · ${d.developer}` : ''}</p>
           <h1 className="display xl">{p.title}.</h1>
@@ -104,7 +105,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
               </section>
             ) : null}
 
-            {images.length > 1 ? <section><h2 className="label">Gallery</h2><Gallery images={images} title={p.title} /></section> : null}
+            {images.length > 1 ? <section><h2 className="label">Gallery</h2><Gallery images={images.map((src) => pic(src))} title={p.title} /></section> : null}
             {d.amenities?.length ? <section><h2 className="label">Amenities</h2><ul className="chips">{d.amenities.map((a) => <li key={a}>{a}</li>)}</ul></section> : null}
             {d.floorPlans?.length ? <section id="plans"><h2 className="label">Floor plans</h2><FloorPlans plans={d.floorPlans} /></section> : null}
             {d.videoUrl ? <section><h2 className="label">Video</h2><Video url={d.videoUrl} title={p.title} /></section> : null}

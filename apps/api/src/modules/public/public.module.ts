@@ -1,10 +1,10 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { LIMITS, PROPERTY_TYPES, PURPOSES } from '@re/shared';
+import { annualRent, grossYield, LIMITS, MARKET_MIN_SAMPLE, median, PROPERTY_TYPES, PURPOSES } from '@re/shared';
 import { Type } from 'class-transformer';
-import { IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
+import { IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { IsPhone, LowerCase, OneOf } from '../../common/validation.js';
-import { and, asc, count, desc, eq, gte, ilike, lte, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { Public } from '../../common/decorators.js';
 import { page } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
@@ -22,6 +22,8 @@ class SearchQuery {
   @IsOptional() @IsIn(['newest', 'price_asc', 'price_desc']) sort?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(48) pageSize?: number;
+  /** Saved homes: up to 50 listing slugs, comma-separated. */
+  @IsOptional() @IsString() @MaxLength(5000) @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:,[a-z0-9]+(?:-[a-z0-9]+)*){0,47}$/, { message: 'slugs must be up to 50 listing addresses separated by commas' }) slugs?: string;
 }
 
 class EnquiryDto {
@@ -117,6 +119,7 @@ export class PublicService {
     if (q.minPrice) where.push(gte(listings.price, String(q.minPrice)));
     if (q.maxPrice) where.push(lte(listings.price, String(q.maxPrice)));
     if (q.area) where.push(eq(areas.slug, q.area));
+    if (q.slugs) where.push(inArray(listings.slug, q.slugs.split(',')));
     if (q.q) where.push(or(ilike(listings.title, `%${q.q}%`), ilike(listings.community, `%${q.q}%`), ilike(listings.building, `%${q.q}%`)));
     const order = q.sort === 'price_asc' ? asc(listings.price) : q.sort === 'price_desc' ? desc(listings.price) : desc(listings.approvedAt);
     const cond = and(...where);
@@ -141,6 +144,41 @@ export class PublicService {
     const { contract: _c, createdById: _cb, approvedById: _ab, rejectionReason: _r, portals: _p, ...pub } = row.l;
     const [area] = row.l.areaId ? await this.db.select({ slug: areas.slug, latitude: areas.latitude, longitude: areas.longitude }).from(areas).where(eq(areas.id, row.l.areaId)) : [];
     return { ...pub, areaName: row.areaName, areaSlug: area?.slug ?? null, areaLatitude: area?.latitude ?? null, areaLongitude: area?.longitude ?? null, agent: row.agent };
+  }
+
+  /**
+   * Market context for one listing, from the brokerage's own live listings in the same area and of the
+   * same type: the median rent of comparable rentals (same bedrooms), the gross yield that rent gives
+   * on this price, and the average asking price per sq ft. Registered sale prices need an outside
+   * source, so they are not included. Each figure needs MARKET_MIN_SAMPLE comparables.
+   */
+  async market(slug: string, listingSlug: string) {
+    const t = await this.tenant(slug);
+    const [l] = await this.db
+      .select({ id: listings.id, purpose: listings.purpose, propertyType: listings.propertyType, price: listings.price, sizeSqft: listings.sizeSqft, bedrooms: listings.bedrooms, areaId: listings.areaId })
+      .from(listings)
+      .where(and(eq(listings.tenantId, t.id), eq(listings.slug, listingSlug), eq(listings.status, 'published')));
+    if (!l) throw new NotFoundException();
+    const price = l.price ? Number(l.price) : null;
+    const thisPsf = price && l.sizeSqft ? Math.round(price / l.sizeSqft) : null;
+    const empty = { rent: null, grossYield: null, askingPsf: null, thisPsf, minSample: MARKET_MIN_SAMPLE };
+    if (!l.areaId) return empty;
+    const same = and(eq(listings.tenantId, t.id), eq(listings.status, 'published'), eq(listings.areaId, l.areaId), eq(listings.propertyType, l.propertyType), ne(listings.id, l.id), isNotNull(listings.price));
+    const [rentals, asking] = await Promise.all([
+      this.db
+        .select({ price: listings.price, frequency: listings.rentFrequency })
+        .from(listings)
+        .where(and(same, eq(listings.purpose, 'rent'), l.bedrooms === null ? isNull(listings.bedrooms) : eq(listings.bedrooms, l.bedrooms))),
+      l.purpose === 'rent'
+        ? Promise.resolve([])
+        : this.db.select({ price: listings.price, size: listings.sizeSqft }).from(listings).where(and(same, eq(listings.purpose, l.purpose), isNotNull(listings.sizeSqft))),
+    ]);
+    const yearly = rentals.map((r) => annualRent(Number(r.price), r.frequency));
+    const mid = yearly.length >= MARKET_MIN_SAMPLE ? median(yearly) : null;
+    const rent = mid === null ? null : { median: Math.round(mid), low: Math.round(Math.min(...yearly)), high: Math.round(Math.max(...yearly)), count: yearly.length };
+    const psfs = asking.filter((a) => a.size).map((a) => Number(a.price) / a.size!);
+    const askingPsf = psfs.length >= MARKET_MIN_SAMPLE ? { average: Math.round(psfs.reduce((n, v) => n + v, 0) / psfs.length), count: psfs.length } : null;
+    return { rent, grossYield: rent && price && l.purpose !== 'rent' ? grossYield(rent.median, price) : null, askingPsf, thisPsf, minSample: MARKET_MIN_SAMPLE };
   }
 
   /** How many live listings there are by purpose, type and area: drives the search landing pages and the sitemap. */
@@ -275,6 +313,9 @@ class PublicController {
   }
   @Get('listings') search(@Param('tenant') t: string, @Query() q: SearchQuery) {
     return this.svc.search(t, q);
+  }
+  @Get('listings/:slug/market') market(@Param('tenant') t: string, @Param('slug') s: string) {
+    return this.svc.market(t, s);
   }
   @Get('listings/:slug') listing(@Param('tenant') t: string, @Param('slug') s: string) {
     return this.svc.listing(t, s);

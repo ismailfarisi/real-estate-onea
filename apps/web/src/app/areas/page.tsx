@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getFacets, getSite, pub, type Entry } from '@/lib/api';
 import { searchPath } from '@/lib/seo';
+import { Photo } from '@/components/photo';
+import { CARD_SIZES, CARD_WIDTHS } from '@/lib/images';
 
 export const revalidate = 60;
 export const metadata: Metadata = {
@@ -26,8 +28,7 @@ export default async function AreasPage() {
           <div className="area-tiles">
             {guides.map((g, i) => (
               <Link key={g.id} href={`/areas/${g.slug}`} className="area-tile">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={g.coverImage ?? `/placeholder/${(i % 6) + 1}.svg`} alt="" loading="lazy" />
+                <Photo src={g.coverImage ?? `/placeholder/${(i % 6) + 1}.svg`} widths={CARD_WIDTHS} sizes={CARD_SIZES} loading="lazy" />
                 <b>{g.title.replace(/^Living in /, '')}</b>
                 <span>{g.excerpt}</span>
               </Link>

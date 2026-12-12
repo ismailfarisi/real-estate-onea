@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { Homes, digits } from '@/components/home-card';
 import { getSite, pub, type Entry, projectData, type SearchResult } from '@/lib/api';
 import { aedNumber } from '@/lib/format';
+import { Photo } from '@/components/photo';
+import { CARD_SIZES, CARD_WIDTHS } from '@/lib/images';
 
 export const revalidate = 60;
 export const metadata: Metadata = {
@@ -27,8 +29,7 @@ export default async function ProjectsPage() {
               const d = projectData(pr.data);
               return (
                 <Link key={pr.id} href={`/projects/${pr.slug}`} className="project-card">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pr.coverImage ?? d.images?.[0] ?? '/placeholder/3.svg'} alt="" loading="lazy" />
+                  <Photo src={pr.coverImage ?? d.images?.[0] ?? '/placeholder/3.svg'} widths={CARD_WIDTHS} sizes={CARD_SIZES} loading="lazy" />
                   <div>
                     <span className="label">{[d.developer, d.handover ? `Handover ${d.handover}` : null].filter(Boolean).join(' · ')}</span>
                     <h3>{pr.title}</h3>

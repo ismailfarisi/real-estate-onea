@@ -3,6 +3,8 @@ import { Homes, digits } from '@/components/home-card';
 import { SearchBar } from '@/components/search-bar';
 import { getSite, pub, type Entry, projectData } from '@/lib/api';
 import { aedNumber } from '@/lib/format';
+import { Photo } from '@/components/photo';
+import { CARD_SIZES, CARD_WIDTHS } from '@/lib/images';
 
 export const revalidate = 60;
 
@@ -34,8 +36,7 @@ export default async function Home() {
   return (
     <main>
       <section className="hero">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={hero?.coverImage ?? '/placeholder/hero.svg'} alt="" fetchPriority="high" />
+        <Photo src={hero?.coverImage ?? '/placeholder/hero.svg'} fetchPriority="high" />
         <div className="wrap">
           <p className="eyebrow"><span className="n">01</span>{p.descriptor ?? 'Dubai real estate'}</p>
           <h1 className="display xl">{hero?.title ?? p.tagline ?? site?.name}</h1>
@@ -125,8 +126,7 @@ export default async function Home() {
                 const d = projectData(pr.data);
                 return (
                   <Link key={pr.id} href={`/projects/${pr.slug}`} className="project-card">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={pr.coverImage ?? d.images?.[0] ?? '/placeholder/3.svg'} alt="" loading="lazy" />
+                    <Photo src={pr.coverImage ?? d.images?.[0] ?? '/placeholder/3.svg'} widths={CARD_WIDTHS} sizes={CARD_SIZES} loading="lazy" />
                     <div>
                       <span className="label">{[d.developer, d.handover ? `Handover ${d.handover}` : null].filter(Boolean).join(' · ')}</span>
                       <h3>{pr.title}</h3>
@@ -153,8 +153,7 @@ export default async function Home() {
             <div className="area-tiles">
               {guides.slice(0, 4).map((g, i) => (
                 <Link key={g.id} href={`/areas/${g.slug}`} className="area-tile">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={g.coverImage ?? `/placeholder/${(i % 6) + 1}.svg`} alt="" loading="lazy" />
+                  <Photo src={g.coverImage ?? `/placeholder/${(i % 6) + 1}.svg`} widths={CARD_WIDTHS} sizes={CARD_SIZES} loading="lazy" />
                   <b>{g.title.replace(/^Living in /, '')}</b>
                   <span>{g.excerpt}</span>
                 </Link>

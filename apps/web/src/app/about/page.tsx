@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Body } from '@/components/entry';
 import { getSite, pub, type Entry } from '@/lib/api';
+import { Photo } from '@/components/photo';
 
 export const revalidate = 60;
 
@@ -23,8 +24,7 @@ export default async function AboutPage() {
   return (
     <main>
       <section className="hero short">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={page?.coverImage ?? '/placeholder/hero.svg'} alt="" />
+        <Photo src={page?.coverImage ?? '/placeholder/hero.svg'} />
         <div className="wrap">
           <p className="eyebrow"><span className="n">01</span>{p.descriptor ?? 'About us'}</p>
           <h1 className="display xl">{p.promise ?? page?.title ?? 'About Us.'}</h1>

@@ -101,7 +101,15 @@ Two more public forms become leads the same way, with the same limits and honeyp
 
 - **Search pages** live at `/buy`, `/rent` and `/off-plan`, each with an optional property type and area: `/buy/apartments/dubai-marina`. Each has its own heading, title, canonical link, breadcrumb and `ItemList` structured data, and links to the popular communities and types with counts. Filtered or paged views are `noindex`. Old `/properties?…` links redirect to the matching page.
 - **List or map:** `?view=map` shows the results beside a map. The map is a small built-in tile viewer (no map library); set `MAP_TILE_URL` and `MAP_ATTRIBUTION` for your tile provider. The OpenStreetMap default is for trying the site only and is not allowed for production traffic.
-- **Listing pages** have a photo gallery with a full-screen viewer, video (YouTube, Vimeo or an MP4), floor plans, a 360° tour link, a location map, asking prices per sq ft compared with similar live listings, a mortgage estimate with its assumptions, the permit, and `RealEstateListing` structured data.
+- **Listing pages** have a photo gallery with a full-screen viewer, video (YouTube, Vimeo or an MP4), floor plans, a 360° tour link, a location map, the permit, and `RealEstateListing` structured data. Built phone first:
+  - a fixed bar at the bottom with Call, WhatsApp and Book a viewing;
+  - photos in a full-width strip you swipe through, with a counter;
+  - the description cut to a few lines with Read more;
+  - a mortgage calculator (deposit, term and rate; the minimum deposit follows the 20% / 30% above AED 5m / 50% off-plan limits) with a "Get pre-approved" enquiry, tagged `mortgage pre-approval` so it can be routed;
+  - estimated rent and gross yield, and asking price per sq ft against the area average, from `GET /public/:brokerage/listings/:slug/market`. These use only the brokerage's own live listings (same area and type; same bedrooms for rent) and need at least two to compare. They are asking prices, not registered sale or rent prices;
+  - back to results, share, and save. Saved homes are kept in the visitor's browser (up to 48) and shown at `/saved`, which looks them up with `GET /public/:brokerage/listings?slugs=a,b,c`; homes no longer live drop out;
+  - a shorter header on phones.
+- **Photos** go through Next's image optimiser, so a phone downloads a small AVIF or WebP copy instead of the full photo. Files in `/public`, the media address (`MEDIA_PUBLIC_URL`), the bucket address (`S3_PUBLIC_URL`) and any host in `IMAGE_HOSTS` are resized; anything else is shown as it is. Media served from this machine (local development) is resized only with `IMAGE_ALLOW_LOCAL=1`.
 - **Off-plan projects** are edited in the admin panel with structured fields: developer, handover, starting price, payment plan steps (they must add up to 100%), unit types, brochure, gallery, floor plans and video.
 - **`/sell`** is a three-step valuation request.
 - **`/sitemap.xml`** lists the static pages, every search page that has homes, and each listing, project, area guide and article. `/robots.txt` points to it.
@@ -144,7 +152,7 @@ Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) de
 ```bash
 pnpm test                                   # unit tests only
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test REQUIRE_DB=1 pnpm test
-                                            # the full suite against a real Postgres (193 tests)
+                                            # the full suite against a real Postgres (216 tests)
 ```
 
 With `REQUIRE_DB=1` a missing database fails the run instead of skipping the integration tests, so they can't be skipped by accident. CI (`.github/workflows/ci.yml`) runs typecheck, the full suite against Postgres 16, and a build of all three apps on every push and pull request.
@@ -154,6 +162,7 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 - `integration.spec.ts`: who sees what, pool claims and the daily cap, repeat enquiries, termination and "Move their leads", and that one brokerage can't see another's data.
 - `validation.spec.ts`: strict input checks on every form: unknown fields refused, lengths, formats and numbers bounded, clear error messages.
 - `features.spec.ts`: uploads (type sniffing, size limits, refused SVG and HTML), S3 request signing against AWS's test vector, listing media, search facets, valuation and brochure leads and their routing, and structured off-plan project data.
+- `listing-page.spec.ts`: the listing page's figures: mortgage maths and minimum deposits, rent annualising, median and yield, the market endpoint against seeded rentals (and that drafts and the listing itself are left out), resized photo addresses and which hosts are allowed, the saved-homes list and its lookup.
 
 ## Not built yet
 

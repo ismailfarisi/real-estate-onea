@@ -35,18 +35,6 @@ export function perSqft(p: string | null, size: number | null, purpose: string) 
   return `AED ${aedShort.format(Math.round(Number(p) / size))} / sq ft`;
 }
 
-/**
- * Monthly repayment for a typical Dubai mortgage: 80% loan (first home under AED 5m), 25 years, 4.5% a year.
- * Shown as an estimate with its assumptions, never as an offer.
- */
-export const MORTGAGE = { ltv: 0.8, years: 25, rate: 0.045 };
-export function monthlyMortgage(price: number) {
-  const loan = price * MORTGAGE.ltv;
-  const r = MORTGAGE.rate / 12;
-  const n = MORTGAGE.years * 12;
-  return (loan * r) / (1 - (1 + r) ** -n);
-}
-
 /** Days since a date, as "Listed today / yesterday / 5 days ago / on 3 March 2026". */
 export function listedOn(v: string | null) {
   if (!v) return null;

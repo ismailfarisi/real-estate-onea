@@ -3,16 +3,30 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EnquiryForm } from '@/components/enquiry';
 import { Gallery } from '@/components/gallery';
+import { BackLink, SaveButton, ShareButton } from '@/components/listing-actions';
+import { MortgageCalc } from '@/components/mortgage-calc';
+import { ReadMore } from '@/components/read-more';
 import { Homes, digits, initials } from '@/components/home-card';
 import { Bath, Bed, Phone, Size, WhatsApp } from '@/components/icons';
 import { SlippyMap } from '@/components/map';
 import { FloorPlans, Video } from '@/components/media';
 import { getSite, pub, type Listing, type SearchResult } from '@/lib/api';
-import { aedNumber, beds, MORTGAGE, monthlyMortgage, paragraphs, perSqft, price, PURPOSE_TEXT, typeText } from '@/lib/format';
+import { mortgage, MORTGAGE_RULES, minimumDeposit } from '@re/shared';
+import { aedNumber, beds, paragraphs, perSqft, price, PURPOSE_TEXT, typeText } from '@/lib/format';
+import { pic } from '@/lib/images';
 import { mapConfig } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd, PURPOSE_PATH, searchPath, typeSlug } from '@/lib/seo';
 
 type Params = Promise<{ slug: string }>;
+
+/** What the API knows about prices around this home (see GET /public/:tenant/listings/:slug/market). */
+interface Market {
+  rent: { median: number; low: number; high: number; count: number } | null;
+  grossYield: number | null;
+  askingPsf: { average: number; count: number } | null;
+  thisPsf: number | null;
+  minSample: number;
+}
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const l = await pub<Listing>(`/listings/${(await params).slug}`);
@@ -29,15 +43,15 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function PropertyPage({ params }: { params: Params }) {
   const l = await pub<Listing>(`/listings/${(await params).slug}`, {}, { fresh: true });
   if (!l) notFound();
-  const [site, similar] = await Promise.all([
+  const [site, similar, market] = await Promise.all([
     getSite(),
-    l.areaSlug ? pub<SearchResult>('/listings', { purpose: l.purpose, type: l.propertyType, area: l.areaSlug, pageSize: 24 }) : null,
+    l.areaSlug ? pub<SearchResult>('/listings', { purpose: l.purpose, type: l.propertyType, area: l.areaSlug, pageSize: 4 }) : null,
+    pub<Market>(`/listings/${l.slug}/market`).catch(() => null),
   ]);
 
   const others = (similar?.items ?? []).filter((h) => h.id !== l.id);
-  const priced = (similar?.items ?? []).filter((h) => h.price && h.sizeSqft);
-  const avgPsf = priced.length >= 2 ? priced.reduce((n, h) => n + Number(h.price) / h.sizeSqft!, 0) / priced.length : null;
-  const thisPsf = l.price && l.sizeSqft ? Number(l.price) / l.sizeSqft : null;
+  const avgPsf = market?.askingPsf?.average ?? null;
+  const thisPsf = market?.thisPsf ?? null;
 
   const lat = Number(l.latitude ?? l.areaLatitude);
   const lng = Number(l.longitude ?? l.areaLongitude);
@@ -46,7 +60,15 @@ export default async function PropertyPage({ params }: { params: Params }) {
   const wa = digits(l.agent?.phone) ?? digits(site?.profile.whatsapp);
   const phone = l.agent?.phone ?? site?.profile.phone;
   const ppsf = perSqft(l.price, l.sizeSqft, l.purpose);
-  const monthly = l.purpose !== 'rent' && l.price ? monthlyMortgage(Number(l.price)) : null;
+  const priceNum = l.price ? Number(l.price) : 0;
+  const offPlan = l.purpose === 'off_plan';
+  const forSale = l.purpose !== 'rent' && priceNum > 0;
+  const monthly = forSale
+    ? mortgage({ price: priceNum, depositPercent: minimumDeposit(priceNum, offPlan), years: MORTGAGE_RULES.years.default, ratePercent: MORTGAGE_RULES.rate.default }, offPlan)?.monthly ?? null
+    : null;
+  const backTo = l.areaSlug ? searchPath({ purpose: l.purpose, type: l.propertyType, area: l.areaSlug }) : `/${PURPOSE_PATH[l.purpose]}`;
+  const viewing = `Hello, I'm interested in ${l.reference}: ${l.title}`;
+  const about = paragraphs(l.description);
 
   const facts = [
     ['Type', typeText(l.propertyType)],
@@ -92,12 +114,19 @@ export default async function PropertyPage({ params }: { params: Params }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(ld)} />
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd(crumbs))} />
 
-      <ol className="crumbs" aria-label="Breadcrumb">
-        {crumbs.map((c, i) => <li key={c.path}>{i < crumbs.length - 1 ? <Link href={c.path}>{c.name}</Link> : <span aria-current="page">{c.name}</span>}</li>)}
-      </ol>
+      <div className="listing-bar">
+        <BackLink fallback={backTo} />
+        <ol className="crumbs" aria-label="Breadcrumb">
+          {crumbs.map((c, i) => <li key={c.path}>{i < crumbs.length - 1 ? <Link href={c.path}>{c.name}</Link> : <span aria-current="page">{c.name}</span>}</li>)}
+        </ol>
+        <div className="listing-acts">
+          <ShareButton title={l.title} url={abs(`/properties/${l.slug}`)} />
+          <SaveButton slug={l.slug} />
+        </div>
+      </div>
 
       <Gallery
-        images={l.images}
+        images={l.images.map((src) => pic(src))}
         title={l.title}
         extras={
           <>
@@ -117,7 +146,7 @@ export default async function PropertyPage({ params }: { params: Params }) {
         <div className="price-big">
           {price(l.price, l.purpose, l.rentFrequency)}
           {ppsf ? <small>{ppsf}</small> : null}
-          {monthly ? <small>Estimated mortgage from AED {aedNumber(monthly)} a month</small> : null}
+          {monthly ? <a className="small-link" href="#mortgage">Mortgage from AED {aedNumber(monthly)} a month</a> : null}
         </div>
       </header>
 
@@ -132,7 +161,7 @@ export default async function PropertyPage({ params }: { params: Params }) {
         <article>
           <section>
             <h2 className="label">About this home</h2>
-            <div className="prose">{paragraphs(l.description).map((b, i) => ('h' in b ? <h3 key={i}>{b.h}</h3> : <p key={i}>{b.p}</p>))}</div>
+            <ReadMore>{about.map((b, i) => ('h' in b ? <h3 key={i}>{b.h}</h3> : <p key={i}>{b.p}</p>))}</ReadMore>
           </section>
 
           <section>
@@ -175,24 +204,44 @@ export default async function PropertyPage({ params }: { params: Params }) {
             </section>
           ) : null}
 
-          {avgPsf && thisPsf && l.purpose !== 'rent' ? (
-            <section>
-              <h2 className="label">Asking prices nearby</h2>
+          {market && (market.rent || (avgPsf && thisPsf && l.purpose !== 'rent')) ? (
+            <section id="prices">
+              <h2 className="label">Prices nearby</h2>
               <div className="compare">
-                <div><span>This home</span><b>AED {aedNumber(thisPsf)}</b><small>per sq ft</small></div>
-                <div><span>{typeText(typeSlug(l.propertyType))} in {l.areaName}</span><b>AED {aedNumber(avgPsf)}</b><small>average of {priced.length} live listings</small></div>
-                <div><span>Difference</span><b>{thisPsf >= avgPsf ? '+' : '−'}{Math.abs(Math.round(((thisPsf - avgPsf) / avgPsf) * 100))}%</b><small>asking, not sold, prices</small></div>
+                {market.rent ? (
+                  <div>
+                    <span>{l.purpose === 'rent' ? 'Typical rent for similar homes' : 'Estimated rent'}</span>
+                    <b>AED {aedNumber(market.rent.median)}</b>
+                    <small>a year; similar homes ask AED {aedNumber(market.rent.low)} to {aedNumber(market.rent.high)} ({market.rent.count} live rentals)</small>
+                  </div>
+                ) : null}
+                {market.grossYield !== null ? (
+                  <div>
+                    <span>Gross rental yield</span>
+                    <b>{market.grossYield.toFixed(1)}%</b>
+                    <small>a year, before service charges and other costs</small>
+                  </div>
+                ) : null}
+                {avgPsf && thisPsf && l.purpose !== 'rent' ? (
+                  <div>
+                    <span>Asking price per sq ft</span>
+                    <b>AED {aedNumber(thisPsf)}</b>
+                    <small>
+                      {thisPsf === avgPsf ? 'the same as' : `${Math.abs(Math.round(((thisPsf - avgPsf) / avgPsf) * 100))}% ${thisPsf > avgPsf ? 'above' : 'below'}`} the AED {aedNumber(avgPsf)} average of {market.askingPsf!.count} {typeText(typeSlug(l.propertyType)).toLowerCase()} in {l.areaName}
+                    </small>
+                  </div>
+                ) : null}
               </div>
+              <p className="muted small">Worked out from homes we have on the market in {l.areaName} with the same type{market.rent ? ' and bedrooms' : ''}. These are asking prices, not registered sale or rent prices.</p>
             </section>
           ) : null}
 
-          {monthly ? (
-            <section>
-              <h2 className="label">Mortgage estimate</h2>
-              <div className="mortgage">
-                <b>AED {aedNumber(monthly)} a month</b>
-                <small>An estimate only, not an offer: a {MORTGAGE.ltv * 100}% loan over {MORTGAGE.years} years at {(MORTGAGE.rate * 100).toFixed(2)}% a year. Your bank will set the real figure.</small>
-              </div>
+          {forSale ? (
+            <section id="mortgage">
+              <h2 className="label">Mortgage calculator</h2>
+              <MortgageCalc price={priceNum} offPlan={offPlan}>
+                <EnquiryForm listingId={l.id} source={`mortgage pre-approval ${l.reference}`} prompt="Your monthly income and whether you are a UAE resident help us match you with the right lender." cta="Ask about pre-approval" />
+              </MortgageCalc>
             </section>
           ) : null}
 
@@ -223,11 +272,19 @@ export default async function PropertyPage({ params }: { params: Params }) {
           ) : null}
           <div className="contact-row">
             {phone ? <a className="btn outline" href={`tel:${phone.replace(/\s/g, '')}`}><Phone /> Call</a> : null}
-            {wa ? <a className="btn wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hello, I'm interested in ${l.reference}: ${l.title}`)}`}><WhatsApp /> WhatsApp</a> : null}
+            {wa ? <a className="btn wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(viewing)}`}><WhatsApp /> WhatsApp</a> : null}
           </div>
-          <EnquiryForm listingId={l.id} source={`listing ${l.reference}`} prompt="When would you like to view it?" cta="Request a viewing" />
+          <div id="enquire" className="enquire">
+            <EnquiryForm listingId={l.id} source={`listing ${l.reference}`} prompt="When would you like to view it?" cta="Request a viewing" />
+          </div>
         </aside>
       </div>
+
+      <nav className="contact-bar" aria-label="Contact about this home">
+        {phone ? <a className="btn outline" href={`tel:${phone.replace(/\s/g, '')}`}><Phone /> Call</a> : null}
+        {wa ? <a className="btn wa" href={`https://wa.me/${wa}?text=${encodeURIComponent(viewing)}`}><WhatsApp /> WhatsApp</a> : null}
+        <a className="btn" href="#enquire">Book a viewing</a>
+      </nav>
 
       {others.length ? (
         <section className="band tight">

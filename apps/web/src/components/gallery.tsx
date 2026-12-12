@@ -1,13 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Pic } from '@/lib/images';
 
-/** Five photos in a grid with buttons for the rest; any photo opens a full-screen viewer (arrow keys, swipe, thumbnails). */
-export function Gallery({ images, title, extras }: { images: string[]; title: string; extras?: React.ReactNode }) {
+/**
+ * Photos. On larger screens: five in a grid. On phones: one full-width photo at a time that you swipe
+ * through, with a counter. Any photo opens a full-screen viewer (arrow keys, swipe, thumbnails).
+ */
+export function Gallery({ images, title, extras, top }: { images: Pic[]; title: string; extras?: React.ReactNode; top?: React.ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
+  const [shown, setShown] = useState(0);
   const touch = useRef<number | null>(null);
-  const list = images.length ? images : ['/placeholder/1.svg'];
+  const list: Pic[] = images.length ? images : [{ src: '/placeholder/1.svg' }];
   const open = (k: number) => {
     setI(k);
     dialog.current?.showModal();
@@ -25,20 +31,48 @@ export function Gallery({ images, title, extras }: { images: string[]; title: st
     return () => el.removeEventListener('keydown', onKey);
   }, [go]);
 
+  // Keep the phone strip's counter in step with the photo in view.
+  const onScroll = () => {
+    const el = strip.current;
+    if (el && el.clientWidth) setShown(Math.round(el.scrollLeft / el.clientWidth));
+  };
+  const step = (d: number) => strip.current?.scrollBy({ left: d * strip.current.clientWidth, behavior: 'smooth' });
+
   return (
     <>
-      <div className="gallery">
-        {list.slice(0, 5).map((src, k) => (
-          <button key={src + k} type="button" onClick={() => open(k)} aria-label={`Open photo ${k + 1} of ${list.length}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={src} alt={k === 0 ? title : ''} loading={k === 0 ? 'eager' : 'lazy'} />
-          </button>
-        ))}
+      <div className="gallery-wrap">
+        <div className="gallery">
+          {list.slice(0, 5).map((p, k) => (
+            <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={`Open photo ${k + 1} of ${list.length}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.src} srcSet={p.srcSet} sizes={k === 0 ? '(max-width: 1080px) 100vw, 50vw' : '25vw'} alt={k === 0 ? title : ''} loading={k === 0 ? 'eager' : 'lazy'} />
+            </button>
+          ))}
+        </div>
+
+        <div className="swipe" ref={strip} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={`${title}: photos`} tabIndex={0}>
+          {list.map((p, k) => (
+            <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={`Photo ${k + 1} of ${list.length}, open full screen`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={p.src} srcSet={p.srcSet} sizes="100vw" alt={k === 0 ? title : ''} loading={k === 0 ? 'eager' : 'lazy'} fetchPriority={k === 0 ? 'high' : undefined} />
+            </button>
+          ))}
+        </div>
+        {list.length > 1 ? (
+          <>
+            <span className="swipe-count" aria-live="polite">{shown + 1} / {list.length}</span>
+            <button type="button" className="swipe-nav prev" onClick={() => step(-1)} aria-label="Previous photo">←</button>
+            <button type="button" className="swipe-nav next" onClick={() => step(1)} aria-label="Next photo">→</button>
+          </>
+        ) : null}
+
+        {top ? <div className="gallery-top">{top}</div> : null}
         <div className="tools">
-          <button type="button" className="btn small" onClick={() => open(0)}>{list.length} photos</button>
+          <button type="button" className="btn small all-photos" onClick={() => open(0)}>{list.length} photos</button>
           {extras}
         </div>
       </div>
+
       <dialog
         ref={dialog}
         className="lightbox"
@@ -57,17 +91,17 @@ export function Gallery({ images, title, extras }: { images: string[]; title: st
         </div>
         <div className="stage">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={list[i]} alt={`${title}, photo ${i + 1}`} />
+          <img src={list[i].src} srcSet={list[i].srcSet} sizes="100vw" alt={`${title}, photo ${i + 1}`} />
         </div>
         {list.length > 1 ? (
           <>
             <button type="button" className="nav prev" onClick={() => go(-1)} aria-label="Previous photo">←</button>
             <button type="button" className="nav next" onClick={() => go(1)} aria-label="Next photo">→</button>
             <div className="thumbs">
-              {list.map((src, k) => (
-                <button key={src + k} type="button" aria-current={k === i} onClick={() => setI(k)} aria-label={`Photo ${k + 1}`}>
+              {list.map((p, k) => (
+                <button key={p.src + k} type="button" aria-current={k === i} onClick={() => setI(k)} aria-label={`Photo ${k + 1}`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt="" loading="lazy" />
+                  <img src={p.src} srcSet={p.srcSet} sizes="80px" alt="" loading="lazy" />
                 </button>
               ))}
             </div>

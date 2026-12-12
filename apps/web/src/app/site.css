@@ -219,15 +219,32 @@ input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
 .map .peek b { display: block; font-size: var(--text-md); }
 
 /* ─── Listing page ─────────────────────────────────────── */
-.gallery { position: relative; display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(160px, 260px)); gap: 6px; margin-top: var(--space-lg); }
+.gallery-wrap { position: relative; margin-top: var(--space-md); }
+.gallery { display: grid; grid-template-columns: 2fr 1fr 1fr; grid-template-rows: repeat(2, minmax(160px, 260px)); gap: 6px; }
 .gallery button { padding: 0; border: 0; background: var(--surface-sunk); cursor: zoom-in; overflow: hidden; }
 .gallery button img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--dur-slow) var(--ease-out); }
 .gallery button:hover img { transform: scale(1.02); }
 .gallery button:first-child { grid-row: 1 / span 2; }
-.gallery .tools { position: absolute; right: var(--space-sm); bottom: var(--space-sm); display: flex; gap: var(--space-2xs); flex-wrap: wrap; }
-.gallery .tools .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); min-height: 38px; }
-.gallery .tools .btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-@media (max-width: 760px) { .gallery { grid-template-columns: 1fr 1fr; grid-template-rows: 240px 120px; } .gallery button:first-child { grid-column: 1 / -1; grid-row: auto; } .gallery button:nth-child(n + 4) { display: none; } }
+.gallery-wrap .tools { position: absolute; right: var(--space-sm); bottom: var(--space-sm); display: flex; gap: var(--space-2xs); flex-wrap: wrap; justify-content: flex-end; }
+.gallery-wrap .tools .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); min-height: 38px; }
+.gallery-wrap .tools .btn:hover { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+/* Phones: one full-width photo at a time, swiped sideways, with a counter. */
+.swipe, .swipe-count, .swipe-nav { display: none; }
+@media (max-width: 760px) {
+  .gallery-wrap { margin-inline: calc(clamp(20px, 4vw, 48px) * -1); margin-top: var(--space-xs); }
+  .gallery { display: none; }
+  .swipe { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; aspect-ratio: 4 / 3; background: var(--surface-sunk); }
+  .swipe::-webkit-scrollbar { display: none; }
+  .swipe button { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; padding: 0; border: 0; background: none; }
+  .swipe img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .swipe-count { display: block; position: absolute; left: var(--space-sm); bottom: var(--space-sm); background: oklch(0.166 0 0 / 0.75); color: var(--paper); padding: 4px 10px; font-size: var(--text-xs); letter-spacing: 0.08em; pointer-events: none; }
+  .gallery-wrap .tools .btn.all-photos { display: none; }
+  .gallery-wrap .tools .btn { min-height: 34px; padding-inline: 10px; }
+}
+@media (max-width: 760px) and (hover: hover) {
+  .swipe-nav { display: grid; place-items: center; position: absolute; top: 50%; translate: 0 -50%; width: 40px; height: 40px; border: 0; background: var(--paper); color: var(--ink); cursor: pointer; }
+  .swipe-nav.prev { left: var(--space-xs); } .swipe-nav.next { right: var(--space-xs); }
+}
 .lightbox { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 0; background: oklch(0.1 0 0 / 0.96); color: var(--paper); }
 .lightbox::backdrop { background: transparent; }
 .lightbox .stage { position: absolute; inset: 64px 72px 96px; display: grid; place-items: center; }
@@ -271,7 +288,7 @@ input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
 .mortgage { display: grid; gap: var(--space-xs); padding: var(--space-lg); background: var(--surface-sunk); }
 .mortgage b { font-size: var(--display-3); font-weight: 700; letter-spacing: -0.02em; }
 .mortgage small { color: var(--ink-3); }
-.compare { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); }
+.compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); border: 1px solid var(--line); }
 .compare div { padding: var(--space-lg); border-right: 1px solid var(--line); }
 .compare div:last-child { border-right: 0; }
 .compare span { font-size: var(--label); font-weight: 600; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-3); }
@@ -388,3 +405,70 @@ input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
 .project-facts b { font-size: var(--text-lg); font-weight: 600; }
 .faq details { border-bottom: 1px solid var(--line); padding-block: var(--space-sm); }
 .faq summary { font-weight: 600; cursor: pointer; }
+
+/* ---- Listing page on phones: back / share / save, Read more, calculator, contact bar ---- */
+.listing-bar { display: flex; align-items: center; gap: var(--space-md); padding-top: var(--space-md); }
+.listing-bar .crumbs { flex: 1; min-width: 0; }
+.back-link { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.back-link:hover { text-decoration: underline; }
+.listing-acts { display: flex; gap: var(--space-2xs); }
+.icon-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.icon-btn:hover { border-color: var(--ink); }
+.icon-btn.on { color: var(--ink); border-color: var(--ink); }
+.card-save { position: absolute; right: var(--space-sm); top: var(--space-sm); }
+.card-save .icon-btn { min-height: 36px; padding: 0 9px; border-color: transparent; }
+.saved-link { position: relative; display: inline-grid; place-items: center; width: 40px; height: 40px; color: var(--paper); text-decoration: none; margin-left: auto; }
+.saved-link .n { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center; background: var(--paper); color: var(--ink); font-size: 0.66rem; font-weight: 700; }
+@media (min-width: 1081px) { .saved-link { margin-left: 0; } }
+@media (max-width: 1080px) { .saved-link ~ .burger { margin-left: var(--space-xs); } }
+.small-link { display: block; margin-top: var(--space-xs); font-size: var(--text-sm); font-weight: 400; letter-spacing: 0; color: var(--ink-3); }
+.muted.small { font-size: var(--text-xs); margin-top: var(--space-sm); }
+
+.read-more .clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--clamp, 6); line-clamp: var(--clamp, 6); overflow: hidden; }
+.read-more .clamped > * + * { margin-top: 0.75em; }
+.more-toggle { margin-top: var(--space-xs); background: none; border: 0; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; color: var(--ink); }
+@media (min-width: 761px) { .read-more { --clamp: 12; } .read-more .clamped { -webkit-line-clamp: 12; line-clamp: 12; } }
+
+.calc { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-lg); padding: var(--space-lg); background: var(--surface-sunk); }
+.calc-inputs { display: grid; gap: var(--space-md); align-content: start; }
+.calc .field span b { float: right; font-weight: 600; }
+.calc .pair { display: flex; align-items: center; gap: var(--space-sm); }
+.calc .pair input[type='range'] { flex: 1; accent-color: var(--ink); }
+.calc .unit { display: inline-flex; align-items: center; gap: 6px; }
+.calc .unit input { width: 6.5em; }
+.calc-out { display: grid; gap: var(--space-sm); align-content: start; }
+.calc-out .big span { display: block; font-size: var(--label); font-weight: 600; letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--ink-3); }
+.calc-out .big b { font-size: var(--display-3); font-weight: 700; letter-spacing: -0.02em; }
+.calc-out dl { display: grid; gap: 4px; margin: 0; }
+.calc-out dl div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); padding: 6px 0; }
+.calc-out dd { margin: 0; font-weight: 600; }
+.preapproval { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: var(--space-md); }
+.preapproval summary { list-style: none; display: inline-flex; }
+.preapproval summary::-webkit-details-marker { display: none; }
+.preapproval[open] summary { margin-bottom: var(--space-sm); }
+@media (max-width: 760px) { .calc { grid-template-columns: 1fr; padding: var(--space-md); } }
+
+.contact-bar { display: none; }
+@media (max-width: 1000px) {
+  .contact-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 8px max(8px, env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right)); background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px oklch(0 0 0 / 0.08); }
+  .contact-bar .btn { min-height: 48px; justify-content: center; padding-inline: 8px; font-size: var(--text-sm); }
+  body:has(.contact-bar) { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  body:has(.contact-bar) .wa-float { display: none; }
+  .aside .contact-row { display: none; }
+}
+#enquire, #mortgage, #prices { scroll-margin-top: 80px; }
+
+/* Shorter header on phones, so more of the page shows. */
+@media (max-width: 760px) {
+  .top .wrap { min-height: 56px; gap: var(--space-sm); }
+  .logo b { font-size: 1.2rem; }
+  .logo span { font-size: 0.48rem; margin-top: 3px; }
+  .burger nav { top: 56px; }
+  .listing-bar { padding-top: var(--space-sm); }
+  .listing-bar .crumbs { display: none; }
+  .listing-acts { margin-left: auto; }
+  .listing-acts .icon-btn { min-height: 38px; padding: 0 10px; }
+  .listing-head { padding-top: var(--space-md); }
+  .aside { top: 64px; }
+  #enquire, #mortgage, #prices { scroll-margin-top: 64px; }
+}

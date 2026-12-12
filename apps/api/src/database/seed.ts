@@ -168,9 +168,12 @@ export async function seed({ reset = false, quiet = false } = {}) {
         L(10, 'Penthouse with private terrace', 'sale', 'penthouse', 9_750_000, 4, 4_300, 'downtown-dubai', rahul.id, 'pending_approval'),
         L(11, 'Upgraded 3 bedroom villa', 'sale', 'villa', 5_200_000, 3, 3_400, 'dubai-hills-estate', sara.id, 'draft'),
         L(12, 'Large 2 bedroom on a low floor', 'rent', 'apartment', 140_000, 2, 1_250, 'jumeirah-village-circle', fatima.id, 'pending_approval'),
+        // Two Marina rentals like listing 1, so its page can show an estimated rent and yield.
+        L(13, 'Marina 2 bedroom with sea view', 'rent', 'apartment', 175_000, 2, 1_300, 'dubai-marina', james.id, 'published'),
+        L(14, '2 bedroom by the Marina Walk', 'rent', 'apartment', 165_000, 2, 1_220, 'dubai-marina', sara.id, 'published'),
       ])
       .returning();
-    await db.execute(`insert into listing_reference_counters (tenant_id, year, value) values ('${tenantId}', 2026, 12) on conflict do nothing` as never);
+    await db.execute(`insert into listing_reference_counters (tenant_id, year, value) values ('${tenantId}', 2026, 14) on conflict do nothing` as never);
 
     // ─── Leads, routed by the real rules ───────────────────────
     const leadsService = app.get(LeadsService);

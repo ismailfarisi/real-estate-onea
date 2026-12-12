@@ -1,22 +1,26 @@
 import Link from 'next/link';
 import type { Card } from '@/lib/api';
 import { beds, listedOn, perSqft, price, PURPOSE_TEXT, typeText } from '@/lib/format';
+import type { Pic } from '@/lib/images';
+import { CARD_SIZES, CARD_WIDTHS } from '@/lib/images';
 import { Bath, Bed, Phone, Size, WhatsApp } from './icons';
+import { SaveButton } from './listing-actions';
+import { Photo } from './photo';
 
 /**
  * A square card: photo with its purpose and photo count, the price with price per sq ft,
  * an icon row, the area, and quick call / WhatsApp actions. The whole card opens the listing.
  */
-export function HomeCard({ h, priority, phone, whatsapp }: { h: Card; priority?: boolean; phone?: string; whatsapp?: string }) {
+export function HomeCard({ h, priority, phone, whatsapp, img }: { h: Card; priority?: boolean; phone?: string; whatsapp?: string; img?: Pic }) {
   const href = `/properties/${h.slug}`;
   const ppsf = perSqft(h.price, h.sizeSqft, h.purpose);
   const listed = listedOn(h.approvedAt);
   return (
     <article className="card">
       <figure>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={h.images[0] ?? '/placeholder/1.svg'} alt="" loading={priority ? 'eager' : 'lazy'} />
+        <Photo src={h.images[0] ?? '/placeholder/1.svg'} given={img} widths={CARD_WIDTHS} sizes={CARD_SIZES} loading={priority ? 'eager' : 'lazy'} />
         <span className="tag">{PURPOSE_TEXT[h.purpose]}</span>
+        <span className="card-save"><SaveButton slug={h.slug} label={false} /></span>
         {h.images.length > 1 ? <span className="count">{h.images.length} photos{h.videoUrl ? ' · video' : ''}</span> : null}
       </figure>
       <div className="body">

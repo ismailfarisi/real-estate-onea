@@ -6,6 +6,7 @@ import '@re/ui/theme-onea.css';
 import '@re/ui/base.css';
 import './site.css';
 import { WhatsApp } from '@/components/icons';
+import { SavedLink } from '@/components/listing-actions';
 import { Wordmark } from '@/components/wordmark';
 import { digits } from '@/components/home-card';
 import { getSite } from '@/lib/api';
@@ -65,11 +66,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <nav className="menu" aria-label="Main">
               {NAV.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
             </nav>
+            <SavedLink />
             <Link href="/sell" className="btn outline-light small cta">Get a Valuation</Link>
             <details className="burger">
               <summary>Menu</summary>
               <nav aria-label="Main">
                 {NAV.map(([label, href]) => <Link key={href} href={href}>{label}</Link>)}
+                <Link href="/saved">Saved homes</Link>
                 <Link href="/sell" className="btn light">Get a Valuation</Link>
               </nav>
             </details>
