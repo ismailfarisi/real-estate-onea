@@ -1,6 +1,8 @@
 import { Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { CONTENT_TYPES } from '@re/shared';
-import { IsIn, IsInt, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsSlug, IsSmallJson } from '../../common/validation.js';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
@@ -9,23 +11,45 @@ import { slugify } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { contentEntries, tenants } from '../../database/schema.js';
 
-class ContentDto {
-  @IsOptional() @IsIn(CONTENT_TYPES) type?: string;
-  @IsOptional() @IsString() @Length(1, 220) title?: string;
-  @IsOptional() @IsString() @MaxLength(220) slug?: string;
+class SeoDto {
+  @IsOptional() @IsString() @MaxLength(70) title?: string;
+  @IsOptional() @IsString() @MaxLength(160) description?: string;
+}
+
+const ImageUrl = () => Matches(/^(https?:\/\/[^\s<>"']+|\/[^\s<>"']+)$/, { message: '$property must be a web address starting with https:// (or a path on this site starting with /)' });
+
+/**
+ * Bodies are plain text with "## " headings. The website shows them as text,
+ * never as HTML, so nothing typed here can run as a script on the site.
+ */
+class ContentFieldsDto {
+  @IsOptional() @IsSlug() @MaxLength(220) slug?: string;
   @IsOptional() @IsString() @MaxLength(1000) excerpt?: string;
   @IsOptional() @IsString() @MaxLength(100000) body?: string;
-  @IsOptional() @IsString() @MaxLength(500) coverImage?: string;
-  @IsOptional() @IsObject() data?: Record<string, unknown>;
-  @IsOptional() @IsObject() seo?: { title?: string; description?: string };
+  @IsOptional() @ImageUrl() @MaxLength(500) coverImage?: string;
+  /** Extra fields for some types, e.g. a project's developer and starting price. */
+  @IsOptional() @IsSmallJson() data?: Record<string, unknown>;
+  @IsOptional() @ValidateNested() @Type(() => SeoDto) seo?: SeoDto;
   @IsOptional() @IsIn(['draft', 'published']) status?: 'draft' | 'published';
-  @IsOptional() @IsInt() position?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(10000) position?: number;
+}
+
+/** Editing an entry: every field optional. */
+class ContentDto extends ContentFieldsDto {
+  @IsOptional() @IsIn(CONTENT_TYPES) type?: string;
+  @IsOptional() @IsString() @Length(1, 220) title?: string;
+}
+
+/** A new entry needs its type and title. */
+class CreateContentDto extends ContentFieldsDto {
+  @IsIn(CONTENT_TYPES) type!: string;
+  @IsString() @Length(1, 220) title!: string;
 }
 
 /** Brand, contact details and homepage copy for the public website. */
 class SiteProfileDto {
-  @IsOptional() @IsString() @MaxLength(200) name?: string;
-  @IsOptional() @IsObject() profile?: Record<string, unknown>;
+  @IsOptional() @IsString() @Length(1, 200) name?: string;
+  @IsOptional() @IsSmallJson() profile?: Record<string, unknown>;
 }
 
 @Injectable()
@@ -72,7 +96,8 @@ export class CmsService {
   }
 
   async remove(actor: Actor, id: string) {
-    await this.db.delete(contentEntries).where(and(eq(contentEntries.id, id), eq(contentEntries.tenantId, actor.tenantId)));
+    const gone = await this.db.delete(contentEntries).where(and(eq(contentEntries.id, id), eq(contentEntries.tenantId, actor.tenantId))).returning({ id: contentEntries.id });
+    if (!gone.length) throw new NotFoundException();
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'content.deleted', entity: 'content', entityId: id });
     return { ok: true };
   }
@@ -123,7 +148,7 @@ class CmsController {
 
   @Post('entries')
   @RequirePermission('cms.manage')
-  create(@CurrentActor() actor: Actor, @Body() dto: ContentDto) {
+  create(@CurrentActor() actor: Actor, @Body() dto: CreateContentDto) {
     return this.cms.save(actor, dto);
   }
 

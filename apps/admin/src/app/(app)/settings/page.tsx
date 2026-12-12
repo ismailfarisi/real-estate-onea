@@ -27,7 +27,7 @@ export default async function SettingsPage() {
               <select name="dupStrategy" defaultValue={s.duplicates.strategy}><option value="existing_agent">Goes to the agent who already has them</option><option value="new_assignment">Routed like a new lead</option></select>
             </Field>
             <Field label="Count it as the same person for (days)" hint="0 means always.">
-              <input name="matchWindowDays" type="number" min={0} defaultValue={s.duplicates.matchWindowDays} />
+              <input name="matchWindowDays" type="number" min={0} max={3650} defaultValue={s.duplicates.matchWindowDays} />
             </Field>
           </div>
         </section>
@@ -36,19 +36,19 @@ export default async function SettingsPage() {
           <h3>When an agent doesn’t respond</h3>
           <div className="form cols">
             <label className="check wide"><input type="checkbox" name="nrEnabled" defaultChecked={s.noResponse.enabled} /> Move the lead on if nobody contacts it in time</label>
-            <Field label="Time to first contact (minutes)"><input name="nrMinutes" type="number" min={1} defaultValue={s.noResponse.minutes} /></Field>
+            <Field label="Time to first contact (minutes)" name="noResponse.minutes"><input name="nrMinutes" type="number" min={1} max={10080} defaultValue={s.noResponse.minutes} /></Field>
             <Field label="Then send it to">
               <select name="nrAction" defaultValue={s.noResponse.action}><option value="next_agent">The next agent</option><option value="team_leader">The team leader</option></select>
             </Field>
-            <Field label="Times to pass it on before the team leader takes it"><input name="nrMax" type="number" min={0} max={20} defaultValue={s.noResponse.maxEscalations} /></Field>
+            <Field label="Times to pass it on before the team leader takes it" name="noResponse.maxEscalations"><input name="nrMax" type="number" min={0} max={20} defaultValue={s.noResponse.maxEscalations} /></Field>
           </div>
         </section>
 
         <section className="panel">
           <h3>Lead pool</h3>
           <div className="form cols">
-            <Field label="Claims per agent per day"><input name="dailyClaimCap" type="number" min={0} defaultValue={s.pool.dailyClaimCap} /></Field>
-            <Field label="Return unworked claims after (hours)" hint="0 turns this off."><input name="returnAfterHours" type="number" min={0} defaultValue={s.pool.returnAfterHours} /></Field>
+            <Field label="Claims per agent per day" name="pool.dailyClaimCap"><input name="dailyClaimCap" type="number" min={0} max={1000} defaultValue={s.pool.dailyClaimCap} /></Field>
+            <Field label="Return unworked claims after (hours)" hint="0 turns this off." name="pool.returnAfterHours"><input name="returnAfterHours" type="number" min={0} max={8760} defaultValue={s.pool.returnAfterHours} /></Field>
           </div>
         </section>
 
@@ -69,7 +69,7 @@ export default async function SettingsPage() {
           <h3>Listings, commission and tracking</h3>
           <div className="form cols">
             <label className="check wide"><input type="checkbox" name="requireApproval" defaultChecked={s.listings.requireApproval} /> Listings need an admin’s approval before going live</label>
-            <Field label="Agent’s default share of commission (%)"><input name="agentShare" type="number" min={0} max={100} defaultValue={s.commission.defaultAgentSharePercent} /></Field>
+            <Field label="Agent’s default share of commission (%)" name="commission.defaultAgentSharePercent"><input name="agentShare" type="number" min={0} max={100} defaultValue={s.commission.defaultAgentSharePercent} /></Field>
             <label className="check wide"><input type="checkbox" name="whatsappTracking" defaultChecked={s.integrations.whatsappTracking} /> Offer WhatsApp tracking to agents (optional for them)</label>
             <label className="check wide"><input type="checkbox" name="callTracking" defaultChecked={s.integrations.callTracking} /> Offer call tracking to agents (optional for them)</label>
           </div>
@@ -84,12 +84,12 @@ export default async function SettingsPage() {
             <div key={st.id || 'new'} className="actions">
               <ActionForm action={saveStage} className="actions">
                 <input type="hidden" name="id" value={st.id} />
-                <input name="name" defaultValue={st.name} placeholder="New stage" required aria-label="Stage name" style={{ width: 200 }} />
+                <input name="name" defaultValue={st.name} placeholder="New stage" required maxLength={80} aria-label="Stage name" style={{ width: 200 }} />
                 <select name="category" defaultValue={st.category} aria-label="Kind" style={{ width: 'auto' }} disabled={st.isDefault}>
                   <option value="open">Still open</option><option value="won">Won</option><option value="lost">Lost</option>
                 </select>
                 {st.isDefault ? <input type="hidden" name="category" value={st.category} /> : null}
-                <input name="position" type="number" defaultValue={st.position} aria-label="Order" style={{ width: 72 }} />
+                <input name="position" type="number" min={0} max={1000} defaultValue={st.position} aria-label="Order" style={{ width: 72 }} />
                 <Submit small variant="plain">{st.id ? 'Save' : 'Add stage'}</Submit>
               </ActionForm>
               {st.id && !st.isDefault ? (

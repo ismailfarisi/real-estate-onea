@@ -44,6 +44,16 @@ export async function startLeave(_: FormState, fd: FormData) {
   );
 }
 
+export async function moveAllLeads(_: FormState, fd: FormData) {
+  let message = '';
+  const r = await attempt(async () => {
+    const res = await api<{ moved: number }>('/leads/reassign-all', { method: 'POST', body: { fromAgentId: str(fd, 'fromAgentId'), toAgentId: str(fd, 'toAgentId') } });
+    message = res.moved === 1 ? '1 open lead moved.' : `${res.moved} open leads moved.`;
+  });
+  revalidatePath('/leads');
+  return done(r.error ? r : { ok: message });
+}
+
 export async function endLeave(_: FormState, fd: FormData) {
   return done(await attempt(() => api(`/users/${str(fd, 'id')}/return`, { method: 'POST' }), 'Welcome back recorded. New leads will reach them again.'));
 }

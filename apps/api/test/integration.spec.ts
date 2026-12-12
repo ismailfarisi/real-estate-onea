@@ -3,68 +3,12 @@
  * Seeds the demo brokerage, then drives the HTTP API as different roles.
  * Skipped when the database can't be reached.
  */
-import 'reflect-metadata';
-import type { INestApplication } from '@nestjs/common';
-import { NestFactory } from '@nestjs/core';
-import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-const url = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/realestate_test';
-process.env.DATABASE_URL = url;
-process.env.JOBS_ENABLED = 'false';
-
-async function reachable() {
-  const c = new pg.Client({ connectionString: url, connectionTimeoutMillis: 2000 });
-  try {
-    await c.connect();
-    await c.end();
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-const dbUp = await reachable();
+import { describe, expect, it } from 'vitest';
+import { dbUp, useApi } from './helpers.js';
 
 describe.skipIf(!dbUp)('API against Postgres', () => {
-  let app: INestApplication;
-  let base: string;
-  let db: pg.Client;
-  const tokens: Record<string, string> = {};
-
-  const api = async (who: string, method: string, path: string, body?: unknown) => {
-    const res = await fetch(base + path, {
-      method,
-      headers: { 'content-type': 'application/json', ...(tokens[who] ? { authorization: `Bearer ${tokens[who]}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : null };
-  };
-  const q = async (sql: string, params: unknown[] = []) => (await db.query(sql, params)).rows;
-
-  beforeAll(async () => {
-    const { seed, DEMO_PASSWORD } = await import('../src/database/seed.js');
-    await seed({ reset: true, quiet: true });
-    const { AppModule } = await import('../src/app.module.js');
-    const { configureApp } = await import('../src/main.js');
-    app = configureApp(await NestFactory.create(AppModule, { logger: false })) as INestApplication;
-    await app.listen(0);
-    base = await app.getUrl();
-    base = base.replace('[::1]', 'localhost');
-    db = new pg.Client({ connectionString: url });
-    await db.connect();
-    for (const [who, email] of Object.entries({ owner: 'owner@demo.test', admin: 'admin@demo.test', tl: 'tl.marina@demo.test', tl2: 'tl.downtown@demo.test', sara: 'sara@demo.test', rahul: 'rahul@demo.test', mkt: 'marketing@demo.test', coord: 'listings@demo.test' })) {
-      const r = await api('', 'POST', '/auth/login', { tenant: 'demo', email, password: DEMO_PASSWORD });
-      expect(r.status).toBe(200);
-      tokens[who] = r.body.token;
-    }
-  }, 60_000);
-
-  afterAll(async () => {
-    await db?.end();
-    await app?.close();
-  });
+  const h = useApi();
+  const { api, q, tokens } = h;
 
   it('rejects requests without a token and wrong passwords', async () => {
     expect((await api('', 'GET', '/leads')).status).toBe(401);
@@ -110,7 +54,7 @@ describe.skipIf(!dbUp)('API against Postgres', () => {
     const [before] = await q(`select l.id, l.assigned_agent_id, u.team_id from leads l join users u on u.id = l.assigned_agent_id where l.name = 'Slow Response'`);
     await q(`update leads set response_due_at = now() - interval '1 minute' where id = $1`, [before.id]);
     const { JobsService } = await import('../src/modules/jobs/jobs.module.js');
-    const moved = await app.get(JobsService).escalateOverdue((await q(`select id from tenants where slug = 'demo'`))[0].id);
+    const moved = await h.get(JobsService).escalateOverdue((await q(`select id from tenants where slug = 'demo'`))[0].id);
     expect(moved).toBeGreaterThanOrEqual(1);
     const [after] = await q(`select l.assigned_agent_id, l.escalation_count, u.team_id from leads l join users u on u.id = l.assigned_agent_id where l.id = $1`, [before.id]);
     expect(after.assigned_agent_id).not.toBe(before.assigned_agent_id);
@@ -192,7 +136,7 @@ describe.skipIf(!dbUp)('API against Postgres', () => {
   });
 
   it('portal feeds include only approved listings switched on for that portal and never contract details', async () => {
-    const res = await fetch(`${base}/feeds/demo/bayut.xml`);
+    const res = await fetch(`${h.base}/feeds/demo/bayut.xml`);
     const xml = await res.text();
     expect(res.headers.get('content-type')).toMatch(/xml/);
     expect(xml).toContain('<Property_Ref_No>');
@@ -209,7 +153,7 @@ describe.skipIf(!dbUp)('API against Postgres', () => {
     await q(`insert into users (tenant_id, email, password_hash, name, role) values ($1, 'owner@other.test', $2, 'Other Owner', 'owner')`, [t.id, await bcrypt.hash('other-pass-123', 10)]);
     // Sign-in is limited to 10 a minute per address and the setup used them up, so come from another address.
     const signIn = (tenant: string, email: string, password: string) =>
-      fetch(base + '/auth/login', {
+      fetch(h.base + '/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7' },
         body: JSON.stringify({ tenant, email, password }),
@@ -227,5 +171,31 @@ describe.skipIf(!dbUp)('API against Postgres', () => {
     const { DEMO_PASSWORD } = await import('../src/database/seed.js');
     expect((await signIn('other', 'owner@demo.test', DEMO_PASSWORD)).status).toBe(401);
     await q(`delete from tenants where slug = 'other'`);
+  });
+
+  it('an agent on leave keeps their leads, and their team leader can still move them when something is urgent', async () => {
+    const [sara] = await q(`select id, team_id from users where email = 'sara@demo.test'`);
+    const [cover] = await q(`select id from users where team_id = $1 and role = 'agent' and status = 'active' and id <> $2 limit 1`, [sara.team_id, sara.id]);
+    const openOf = async (id: string) => q(`select l.id from leads l join lead_stages s on s.id = l.stage_id where l.assigned_agent_id = $1 and s.category = 'open'`, [id]);
+    const before = await openOf(sara.id);
+    expect(before.length).toBeGreaterThan(1);
+
+    const today = new Date();
+    const later = new Date(today.getTime() + 7 * 86_400_000);
+    const leave = await api('admin', 'POST', `/users/${sara.id}/leave`, { startsAt: today.toISOString(), endsAt: later.toISOString(), strategy: 'keep' });
+    expect(leave.status).toBe(200);
+    expect((await q(`select status from users where id = $1`, [sara.id]))[0].status).toBe('on_leave');
+    expect(await openOf(sara.id)).toHaveLength(before.length);
+
+    // One urgent lead, by hand.
+    expect((await api('tl', 'POST', `/leads/${before[0].id}/assign`, { agentId: cover.id, reason: 'urgent while on leave' })).status).toBeLessThan(300);
+    expect((await q(`select assigned_agent_id from leads where id = $1`, [before[0].id]))[0].assigned_agent_id).toBe(cover.id);
+    // Then the rest at once.
+    const all = await api('tl', 'POST', '/leads/reassign-all', { fromAgentId: sara.id, toAgentId: cover.id });
+    expect(all.status).toBeLessThan(300);
+    expect(all.body.moved).toBe(before.length - 1);
+    expect(await openOf(sara.id)).toHaveLength(0);
+    // An agent can't move a colleague's leads.
+    expect((await api('rahul', 'POST', '/leads/reassign-all', { fromAgentId: cover.id, toAgentId: sara.id })).status).toBe(403);
   });
 });

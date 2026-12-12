@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { LEAD_SOURCES, PURPOSES } from '@re/shared';
+import { LEAD_SOURCES, LIMITS, PHONE_PATTERN, PURPOSES } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Empty, Field, PageHead, Pager, Status } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -91,9 +91,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
             <details className="disclose">
               <summary>Add a lead by hand</summary>
               <ActionForm action={createLead} className="form cols">
-                <Field label="Name"><input name="name" required /></Field>
-                <Field label="Phone"><input name="phone" placeholder="05x xxx xxxx" /></Field>
-                <Field label="Email"><input name="email" type="email" /></Field>
+                <Field label="Name"><input name="name" required maxLength={LIMITS.personName} /></Field>
+                <Field label="Phone"><input name="phone" placeholder="+971 5x xxx xxxx" inputMode="tel" pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
+                <Field label="Email"><input name="email" type="email" maxLength={LIMITS.email} /></Field>
                 <Field label="Source">
                   <select name="source" defaultValue="walk_in">{LEAD_SOURCES.map((s) => <option key={s} value={s}>{label(s)}</option>)}</select>
                 </Field>
@@ -103,13 +103,13 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 <Field label="Area" hint="Routes the lead to the team that covers it.">
                   <select name="areaId" defaultValue=""><option value="">Any</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
                 </Field>
-                <Field label="Budget up to (AED)"><input name="budgetMax" inputMode="numeric" /></Field>
+                <Field label="Budget up to (AED)"><input name="budgetMax" type="number" min={0} max={LIMITS.price} step="any" /></Field>
                 {can(session, 'leads.assign') ? (
                   <Field label="Give to" hint="Leave empty to let the routing rules decide.">
                     <select name="assignToAgentId" defaultValue=""><option value="">Route automatically</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
                   </Field>
                 ) : null}
-                <Field label="Notes" wide><textarea name="message" /></Field>
+                <Field label="Notes" wide><textarea name="message" maxLength={LIMITS.message} /></Field>
                 <div className="wide"><Submit>Add lead</Submit></div>
               </ActionForm>
             </details>
@@ -123,7 +123,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                 <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>
                   Paste rows as CSV with a header line, for example <code>name,phone,email,purpose</code>. Imported leads go to the pool for agents to claim. People already in the system are skipped.
                 </p>
-                <Field label="Where the list came from"><input name="sourceDetail" placeholder="Cityscape 2026 visitors" /></Field>
+                <Field label="Where the list came from"><input name="sourceDetail" placeholder="Cityscape 2026 visitors" maxLength={LIMITS.shortText} /></Field>
                 <Field label="Rows"><textarea name="csv" rows={6} placeholder={'name,phone,email,purpose\nLayla Hassan,0501112233,,rent'} /></Field>
                 <div><Submit variant="plain">Import</Submit></div>
               </ActionForm>

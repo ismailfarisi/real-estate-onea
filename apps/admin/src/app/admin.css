@@ -89,6 +89,8 @@ td a:hover { color: var(--brand); text-decoration: underline; text-underline-off
 .field { display: flex; flex-direction: column; gap: var(--space-2xs); font-size: var(--text-sm); }
 .field > span { color: var(--ink-2); font-weight: 500; }
 .field > small { color: var(--ink-3); font-size: var(--text-xs); }
+.field > small.field-error { color: var(--danger); font-weight: 500; }
+.field:has(.field-error) :is(input, select, textarea) { border-color: var(--danger); }
 input[type='text'], input[type='email'], input[type='password'], input[type='number'], input[type='date'], input[type='search'], input:not([type]), select, textarea {
   height: 36px; padding: 0 var(--space-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); font-size: var(--text-sm); width: 100%;
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);

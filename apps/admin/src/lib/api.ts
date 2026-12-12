@@ -9,9 +9,20 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Problems per field, e.g. { price: "price must not be greater than …" }, when the API names them. */
+    readonly fields: Record<string, string> = {},
   ) {
     super(message);
   }
+}
+
+function fieldsFrom(body: unknown): Record<string, string> {
+  if (!body || typeof body !== 'object' || !('errors' in body) || !Array.isArray((body as { errors: unknown }).errors)) return {};
+  const out: Record<string, string> = {};
+  for (const e of (body as { errors: { field?: unknown; messages?: unknown }[] }).errors) {
+    if (typeof e.field === 'string' && Array.isArray(e.messages)) out[e.field] = e.messages.map(String).join(', ');
+  }
+  return out;
 }
 
 function messageFrom(body: unknown, status: number): string {
@@ -41,7 +52,7 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   if (res.status === 401) redirect('/login?expired=1');
   const text = await res.text();
   const body = text ? JSON.parse(text) : null;
-  if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.status));
+  if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.status), fieldsFrom(body));
   return body as T;
 }
 

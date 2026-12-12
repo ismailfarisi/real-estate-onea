@@ -1,8 +1,9 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, Module, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { PROPERTY_TYPES, PURPOSES } from '@re/shared';
+import { LIMITS, PROPERTY_TYPES, PURPOSES } from '@re/shared';
 import { Type } from 'class-transformer';
 import { IsEmail, IsIn, IsInt, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
+import { IsPhone, LowerCase, OneOf } from '../../common/validation.js';
 import { and, asc, count, desc, eq, gte, ilike, lte, or, sql, type SQL } from 'drizzle-orm';
 import { Public } from '../../common/decorators.js';
 import { page } from '../../common/util.js';
@@ -13,9 +14,9 @@ import { LeadsService } from '../leads/leads.service.js';
 class SearchQuery {
   @IsOptional() @IsIn(PURPOSES) purpose?: string;
   @IsOptional() @IsIn(PROPERTY_TYPES) type?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0) beds?: number;
-  @IsOptional() @Type(() => Number) @Min(0) minPrice?: number;
-  @IsOptional() @Type(() => Number) @Min(0) maxPrice?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(LIMITS.rooms) beds?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(LIMITS.price) minPrice?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(LIMITS.price) maxPrice?: number;
   @IsOptional() @IsString() @MaxLength(160) area?: string;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @IsIn(['newest', 'price_asc', 'price_desc']) sort?: string;
@@ -24,9 +25,11 @@ class SearchQuery {
 }
 
 class EnquiryDto {
-  @IsString() @Length(2, 200) name: string;
-  @IsOptional() @IsEmail() email?: string;
-  @IsOptional() @IsString() @MaxLength(40) phone?: string;
+  @IsString() @Length(2, LIMITS.personName) name: string;
+  @IsOptional() @IsEmail() @MaxLength(LIMITS.email) @LowerCase() email?: string;
+  @IsOptional() @IsPhone() phone?: string;
+  /** Not a field to send: reports when neither a phone nor an email was given. */
+  @OneOf(['phone', 'email'], { message: 'please give a phone number or an email so we can reply' }) contact?: never;
   @IsOptional() @IsString() @MaxLength(3000) message?: string;
   @IsOptional() @IsUUID() listingId?: string;
   @IsOptional() @IsString() @MaxLength(160) area?: string;
@@ -34,7 +37,7 @@ class EnquiryDto {
   /** Page or campaign the form was on (e.g. utm_campaign). */
   @IsOptional() @IsString() @MaxLength(200) sourceDetail?: string;
   /** Hidden field: real people leave it empty, bots fill it. */
-  @IsOptional() @IsString() website?: string;
+  @IsOptional() @IsString() @MaxLength(500) website?: string;
 }
 
 const SHORT_TYPES = ['testimonial', 'faq', 'banner'];

@@ -1,8 +1,9 @@
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { config } from './config.js';
+import { strictValidationPipe, TrimPipe } from './common/validation.js';
 
 export function configureApp(app: Awaited<ReturnType<typeof NestFactory.create>>) {
   app.enableCors({ origin: config.corsOrigins, credentials: true });
@@ -10,7 +11,7 @@ export function configureApp(app: Awaited<ReturnType<typeof NestFactory.create>>
   // Only proxies listed in TRUST_PROXY are believed (loopback by default).
   const http = app.getHttpAdapter().getInstance() as { set?: (k: string, v: unknown) => void };
   http.set?.('trust proxy', config.trustProxy);
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: false, transform: true }));
+  app.useGlobalPipes(new TrimPipe(), strictValidationPipe());
   app.enableShutdownHooks();
   return app;
 }

@@ -1,11 +1,24 @@
 'use client';
 
-import { useActionState, type ReactNode } from 'react';
+import { createContext, useActionState, useContext, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 
 export interface FormState {
   error?: string;
   ok?: string;
+  fields?: Record<string, string>;
+}
+
+const FieldErrors = createContext<Record<string, string>>({});
+
+/** The API's complaint about one field, shown under it. */
+export function FieldError({ name }: { name: string }) {
+  const message = useContext(FieldErrors)[name];
+  return message ? (
+    <small className="field-error" role="alert">
+      {message}
+    </small>
+  ) : null;
 }
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
@@ -20,7 +33,7 @@ export function ActionForm({ action, children, className = 'form', confirm }: { 
         if (confirm && !window.confirm(confirm)) e.preventDefault();
       }}
     >
-      {children}
+      <FieldErrors.Provider value={state.fields ?? {}}>{children}</FieldErrors.Provider>
       {state.error ? (
         <p className="notice error wide" role="alert">
           {state.error}

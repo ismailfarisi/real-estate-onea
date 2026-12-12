@@ -1,40 +1,87 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Max, MaxLength, Min } from 'class-validator';
-import { LISTING_STATUSES, PROPERTY_TYPES, PURPOSES } from '@re/shared';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsDateString,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  IsUUID,
+  Length,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import { LIMITS, LISTING_STATUSES, PROPERTY_TYPES, PURPOSES } from '@re/shared';
+import { IsPermit } from '../../common/validation.js';
 
-export class ListingDto {
-  @IsOptional() @IsString() @Length(3, 220) title?: string;
-  @IsOptional() @IsString() @MaxLength(20000) description?: string;
-  @IsOptional() @IsIn(PURPOSES) purpose?: 'sale' | 'rent' | 'off_plan';
-  @IsOptional() @IsIn(PROPERTY_TYPES) propertyType?: string;
-  @IsOptional() @IsNumber() @Min(0) price?: number;
+/** The agreement with the owner. Seen by admins only, never sent to portals or the website. */
+export class ContractDto {
+  @IsOptional() @IsString() @Length(1, 80) type?: string;
+  @IsOptional() @IsDateString({ strict: true }) startsAt?: string;
+  @IsOptional() @IsDateString({ strict: true }) expiresAt?: string;
+  @IsOptional() @IsString() @MaxLength(LIMITS.personName) ownerName?: string;
+  @IsOptional() @IsBoolean() exclusive?: boolean;
+  @IsOptional() @IsString() @MaxLength(60) formANumber?: string;
+  @IsOptional() @IsString() @MaxLength(LIMITS.note) notes?: string;
+}
+
+export class PortalsDto {
+  @IsOptional() @IsBoolean() propertyFinder?: boolean;
+  @IsOptional() @IsBoolean() bayut?: boolean;
+  @IsOptional() @IsBoolean() dubizzle?: boolean;
+}
+
+/** Everything but the three fields a new listing must have (kept apart so "required" and "optional" never mix). */
+class ListingFieldsDto {
+  @IsOptional() @IsString() @MaxLength(LIMITS.description) description?: string;
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(1) @Max(LIMITS.price) price?: number;
   @IsOptional() @IsIn(['yearly', 'monthly', 'weekly', 'daily']) rentFrequency?: string;
-  @IsOptional() @IsInt() @Min(0) @Max(50) bedrooms?: number;
-  @IsOptional() @IsInt() @Min(0) @Max(50) bathrooms?: number;
-  @IsOptional() @IsInt() @Min(0) sizeSqft?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(LIMITS.rooms) bedrooms?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(LIMITS.rooms) bathrooms?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(LIMITS.sizeSqft) sizeSqft?: number;
   @IsOptional() @IsUUID() areaId?: string;
   @IsOptional() @IsString() @MaxLength(160) community?: string;
   @IsOptional() @IsString() @MaxLength(160) building?: string;
-  @IsOptional() @IsNumber() latitude?: number;
-  @IsOptional() @IsNumber() longitude?: number;
+  @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
+  @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?: number;
   @IsOptional() @IsIn(['furnished', 'unfurnished', 'partly']) furnished?: string;
   @IsOptional() @IsIn(['ready', 'off_plan']) completionStatus?: string;
   @IsOptional() @IsString() @MaxLength(160) developer?: string;
-  @IsOptional() @IsString() @MaxLength(20) handoverDate?: string;
-  @IsOptional() @IsArray() @IsString({ each: true }) amenities?: string[];
-  @IsOptional() @IsArray() @IsString({ each: true }) images?: string[];
-  @IsOptional() @IsString() @MaxLength(60) permitNumber?: string;
-  @IsOptional() @IsObject() contract?: Record<string, unknown>;
-  @IsOptional() @IsObject() portals?: { propertyFinder?: boolean; bayut?: boolean; dubizzle?: boolean };
+  /** A date (2027-06-30) or a quarter (Q3 2027). */
+  @IsOptional() @IsString() @Length(4, 20) handoverDate?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(LIMITS.amenities) @IsString({ each: true }) @Length(1, 80, { each: true }) amenities?: string[];
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(LIMITS.images)
+  @Matches(/^(https?:\/\/[^\s<>"']+|\/[^\s<>"']+)$/, { each: true, message: 'each image must be a web address starting with https:// (or a path on this site starting with /)' })
+  @MaxLength(1000, { each: true })
+  images?: string[];
+  @IsOptional() @IsPermit() permitNumber?: string;
+  @IsOptional() @ValidateNested() @Type(() => ContractDto) contract?: ContractDto;
+  @IsOptional() @ValidateNested() @Type(() => PortalsDto) portals?: PortalsDto;
   @IsOptional() @IsBoolean() featured?: boolean;
   /** Who the listing belongs to. Agents can only pick themselves. */
   @IsOptional() @IsUUID() agentId?: string;
 }
 
-export class CreateListingDto extends ListingDto {
-  @IsString() @Length(3, 220) declare title: string;
-  @IsIn(PURPOSES) declare purpose: 'sale' | 'rent' | 'off_plan';
-  @IsIn(PROPERTY_TYPES) declare propertyType: string;
+/** Editing: every field optional. */
+export class ListingDto extends ListingFieldsDto {
+  @IsOptional() @IsString() @Length(3, LIMITS.title) title?: string;
+  @IsOptional() @IsIn(PURPOSES) purpose?: 'sale' | 'rent' | 'off_plan';
+  @IsOptional() @IsIn(PROPERTY_TYPES) propertyType?: string;
+}
+
+/** Creating: a title, a purpose and a property type are required. */
+export class CreateListingDto extends ListingFieldsDto {
+  @IsString() @Length(3, LIMITS.title) title!: string;
+  @IsIn(PURPOSES) purpose!: 'sale' | 'rent' | 'off_plan';
+  @IsIn(PROPERTY_TYPES) propertyType!: string;
 }
 
 export class ListListingsQuery {
@@ -44,10 +91,10 @@ export class ListListingsQuery {
   @IsOptional() @IsUUID() areaId?: string;
   @IsOptional() @IsString() @MaxLength(100) q?: string;
   @IsOptional() @IsIn(['true']) mine?: string;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100000) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(200) pageSize?: number;
 }
 
 export class RejectDto {
-  @IsString() @Length(3, 2000) reason: string;
+  @IsString() @Length(3, LIMITS.note) reason: string;
 }

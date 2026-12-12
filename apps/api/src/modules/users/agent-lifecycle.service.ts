@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray, lte, ne, sql } from 'drizzle-orm';
 import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
@@ -69,10 +69,16 @@ export class AgentLifecycleService {
   }
 
   async endLeave(actor: Actor | null, tenantId: string, agentId: string) {
-    await this.db
+    const ended = await this.db
       .update(users)
       .set({ status: 'active', leaveStartsAt: null, leaveEndsAt: null, updatedAt: new Date() })
-      .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId), eq(users.status, 'on_leave')));
+      .where(and(eq(users.id, agentId), eq(users.tenantId, tenantId), eq(users.status, 'on_leave')))
+      .returning({ id: users.id });
+    if (!ended.length) {
+      const [person] = await this.db.select({ id: users.id }).from(users).where(and(eq(users.id, agentId), eq(users.tenantId, tenantId)));
+      if (!person) throw new NotFoundException();
+      throw new BadRequestException("That person isn't on leave");
+    }
     await this.audit.record({ tenantId, actorId: actor?.id ?? null, action: 'user.leave_ended', entity: 'user', entityId: agentId });
     return { ok: true };
   }

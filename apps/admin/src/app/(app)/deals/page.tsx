@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { DEAL_STATUSES, PURPOSES } from '@re/shared';
+import { DEAL_STATUSES, LIMITS, PURPOSES } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Empty, Field, PageHead, Status } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -113,8 +113,8 @@ export default async function DealsPage() {
               <select name="leadId" required defaultValue=""><option value="" disabled>Pick the lead</option>{openLeads.items.map((l) => <option key={l.id} value={l.id}>{l.name}{l.agentName ? ` (${l.agentName})` : ''}</option>)}</select>
             </Field>
             <Field label="Type"><select name="purpose" defaultValue="sale">{PURPOSES.map((p) => <option key={p} value={p}>{label(p)}</option>)}</select></Field>
-            <Field label="Deal value (AED)"><input name="value" inputMode="numeric" required /></Field>
-            <Field label="Commission (AED)" hint="Empty uses 2% for sales and 5% for rentals."><input name="commissionTotal" inputMode="numeric" /></Field>
+            <Field label="Deal value (AED)"><input name="value" type="number" min={1} max={LIMITS.price} step="0.01" required /></Field>
+            <Field label="Commission (AED)" hint="Empty uses 2% for sales and 5% for rentals."><input name="commissionTotal" type="number" min={0} max={LIMITS.price} step="0.01" /></Field>
             <div className="wide"><Submit>Record deal</Submit></div>
           </ActionForm>
         </section>

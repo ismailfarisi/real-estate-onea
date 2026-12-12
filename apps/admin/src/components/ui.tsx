@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
+import { FieldError } from './forms';
 
 export function PageHead({ title, intro, back, children }: { title: string; intro?: ReactNode; back?: { href: string; label: string }; children?: ReactNode }) {
   return (
@@ -38,12 +39,15 @@ export function Status({ value, text }: { value: string; text?: string }) {
   return <span className={`chip ${tone}`}>{text ?? value.replace(/_/g, ' ')}</span>;
 }
 
-export function Field({ label, hint, children, wide }: { label: string; hint?: string; children: ReactNode; wide?: boolean }) {
+export function Field({ label, hint, children, wide, name }: { label: string; hint?: string; children: ReactNode; wide?: boolean; name?: string }) {
+  // The input's own name links the field to the API's per-field errors.
+  const field = name ?? (isValidElement<{ name?: string }>(children) ? children.props.name : undefined);
   return (
     <label className={`field${wide ? ' wide' : ''}`}>
       <span>{label}</span>
       {children}
       {hint ? <small>{hint}</small> : null}
+      {field ? <FieldError name={field} /> : null}
     </label>
   );
 }

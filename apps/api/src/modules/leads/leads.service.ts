@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { CONTACT_ACTIVITIES, scopeFor, type ActivityType } from '@re/shared';
+import { CONTACT_ACTIVITIES, isPhone, scopeFor, type ActivityType } from '@re/shared';
+import { isEmail } from 'class-validator';
 import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { allows } from '../../common/access.js';
 import { AccessService } from '../../common/access.service.js';
@@ -124,15 +125,18 @@ export class LeadsService {
     const rows = [];
     let skipped = 0;
     for (const r of dto.rows) {
-      const phoneKey = normalizePhone(r.phone);
-      const emailKey = normalizeEmail(r.email);
+      // A malformed phone or email counts as missing.
+      const phone = r.phone && isPhone(r.phone) ? r.phone : undefined;
+      const email = r.email && isEmail(r.email) ? r.email.toLowerCase() : undefined;
+      const phoneKey = normalizePhone(phone);
+      const emailKey = normalizeEmail(email);
       const key = phoneKey ?? emailKey;
       if (!key || seen.has(key)) {
         skipped++;
         continue;
       }
       seen.add(key);
-      rows.push({ tenantId, name: r.name.trim(), email: r.email ?? null, phone: r.phone ?? null, phoneKey, emailKey, purpose: r.purpose, message: r.message, source: 'import', sourceDetail: dto.sourceDetail, stageId: stage.id, inPool: true, importBatchId: batchId, assignmentReason: 'pool' });
+      rows.push({ tenantId, name: r.name.trim(), email: email ?? null, phone: phone ?? null, phoneKey, emailKey, purpose: r.purpose, message: r.message, source: 'import', sourceDetail: dto.sourceDetail, stageId: stage.id, inPool: true, importBatchId: batchId, assignmentReason: 'pool' });
     }
     // Skip people already in the system; they stay with whoever has them.
     const existing = new Set<string>();

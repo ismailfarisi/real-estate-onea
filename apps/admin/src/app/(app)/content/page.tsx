@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { CONTENT_TYPES } from '@re/shared';
+import { CONTENT_TYPES, LIMITS, PHONE_PATTERN } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Empty, Field, PageHead, Status } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -63,11 +63,11 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
         <section className="panel">
           <h3>Brokerage details on the website</h3>
           <ActionForm action={saveSite}>
-            <Field label="Brokerage name"><input name="name" defaultValue={site.name} /></Field>
+            <Field label="Brokerage name"><input name="name" defaultValue={site.name} required maxLength={200} /></Field>
             <Field label="Tagline"><input name="tagline" defaultValue={site.profile.tagline} /></Field>
-            <Field label="Phone"><input name="phone" defaultValue={site.profile.phone} /></Field>
-            <Field label="WhatsApp"><input name="whatsapp" defaultValue={site.profile.whatsapp} /></Field>
-            <Field label="Email"><input name="email" type="email" defaultValue={site.profile.email} /></Field>
+            <Field label="Phone"><input name="phone" defaultValue={site.profile.phone} pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
+            <Field label="WhatsApp"><input name="whatsapp" defaultValue={site.profile.whatsapp} pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
+            <Field label="Email"><input name="email" type="email" defaultValue={site.profile.email} maxLength={LIMITS.email} /></Field>
             <Field label="Office address"><input name="address" defaultValue={site.profile.address} /></Field>
             <Field label="RERA ORN"><input name="reraOrn" defaultValue={site.profile.reraOrn} /></Field>
             <div><Submit variant="plain">Save details</Submit></div>

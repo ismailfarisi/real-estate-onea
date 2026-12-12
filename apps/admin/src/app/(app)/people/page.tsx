@@ -1,11 +1,11 @@
-import { ROLES, ROLE_LABELS } from '@re/shared';
+import { LIMITS, PHONE_PATTERN, ROLES, ROLE_LABELS } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Field, PageHead, Status } from '@/components/ui';
 import { api } from '@/lib/api';
 import { getAgents, getAreas, getTeams } from '@/lib/data';
 import { day } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { createUser, endLeave, saveArea, saveTeam, startLeave, terminateUser, updateUser } from './actions';
+import { createUser, endLeave, moveAllLeads, saveArea, saveTeam, startLeave, terminateUser, updateUser } from './actions';
 
 interface User { id: string; name: string; email: string; phone: string | null; role: (typeof ROLES)[number]; teamId: string | null; status: string; leaveStartsAt: string | null; leaveEndsAt: string | null; terminatedAt: string | null; brn: string | null }
 
@@ -15,6 +15,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const session = await requirePermission('users.read');
   const manage = can(session, 'users.manage');
+  const assign = can(session, 'leads.assign');
   const [users, teams, areas, agents] = await Promise.all([api<User[]>('/users', { query: { status: sp.status } }), getTeams(), getAreas(), getAgents()]);
   const teamName = (id: string | null) => teams.find((t) => t.id === id)?.name ?? '—';
   const others = (id: string) => agents.filter((a) => a.id !== id && a.status === 'active');
@@ -42,6 +43,22 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <Status value={u.status} />
                   {u.status === 'on_leave' || u.leaveStartsAt ? <span className="sub">{day(u.leaveStartsAt)} to {day(u.leaveEndsAt)}</span> : null}
                   {u.terminatedAt ? <span className="sub">since {day(u.terminatedAt)}</span> : null}
+                  {assign && u.status === 'on_leave' ? (
+                    <details className="disclose">
+                      <summary>Move their leads</summary>
+                      <ActionForm action={moveAllLeads} className="form" confirm={`Move all of ${u.name}’s open leads now?`}>
+                        <input type="hidden" name="fromAgentId" value={u.id} />
+                        <Field label="All open leads to">
+                          <select name="toAgentId" required defaultValue="">
+                            <option value="" disabled>Choose an agent</option>
+                            {others(u.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                          </select>
+                        </Field>
+                        <div><Submit small variant="plain">Move leads</Submit></div>
+                      </ActionForm>
+                      <span className="sub">To move just one, open the lead and reassign it.</span>
+                    </details>
+                  ) : null}
                 </td>
                 {manage ? (
                   <td style={{ minWidth: 280 }}>
@@ -79,7 +96,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                             <Field label="Hand their leads and listings to">
                               <select name="reassignToAgentId" defaultValue=""><option value="">Follow the brokerage setting</option>{others(u.id).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
                             </Field>
-                            <input name="note" placeholder="Note for the record (optional)" />
+                            <input name="note" placeholder="Note for the record (optional)" maxLength={1000} />
                             <div><Submit small variant="danger">End access</Submit></div>
                           </ActionForm>
                         </div>
@@ -98,13 +115,13 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           <details className="disclose">
             <summary>Add a person</summary>
             <ActionForm action={createUser} className="form cols">
-              <Field label="Name"><input name="name" required /></Field>
-              <Field label="Email"><input name="email" type="email" required /></Field>
+              <Field label="Name"><input name="name" required maxLength={LIMITS.personName} /></Field>
+              <Field label="Email"><input name="email" type="email" required maxLength={LIMITS.email} /></Field>
               <Field label="Role"><select name="role" defaultValue="agent">{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select></Field>
               <Field label="Team"><select name="teamId" defaultValue=""><option value="">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
-              <Field label="Phone"><input name="phone" /></Field>
-              <Field label="BRN" hint="Broker registration number, for agents."><input name="brn" /></Field>
-              <Field label="First password" hint="At least 10 characters."><input name="password" type="password" minLength={10} required autoComplete="new-password" /></Field>
+              <Field label="Phone"><input name="phone" inputMode="tel" pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
+              <Field label="BRN" hint="Broker registration number, for agents."><input name="brn" pattern="[A-Za-z0-9\-]{3,40}" title="3 to 40 letters or digits" /></Field>
+              <Field label="First password" hint="At least 10 characters, with a letter and a digit."><input name="password" type="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" required autoComplete="new-password" /></Field>
               <div className="wide"><Submit>Create account</Submit></div>
             </ActionForm>
           </details>
@@ -119,7 +136,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
               {[...teams, { id: '', name: '', leaderId: null, members: 0 }].map((t) => (
                 <ActionForm key={t.id || 'new'} action={saveTeam} className="form cols">
                   <input type="hidden" name="id" value={t.id} />
-                  <Field label={t.id ? `${t.members} people` : 'New team'}><input name="name" defaultValue={t.name} required placeholder="Team name" /></Field>
+                  <Field label={t.id ? `${t.members} people` : 'New team'}><input name="name" defaultValue={t.name} required maxLength={120} placeholder="Team name" /></Field>
                   <Field label="Leader"><select name="leaderId" defaultValue={t.leaderId ?? ''}><option value="">None</option>{agents.filter((a) => a.role === 'team_leader').map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
                   <div className="wide"><Submit small variant="plain">{t.id ? 'Save' : 'Add team'}</Submit></div>
                 </ActionForm>
@@ -147,7 +164,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <tr>
                     <td>
                       <ActionForm action={saveArea} className="actions">
-                        <input name="name" placeholder="New area" required style={{ width: 160 }} />
+                        <input name="name" placeholder="New area" required maxLength={160} style={{ width: 160 }} />
                         <select name="teamId" defaultValue="" aria-label="Team" style={{ width: 'auto' }}><option value="">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
                         <Submit small variant="plain">Add</Submit>
                       </ActionForm>

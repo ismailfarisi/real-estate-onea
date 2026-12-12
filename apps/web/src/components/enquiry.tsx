@@ -2,6 +2,7 @@
 
 import { useActionState } from 'react';
 import { useFormStatus } from 'react-dom';
+import { LIMITS, PHONE_PATTERN } from '@re/shared';
 import { sendEnquiry, type EnquiryState } from '@/app/actions';
 
 function Send() {
@@ -25,10 +26,10 @@ export function EnquiryForm({ listingId, area, purpose, source, prompt }: { list
       <label className="hp" aria-hidden="true">
         Leave this empty <input name="website" tabIndex={-1} autoComplete="off" />
       </label>
-      <input name="name" placeholder="Your name" autoComplete="name" required aria-label="Your name" />
-      <input name="phone" placeholder="Phone or WhatsApp" autoComplete="tel" inputMode="tel" aria-label="Phone or WhatsApp" />
-      <input name="email" type="email" placeholder="Email" autoComplete="email" aria-label="Email" />
-      <textarea name="message" placeholder={prompt ?? 'What are you looking for?'} aria-label="Message" />
+      <input name="name" placeholder="Your name" autoComplete="name" required minLength={2} maxLength={LIMITS.personName} aria-label="Your name" />
+      <input name="phone" placeholder="Phone or WhatsApp" autoComplete="tel" inputMode="tel" pattern={PHONE_PATTERN} maxLength={LIMITS.phone} title="A phone number with country code, like +971 50 123 4567" aria-label="Phone or WhatsApp" />
+      <input name="email" type="email" placeholder="Email" autoComplete="email" maxLength={LIMITS.email} aria-label="Email" />
+      <textarea name="message" placeholder={prompt ?? 'What are you looking for?'} maxLength={3000} aria-label="Message" />
       {state.error ? <p className="note err" role="alert">{state.error}</p> : null}
       <Send />
       <small>We only use your details to reply to you.</small>

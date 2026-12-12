@@ -1,4 +1,4 @@
-import { CONTENT_TYPES } from '@re/shared';
+import { CONTENT_TYPES, LIMITS, SLUG_PATTERN } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Field } from '@/components/ui';
 import { label } from '@/lib/format';
@@ -24,16 +24,16 @@ export function EntryForm({ e }: { e: Entry }) {
         <select name="type" defaultValue={e.type ?? 'blog'}>{CONTENT_TYPES.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select>
       </Field>
       <Field label="Status"><select name="status" defaultValue={e.status ?? 'draft'}><option value="draft">Draft</option><option value="published">Published</option></select></Field>
-      <Field label="Order" hint="Lower numbers show first."><input name="position" type="number" defaultValue={e.position ?? 0} /></Field>
-      <Field label="Title" wide><input name="title" defaultValue={e.title} required /></Field>
-      <Field label="Web address" hint="Made from the title if empty."><input name="slug" defaultValue={e.slug} /></Field>
-      <Field label="Cover image link"><input name="coverImage" defaultValue={e.coverImage ?? ''} /></Field>
-      <Field label="Summary" wide><textarea name="excerpt" rows={2} defaultValue={e.excerpt ?? ''} /></Field>
+      <Field label="Order" hint="Lower numbers show first."><input name="position" type="number" min={0} max={10000} defaultValue={e.position ?? 0} /></Field>
+      <Field label="Title" wide><input name="title" defaultValue={e.title} required maxLength={LIMITS.title} /></Field>
+      <Field label="Web address" hint="Made from the title if empty."><input name="slug" defaultValue={e.slug} pattern={SLUG_PATTERN} title="Lower-case words joined by dashes, like dubai-marina-guide" maxLength={LIMITS.title} /></Field>
+      <Field label="Cover image link"><input name="coverImage" defaultValue={e.coverImage ?? ''} pattern="(https?://|/)\S+" title="A web address starting with https://" maxLength={500} /></Field>
+      <Field label="Summary" wide><textarea name="excerpt" rows={2} maxLength={1000} defaultValue={e.excerpt ?? ''} /></Field>
       <Field label="Body" hint="Plain text. A blank line starts a new paragraph; a line starting with ## is a heading." wide>
-        <textarea name="body" rows={14} defaultValue={e.body ?? ''} />
+        <textarea name="body" rows={14} maxLength={LIMITS.cmsBody} defaultValue={e.body ?? ''} />
       </Field>
-      <Field label="Search title" hint="Shown in Google results."><input name="seoTitle" defaultValue={e.seo?.title ?? ''} /></Field>
-      <Field label="Search description"><input name="seoDescription" defaultValue={e.seo?.description ?? ''} /></Field>
+      <Field label="Search title" hint="Shown in Google results." name="seo.title"><input name="seoTitle" maxLength={70} defaultValue={e.seo?.title ?? ''} /></Field>
+      <Field label="Search description" name="seo.description"><input name="seoDescription" maxLength={160} defaultValue={e.seo?.description ?? ''} /></Field>
       <details className="disclose wide">
         <summary>Extra fields</summary>
         <Field label="Extra fields (JSON)" hint="For banners and projects, for example a button label or a handover date.">
