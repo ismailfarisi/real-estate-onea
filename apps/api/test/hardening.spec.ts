@@ -25,6 +25,18 @@ describe('lead list files', () => {
     expect(csvToLeadRows('Omar,0501112233,,rent')).toEqual([{ name: 'Omar', phone: '0501112233', purpose: 'rent' }]);
     expect(csvToLeadRows('')).toEqual([]);
   });
+
+  it('reads portal and spreadsheet exports, so one odd row never stops the whole file', () => {
+    const rows = csvToLeadRows(
+      'Full Name,Mobile Number,E-mail Address,Looking To,Remarks\nLayla,+971 50 111 2233,l@x.ae,Buy,2 bed marina\n,0502223344,,Rental,\nOmar,0503334455,,something else,' +
+        `\n${'x'.repeat(300)},0504445566,,Off-Plan,`,
+    );
+    expect(rows[0]).toEqual({ name: 'Layla', phone: '+971 50 111 2233', email: 'l@x.ae', purpose: 'sale', message: '2 bed marina' });
+    expect(rows[1]).toEqual({ name: '(no name)', phone: '0502223344', purpose: 'rent' });
+    expect(rows[2]).toEqual({ name: 'Omar', phone: '0503334455' });
+    expect(rows[3].name).toHaveLength(160);
+    expect(rows[3].purpose).toBe('off_plan');
+  });
 });
 
 describe.skipIf(!dbUp)('running under real traffic', () => {
@@ -75,6 +87,20 @@ describe.skipIf(!dbUp)('running under real traffic', () => {
     const wrong = await burst(320, { 'x-forwarded-for': '203.0.113.51', 'x-site-key': 'x'.repeat(SITE_KEY.length) });
     expect(wrong.filter((s) => s === 429).length).toBeGreaterThan(0);
   }, 60_000);
+
+  it('imports a messy spreadsheet export, skipping only the rows with no usable contact', async () => {
+    const csv = 'Full Name,Mobile,Email,Type\nRow Buy,+971587770001,,Buy\n,+971587770002,,Rental\nNo Contact,12,bad@,Buy\nRow Odd,+971587770003,,Commercial';
+    const r = await h.api('admin', 'POST', '/leads/import', { rows: csvToLeadRows(csv), sourceDetail: 'Portal export' });
+    expect(r.status).toBe(201);
+    expect(r.body.imported).toBe(3);
+    expect(r.body.skippedInvalidOrRepeated).toBe(1);
+    const got = await h.q(`select name, purpose from leads where phone like '+97158777000%' order by phone`);
+    expect(got).toEqual([
+      { name: 'Row Buy', purpose: 'sale' },
+      { name: '(no name)', purpose: 'rent' },
+      { name: 'Row Odd', purpose: null },
+    ]);
+  });
 
   it('still limits the website forms, key or not', async () => {
     const statuses: number[] = [];

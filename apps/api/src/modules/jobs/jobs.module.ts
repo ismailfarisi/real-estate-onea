@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Module } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { and, asc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import pg from 'pg';
+import { alerts } from '../../common/alerts.js';
 import { config } from '../../config.js';
 import { InjectDb, PG_POOL, type Db, type DbOrTx } from '../../database/database.module.js';
 import { leadActivities, leads, tenants } from '../../database/schema.js';
@@ -38,8 +39,9 @@ export class JobsService {
   async tick() {
     if (!config.jobsEnabled || this.running) return;
     this.running = true;
-    const client = await this.pool.connect();
+    let client: pg.PoolClient | undefined;
     try {
+      client = await this.pool.connect();
       const { rows } = await client.query<{ ok: boolean }>("select pg_try_advisory_lock(hashtext('re-jobs')) as ok");
       if (!rows[0]?.ok) return;
       try {
@@ -49,8 +51,9 @@ export class JobsService {
       }
     } catch (err) {
       this.log.error((err as Error).stack ?? String(err));
+      void alerts().notify('jobs', `Background jobs failed (lead escalation, pool returns, leave): ${(err as Error).message}`);
     } finally {
-      client.release();
+      client?.release();
       this.running = false;
     }
   }

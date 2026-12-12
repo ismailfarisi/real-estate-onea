@@ -8,10 +8,12 @@ export function GET(req: NextRequest) {
   const purpose = PATH_PURPOSE[q.get('purpose') ?? 'buy'] ?? 'sale';
   const type = (PROPERTY_TYPES as readonly string[]).includes(q.get('type') ?? '') ? q.get('type')! : undefined;
   const area = /^[a-z0-9]+(-[a-z0-9]+)*$/.test(q.get('area') ?? '') ? q.get('area')! : undefined;
-  const to = new URL(searchPath({ purpose, type, area }), req.nextUrl.origin);
+  const params = new URLSearchParams();
   for (const k of ['q', 'beds', 'minPrice', 'maxPrice']) {
     const v = q.get(k)?.trim();
-    if (v) to.searchParams.set(k, v.slice(0, 100));
+    if (v) params.set(k, v.slice(0, 100));
   }
-  return NextResponse.redirect(to, 303);
+  // A relative address: behind HTTPS and a proxy the server's own idea of its origin (http://0.0.0.0:3000) is wrong.
+  const query = params.toString();
+  return new NextResponse(null, { status: 303, headers: { location: `${searchPath({ purpose, type, area })}${query ? `?${query}` : ''}` } });
 }

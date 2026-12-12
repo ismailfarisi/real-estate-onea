@@ -62,6 +62,8 @@ describe.skipIf(!dbUp)('website keyword search', () => {
       const plan = async (sql: string, keep: string) => {
         await c.query('begin');
         await c.query('set local enable_seqscan = off');
+        // For the newest-first index: read it in order rather than sort, as it would on a big table.
+        if (keep === 'listings_public_newest') await c.query('set local enable_sort = off; set local enable_bitmapscan = off');
         for (const i of ['listings_public_newest', 'listings_public_price', 'listings_public_area', 'listings_public_text', 'listings_tenant_status'])
           if (i !== keep) await c.query(`drop index ${i}`);
         const rows = await c.query(`explain ${sql}`);

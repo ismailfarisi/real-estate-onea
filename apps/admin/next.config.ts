@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { NextConfig } from 'next';
 
 /** The panel is never shown inside another site, and pages don't leak their address to links. */
@@ -11,6 +12,8 @@ const SECURITY_HEADERS = [
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // Docker images run the self-contained server (see deploy/Dockerfile); `next start` is used otherwise.
+  ...(process.env.NEXT_OUTPUT === 'standalone' ? { output: 'standalone' as const, outputFileTracingRoot: path.resolve(process.cwd(), '../..') } : {}),
   poweredByHeader: false,
   // Workspace packages ship ESM; let Next compile them with the app.
   transpilePackages: ['@re/shared', '@re/ui'],

@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module.js';
 import { config } from './config.js';
+import { AlertingExceptionFilter, alerts } from './common/alerts.js';
 import { httpBasics } from './common/http.js';
 import { strictValidationPipe, TrimPipe } from './common/validation.js';
 
@@ -17,11 +18,17 @@ export function configureApp(app: Awaited<ReturnType<typeof NestFactory.create>>
   const http = app.getHttpAdapter().getInstance() as { set?: (k: string, v: unknown) => void };
   http.set?.('trust proxy', config.trustProxy);
   app.useGlobalPipes(new TrimPipe(), strictValidationPipe());
+  // Server errors post to ALERT_WEBHOOK_URL (when set) before Nest answers as usual.
+  app.useGlobalFilters(new AlertingExceptionFilter(app.getHttpAdapter()));
   app.enableShutdownHooks();
   return app;
 }
 
 async function bootstrap() {
+  process.on('unhandledRejection', (reason) => {
+    Logger.error(reason instanceof Error ? (reason.stack ?? reason.message) : String(reason), 'Process');
+    void alerts().notify('process:unhandledRejection', `Unhandled error: ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
   const app = configureApp(await NestFactory.create(AppModule, { bufferLogs: false }), { log: process.env.ACCESS_LOG !== 'false' });
   await app.listen(config.port);
   Logger.log(`API listening on http://localhost:${config.port}`, 'Bootstrap');

@@ -1,0 +1,34 @@
+# HTTPS for all three apps. Caddy gets and renews the certificates by itself once the
+# domains in .env point at this server (ports 80 and 443 open).
+{
+	email {$ACME_EMAIL}
+}
+
+(common) {
+	encode zstd gzip
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$WEB_DOMAIN}, www.{$WEB_DOMAIN} {
+	import common
+	@www host www.{$WEB_DOMAIN}
+	redir @www https://{$WEB_DOMAIN}{uri} permanent
+	reverse_proxy web:3000
+}
+
+{$ADMIN_DOMAIN} {
+	import common
+	reverse_proxy admin:3001
+}
+
+{$API_DOMAIN} {
+	import common
+	# Lead imports and photo uploads are the largest requests.
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy api:4000
+}

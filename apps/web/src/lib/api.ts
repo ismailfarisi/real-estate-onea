@@ -1,4 +1,6 @@
 import 'server-only';
+import { unstable_rethrow } from 'next/navigation';
+import { connection } from 'next/server';
 
 export const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 export const TENANT = process.env.TENANT_SLUG ?? 'demo';
@@ -21,8 +23,12 @@ export async function pub<T>(path: string, query: Record<string, string | number
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (e) {
-    // During `next build` the API may not be running; pages fill in on the first revalidation.
-    if (process.env.NEXT_PHASE === 'phase-production-build') return null;
+    // During `next build` (a Docker image, CI) the API isn't running. Rather than bake an empty page into
+    // the build, the page is rendered on request instead; its API reads are still cached for a minute.
+    if (process.env.NEXT_PHASE === 'phase-production-build') {
+      await connection();
+      return null;
+    }
     throw e;
   }
   if (res.status === 404) return null;
@@ -62,6 +68,7 @@ export interface AgentCard { name: string; slug: string; photoUrl: string | null
  */
 export const getSite = () =>
   pub<Site>('/site').catch((e: unknown) => {
+    unstable_rethrow(e); // let Next see "render this on request" (above) instead of swallowing it
     console.error('Site details unavailable:', (e as Error).message);
     return null;
   });

@@ -2,6 +2,16 @@ import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 import { TOKEN_COOKIE } from '@/lib/api';
 
+/** True when the request has no Origin (same-site navigation) or its Origin is the address the browser is on. */
+function sameSite(origin: string | null, host: string | null) {
+  if (!origin) return true;
+  try {
+    return !!host && new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
 
 /**
@@ -10,8 +20,8 @@ const API_URL = process.env.API_URL ?? 'http://localhost:4000';
  */
 export async function POST(req: NextRequest) {
   // Only this admin panel's own pages may upload (the cookie is same-site, this is a second check).
-  const origin = req.headers.get('origin');
-  if (origin && origin !== req.nextUrl.origin) return NextResponse.json({ message: 'Uploads must come from the admin panel' }, { status: 403 });
+  // Compared with the Host the browser asked for: behind HTTPS and a proxy the server's own origin is http://0.0.0.0.
+  if (!sameSite(req.headers.get('origin'), req.headers.get('host'))) return NextResponse.json({ message: 'Uploads must come from the admin panel' }, { status: 403 });
   const token = (await cookies()).get(TOKEN_COOKIE)?.value;
   if (!token) return NextResponse.json({ message: 'Please sign in again' }, { status: 401 });
   let form: FormData;

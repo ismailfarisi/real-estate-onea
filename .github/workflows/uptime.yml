@@ -1,0 +1,46 @@
+# Checks the live site every 10 minutes from outside the server, so an alert still arrives when the
+# whole server is down (the apps' own alerts can't). Does nothing until the repository variable
+# UPTIME_URLS is set (Settings → Secrets and variables → Actions → Variables), for example:
+#   https://oneaproperties.com/ https://api.oneaproperties.com/health https://admin.oneaproperties.com/login
+# A failing check posts to the ALERT_WEBHOOK_URL secret (if set) and turns this run red, which also
+# emails the repository owner.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.UPTIME_URLS != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check each address
+        env:
+          URLS: ${{ vars.UPTIME_URLS }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          failed=""
+          for url in $URLS; do
+            ok=""
+            # Three tries, so one slow answer isn't an outage.
+            for attempt in 1 2 3; do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -m 15 -L "$url" || echo 000)
+              if [ "$code" -ge 200 ] && [ "$code" -lt 400 ]; then ok=1; break; fi
+              sleep 10
+            done
+            if [ -n "$ok" ]; then echo "up   $url"; else echo "DOWN $url ($code)"; failed="$failed $url ($code)"; fi
+          done
+          if [ -n "$failed" ]; then
+            if [ -n "$ALERT_WEBHOOK_URL" ]; then
+              msg="[uptime] Not answering:$failed"
+              curl -s -m 10 -H 'content-type: application/json' \
+                -d "$(jq -n --arg t "$msg" '{text: $t, content: $t}')" "$ALERT_WEBHOOK_URL" > /dev/null || true
+            fi
+            exit 1
+          fi
