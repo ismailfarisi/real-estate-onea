@@ -13,7 +13,8 @@ interface Deal { id: string; leadId: string | null; leadName: string | null; lis
 
 export const metadata = { title: 'Deals' };
 
-export default async function DealsPage() {
+export default async function DealsPage({ searchParams }: { searchParams: Promise<{ leadId?: string }> }) {
+  const { leadId } = await searchParams;
   const session = await requirePermission('deals.read');
   const manage = can(session, 'deals.manage');
   const [deals, agents, openLeads] = await Promise.all([
@@ -21,6 +22,11 @@ export default async function DealsPage() {
     getAgents(),
     manage ? api<{ items: { id: string; name: string; agentName: string | null }[] }>('/leads', { query: { category: 'open', pageSize: 200 } }) : Promise.resolve({ items: [] }),
   ]);
+  // Coming from the board after a lead was won: that lead is no longer open, so add it to the choices.
+  if (manage && leadId && /^[0-9a-f-]{36}$/i.test(leadId) && !openLeads.items.some((l) => l.id === leadId)) {
+    const won = await api<{ id: string; name: string; agent: { name: string } | null }>(`/leads/${leadId}`).catch(() => null);
+    if (won) openLeads.items.unshift({ id: won.id, name: won.name, agentName: won.agent?.name ?? null });
+  }
 
   return (
     <>
@@ -106,11 +112,11 @@ export default async function DealsPage() {
       )}
 
       {manage ? (
-        <section className="section panel">
+        <section className="section panel" id="record">
           <h3>Record a deal</h3>
           <ActionForm action={createDeal} className="form cols">
             <Field label="Lead">
-              <select name="leadId" required defaultValue=""><option value="" disabled>Pick the lead</option>{openLeads.items.map((l) => <option key={l.id} value={l.id}>{l.name}{l.agentName ? ` (${l.agentName})` : ''}</option>)}</select>
+              <select name="leadId" required defaultValue={leadId && openLeads.items.some((l) => l.id === leadId) ? leadId : ''}><option value="" disabled>Pick the lead</option>{openLeads.items.map((l) => <option key={l.id} value={l.id}>{l.name}{l.agentName ? ` (${l.agentName})` : ''}</option>)}</select>
             </Field>
             <Field label="Type"><select name="purpose" defaultValue="sale">{PURPOSES.map((p) => <option key={p} value={p}>{label(p)}</option>)}</select></Field>
             <Field label="Deal value (AED)"><input name="value" type="number" min={1} max={LIMITS.price} step="0.01" required /></Field>

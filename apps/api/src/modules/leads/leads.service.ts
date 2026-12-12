@@ -1,8 +1,8 @@
 import { contains } from '../../common/search.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { CONTACT_ACTIVITIES, isPhone, scopeFor, type ActivityType } from '@re/shared';
+import { CONTACT_ACTIVITIES, dubaiDay, isPhone, scopeFor, type ActivityType, type FollowUpView } from '@re/shared';
 import { isEmail } from 'class-validator';
-import { and, asc, count, desc, eq, ilike, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { allows } from '../../common/access.js';
 import { AccessService } from '../../common/access.service.js';
 import type { Actor } from '../../common/actor.js';
@@ -13,7 +13,7 @@ import { leadActivities, leads, leadStages, users } from '../../database/schema.
 import { AssignmentService } from '../assignment/assignment.service.js';
 import { responseDeadline, type Decision } from '../assignment/engine.js';
 import { SettingsService } from '../settings/settings.service.js';
-import type { CreateLeadDto, ImportLeadsDto, ListLeadsQuery, UpdateLeadDto } from './leads.dto.js';
+import type { BoardQuery, BulkLeadsDto, CreateLeadDto, ImportLeadsDto, ListLeadsQuery, UpdateLeadDto } from './leads.dto.js';
 
 export interface LeadOrigin {
   /** Signed-in user creating the lead, or null for website / portal / ads. */
@@ -164,39 +164,83 @@ export class LeadsService {
 
   // ─── Read ──────────────────────────────────────────────────────────────
 
-  async list(actor: Actor, q: ListLeadsQuery) {
+  /** The filters shared by the list and the board, already limited to what this person may see. */
+  private async conditions(actor: Actor, q: ListLeadsQuery | BoardQuery, now = new Date()) {
     const filter = await this.access.filter(actor, 'leads.read');
-    const { limit, offset, page: p, pageSize } = page(q);
     const where: (SQL | undefined)[] = [eq(leads.tenantId, actor.tenantId), eq(leads.inPool, false), this.access.where(filter, leads.assignedAgentId)];
-    if (q.stageId) where.push(eq(leads.stageId, q.stageId));
+    if ('stageId' in q && q.stageId) where.push(eq(leads.stageId, q.stageId));
     if (q.agentId) where.push(eq(leads.assignedAgentId, q.agentId));
     if (q.source) where.push(eq(leads.source, q.source));
-    if (q.category) where.push(eq(leadStages.category, q.category));
-    if (q.overdue === 'true') where.push(and(isNull(leads.firstContactedAt), lt(leads.responseDueAt, new Date())));
+    if ('category' in q && q.category) where.push(eq(leadStages.category, q.category));
+    if (q.overdue === 'true') where.push(and(isNull(leads.firstContactedAt), lt(leads.responseDueAt, now)));
+    if (q.followUp) where.push(followUpCondition(q.followUp, now));
     if (q.q) {
       const term = contains(q.q);
       where.push(or(ilike(leads.name, term), ilike(leads.email, term), ilike(leads.phone, term)));
     }
-    const cond = and(...where);
+    return and(...where);
+  }
+
+  private readonly cardFields = {
+    id: leads.id, name: leads.name, email: leads.email, phone: leads.phone, source: leads.source, purpose: leads.purpose,
+    budgetMin: leads.budgetMin, budgetMax: leads.budgetMax,
+    stageId: leads.stageId,
+    assignedAgentId: leads.assignedAgentId, agentName: sql<string | null>`${users.name}`.as('agent_name'), assignedAt: leads.assignedAt,
+    firstContactedAt: leads.firstContactedAt, responseDueAt: leads.responseDueAt, lastActivityAt: leads.lastActivityAt,
+    followUpAt: leads.followUpAt, followUpNote: leads.followUpNote,
+    duplicateOfId: leads.duplicateOfId, createdAt: leads.createdAt,
+  };
+
+  async list(actor: Actor, q: ListLeadsQuery) {
+    const { limit, offset, page: p, pageSize } = page(q);
+    const cond = await this.conditions(actor, q);
     const [rows, [{ total }]] = await Promise.all([
       this.db
-        .select({
-          id: leads.id, name: leads.name, email: leads.email, phone: leads.phone, source: leads.source, purpose: leads.purpose,
-          stageId: leads.stageId, stageName: leadStages.name, stageCategory: leadStages.category,
-          assignedAgentId: leads.assignedAgentId, agentName: users.name, assignedAt: leads.assignedAt,
-          firstContactedAt: leads.firstContactedAt, responseDueAt: leads.responseDueAt, lastActivityAt: leads.lastActivityAt,
-          duplicateOfId: leads.duplicateOfId, createdAt: leads.createdAt,
-        })
+        .select({ ...this.cardFields, stageName: leadStages.name, stageCategory: leadStages.category })
         .from(leads)
         .innerJoin(leadStages, eq(leads.stageId, leadStages.id))
         .leftJoin(users, eq(leads.assignedAgentId, users.id))
         .where(cond)
-        .orderBy(desc(leads.createdAt))
+        // Follow-up views list the earliest reminder first; everything else is newest first.
+        .orderBy(...(q.followUp ? [asc(leads.followUpAt)] : []), desc(leads.createdAt))
         .limit(limit)
         .offset(offset),
       this.db.select({ total: count() }).from(leads).innerJoin(leadStages, eq(leads.stageId, leadStages.id)).where(cond),
     ]);
     return { items: rows, total, page: p, pageSize };
+  }
+
+  /**
+   * The board: one column per stage, in the brokerage's order, each with its total and its
+   * most recently worked leads. One query ranks the leads inside each stage.
+   */
+  async board(actor: Actor, q: BoardQuery) {
+    const perStage = q.perStage ?? 50;
+    const cond = await this.conditions(actor, q);
+    const ranked = this.db
+      .select({
+        ...this.cardFields,
+        rank: sql<number>`row_number() over (partition by ${leads.stageId} order by ${leads.lastActivityAt} desc nulls last, ${leads.createdAt} desc)`.as('rank'),
+      })
+      .from(leads)
+      .innerJoin(leadStages, eq(leads.stageId, leadStages.id))
+      .leftJoin(users, eq(leads.assignedAgentId, users.id))
+      .where(cond)
+      .as('ranked');
+    const [stages, cards, totals] = await Promise.all([
+      this.stages(actor.tenantId),
+      this.db.select().from(ranked).where(lte(ranked.rank, perStage)).orderBy(asc(ranked.rank)),
+      this.db.select({ stageId: leads.stageId, total: count() }).from(leads).innerJoin(leadStages, eq(leads.stageId, leadStages.id)).where(cond).groupBy(leads.stageId),
+    ]);
+    const totalOf = new Map(totals.map((t) => [t.stageId, Number(t.total)]));
+    return {
+      perStage,
+      columns: stages.map((st) => ({
+        id: st.id, name: st.name, category: st.category, position: st.position,
+        total: totalOf.get(st.id) ?? 0,
+        items: cards.filter((c) => c.stageId === st.id).map(({ rank: _rank, ...card }) => card),
+      })),
+    };
   }
 
   async get(actor: Actor, id: string) {
@@ -254,13 +298,114 @@ export class LeadsService {
     return this.db.transaction(async (tx) => {
       const lead = await this.load(tx, actor.tenantId, id, true);
       await this.access.assertOwner(actor, 'leads.update', lead.assignedAgentId);
-      const [stage] = await tx.select().from(leadStages).where(and(eq(leadStages.id, stageId), eq(leadStages.tenantId, actor.tenantId)));
-      if (!stage || stage.archived) throw new BadRequestException('Unknown stage');
+      const stage = await this.stageFor(tx, actor.tenantId, stageId, note);
+      const changed = await this.applyStage(tx, actor, lead, stage, note);
+      // A won lead usually becomes a deal; the board offers to record it.
+      return { ok: true, changed, stage, recordDeal: stage.category === 'won' };
+    });
+  }
+
+  private async stageFor(tx: DbOrTx, tenantId: string, stageId: string, note?: string) {
+    const [stage] = await tx.select().from(leadStages).where(and(eq(leadStages.id, stageId), eq(leadStages.tenantId, tenantId)));
+    if (!stage || stage.archived) throw new BadRequestException('Unknown stage');
+    if (stage.category === 'lost' && !note?.trim()) throw new BadRequestException('Say why the lead was lost, so the reports can show why deals fall through');
+    return stage;
+  }
+
+  /** Moves one lead to a stage and logs it. Returns false when it was already there. */
+  private async applyStage(tx: DbOrTx, actor: Actor, lead: typeof leads.$inferSelect, stage: typeof leadStages.$inferSelect, note?: string) {
+    if (lead.stageId === stage.id) return false;
+    const now = new Date();
+    const closed = stage.category !== 'open';
+    // Moving a lead forward counts as working it: stop the no-response timer.
+    // A won or lost lead needs no more reminders.
+    await tx
+      .update(leads)
+      .set({
+        stageId: stage.id, lastActivityAt: now, updatedAt: now, responseDueAt: null,
+        firstContactedAt: lead.firstContactedAt ?? (stage.position > 0 ? now : null),
+        ...(closed ? { followUpAt: null, followUpNote: null } : {}),
+      })
+      .where(eq(leads.id, lead.id));
+    await this.activity(tx, lead.id, actor.tenantId, actor.id, 'stage_change', note?.trim() || null, { from: lead.stageId, to: stage.id, category: stage.category });
+    return true;
+  }
+
+  // ─── Follow-up reminders ───────────────────────────────────────────────
+
+  async setFollowUp(actor: Actor, id: string, at: string, note?: string) {
+    const when = new Date(at);
+    const now = Date.now();
+    if (when.getTime() < now - 24 * 3_600_000) throw new BadRequestException('Pick a follow-up time from today onwards');
+    if (when.getTime() > now + 2 * 365 * 24 * 3_600_000) throw new BadRequestException('Pick a follow-up time within the next two years');
+    return this.db.transaction(async (tx) => {
+      const lead = await this.load(tx, actor.tenantId, id, true);
+      if (lead.inPool) throw new BadRequestException('Claim this lead before setting a follow-up');
+      await this.access.assertOwner(actor, 'leads.update', lead.assignedAgentId);
+      const text = note?.trim() || null;
+      await tx.update(leads).set({ followUpAt: when, followUpNote: text, updatedAt: new Date() }).where(eq(leads.id, id));
+      await this.activity(tx, id, actor.tenantId, actor.id, 'follow_up_set', text, { at: when.toISOString() });
+      return { ok: true, followUpAt: when, followUpNote: text };
+    });
+  }
+
+  /** Marks the reminder done (or just removes it). */
+  async clearFollowUp(actor: Actor, id: string) {
+    return this.db.transaction(async (tx) => {
+      const lead = await this.load(tx, actor.tenantId, id, true);
+      await this.access.assertOwner(actor, 'leads.update', lead.assignedAgentId);
+      if (!lead.followUpAt) return { ok: true, changed: false };
       const now = new Date();
-      // Moving a lead forward counts as working it: stop the no-response timer.
-      await tx.update(leads).set({ stageId, lastActivityAt: now, updatedAt: now, responseDueAt: null, firstContactedAt: lead.firstContactedAt ?? (stage.position > 0 ? now : null) }).where(eq(leads.id, id));
-      await this.activity(tx, id, actor.tenantId, actor.id, 'stage_change', note ?? null, { from: lead.stageId, to: stageId, category: stage.category });
-      return { ok: true, stage };
+      await tx.update(leads).set({ followUpAt: null, followUpNote: null, lastActivityAt: now, updatedAt: now }).where(eq(leads.id, id));
+      await this.activity(tx, id, actor.tenantId, actor.id, 'follow_up_done', null, { was: lead.followUpAt.toISOString() });
+      return { ok: true, changed: true };
+    });
+  }
+
+  // ─── Bulk changes ──────────────────────────────────────────────────────
+
+  /**
+   * One change to many leads, all or nothing: if any lead is missing or outside the person's
+   * access, nothing changes, so a half-done batch never needs untangling.
+   */
+  async bulk(actor: Actor, dto: BulkLeadsDto) {
+    const permission = dto.action === 'reassign' ? 'leads.assign' : 'leads.update';
+    if (!scopeFor(actor.role, permission)) throw new ForbiddenException(dto.action === 'reassign' ? 'You cannot reassign leads' : undefined);
+    const filter = await this.access.filter(actor, permission);
+    return this.db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(leads)
+        .where(and(eq(leads.tenantId, actor.tenantId), inArray(leads.id, dto.ids)))
+        .orderBy(asc(leads.id))
+        .for('update');
+      if (rows.length !== dto.ids.length) throw new NotFoundException(`${dto.ids.length - rows.length} of these leads no longer exist`);
+      if (rows.some((l) => l.inPool)) throw new BadRequestException('Some of these leads are in the pool. Leave them out and try again.');
+      const outside = rows.filter((l) => !allows(filter, l.assignedAgentId)).length;
+      if (outside) throw new ForbiddenException(`${outside} of these leads are outside your access`);
+
+      let changed = 0;
+      if (dto.action === 'reassign') {
+        await this.assertAssignable(tx, actor, dto.agentId!);
+        for (const lead of rows) {
+          if (lead.assignedAgentId === dto.agentId) continue;
+          await this.moveLead(tx, actor.tenantId, lead, dto.agentId!, 'reassigned', actor.id, { reason: 'bulk', ...(dto.note?.trim() ? { note: dto.note.trim() } : {}) });
+          changed++;
+        }
+      } else if (dto.action === 'stage') {
+        const stage = await this.stageFor(tx, actor.tenantId, dto.stageId!, dto.note);
+        for (const lead of rows) if (await this.applyStage(tx, actor, lead, stage, dto.note)) changed++;
+      } else {
+        for (const lead of rows) {
+          await this.moveLead(tx, actor.tenantId, lead, null, 'returned_to_pool', actor.id, { reason: 'released' });
+          changed++;
+        }
+      }
+      await this.audit.record(
+        { tenantId: actor.tenantId, actorId: actor.id, action: `leads.bulk_${dto.action}`, entity: 'lead', entityId: rows[0].id, data: { count: rows.length, changed, agentId: dto.agentId, stageId: dto.stageId } },
+        tx,
+      );
+      return { action: dto.action, selected: rows.length, changed, unchanged: rows.length - changed };
     });
   }
 
@@ -338,6 +483,8 @@ export class LeadsService {
         responseDueAt: opts.responseDueAt ?? null,
         escalationCount: opts.escalationCount ?? lead.escalationCount,
         claimedFromPoolAt: opts.claimedFromPoolAt !== undefined ? opts.claimedFromPoolAt : agentId ? lead.claimedFromPoolAt : null,
+        // A lead going back to the pool drops its owner's reminder; a new owner keeps it.
+        ...(agentId === null ? { followUpAt: null, followUpNote: null } : {}),
         updatedAt: now,
       })
       .where(eq(leads.id, lead.id));
@@ -364,4 +511,12 @@ export class LeadsService {
     if (!agent || !['agent', 'team_leader'].includes(agent.role)) throw new BadRequestException('Leads can only go to agents or team leaders');
     if (agent.status === 'terminated') throw new BadRequestException('That agent has left the brokerage');
   }
+}
+
+/** SQL for the follow-up views, on Dubai's calendar day. */
+export function followUpCondition(view: FollowUpView, now = new Date()) {
+  const { end } = dubaiDay(now);
+  if (view === 'overdue') return lt(leads.followUpAt, now);
+  if (view === 'today') return and(gte(leads.followUpAt, now), lt(leads.followUpAt, end));
+  return lt(leads.followUpAt, end);
 }

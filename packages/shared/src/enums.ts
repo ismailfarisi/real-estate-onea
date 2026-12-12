@@ -37,8 +37,17 @@ export type ContentType = (typeof CONTENT_TYPES)[number];
 export const ACTIVITY_TYPES = [
   'note', 'call', 'whatsapp', 'email', 'meeting', 'viewing',
   'stage_change', 'assigned', 'reassigned', 'escalated', 'returned_to_pool', 'claimed', 'duplicate_received', 'created',
+  'follow_up_set', 'follow_up_done',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 /** Activities that count as the agent contacting the lead (stops the no-response timer). */
 export const CONTACT_ACTIVITIES: ActivityType[] = ['call', 'whatsapp', 'email', 'meeting', 'viewing'];
+
+/** Views of follow-up reminders: missed ones, ones due today (Dubai time), or both. */
+export const FOLLOW_UP_VIEWS = ['overdue', 'today', 'due'] as const;
+export type FollowUpView = (typeof FOLLOW_UP_VIEWS)[number];
+
+/** Bulk changes an agent or manager can make to many leads at once. */
+export const BULK_LEAD_ACTIONS = ['reassign', 'stage', 'release'] as const;
+export type BulkLeadAction = (typeof BULK_LEAD_ACTIONS)[number];

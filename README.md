@@ -154,7 +154,7 @@ Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) de
 ```bash
 pnpm test                                   # unit tests only
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test REQUIRE_DB=1 pnpm test
-                                            # the full suite against a real Postgres (243 tests)
+                                            # the full suite against a real Postgres (267 tests)
 ```
 
 With `REQUIRE_DB=1` a missing database fails the run instead of skipping the integration tests, so they can't be skipped by accident. CI (`.github/workflows/ci.yml`) runs typecheck, the full suite against Postgres 16, and a build of all three apps on every push and pull request.
@@ -165,6 +165,7 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 - `validation.spec.ts`: strict input checks on every form: unknown fields refused, lengths, formats and numbers bounded, clear error messages.
 - `features.spec.ts`: uploads (type sniffing, size limits, refused SVG and HTML), S3 request signing against AWS's test vector, listing media, search facets, valuation and brochure leads and their routing, and structured off-plan project data.
 - `hardening.spec.ts`: a 10,000-row lead import in one request, CSV files with quotes and commas, request ids and safety headers, and rate limits that count each person (the website's server with its key, staff by sign-in, forms per visitor).
+- `board.spec.ts`: the lead board (a column per stage, totals that match the list, only the leads each role may see), moving cards and the lost-reason rule, follow-up reminders and their due views on Dubai time, and all-or-nothing bulk changes.
 - `search.spec.ts`: keyword search in any word order, `%` and `_` typed by visitors matched literally, drafts never shown, and that each website search uses its index.
 - `alerts.spec.ts`: one alert per kind of failure with a count of repeats, no alerts for 4xx answers, the API surviving a lost database connection.
 - `setup.spec.ts`: creating a brokerage and its owner on a fresh production database.

@@ -6,13 +6,14 @@ import { ApiError, api } from '@/lib/api';
 import { getAgents, getStages } from '@/lib/data';
 import { due, label, money, when } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { assignLead, changeStage, logActivity, releaseLead } from '../actions';
+import { assignLead, changeStage, clearFollowUp, logActivity, releaseLead, setFollowUp } from '../actions';
+import { followUpChip } from '../types';
 
 interface Lead {
   id: string; name: string; email: string | null; phone: string | null; source: string; sourceDetail: string | null; purpose: string | null;
   budgetMin: string | null; budgetMax: string | null; message: string | null; listingId: string | null; stageId: string; assignedAgentId: string | null;
   assignmentReason: string | null; claimedFromPoolAt: string | null; firstContactedAt: string | null; responseDueAt: string | null; escalationCount: number;
-  duplicateOfId: string | null; createdAt: string; agent: { id: string; name: string } | null;
+  duplicateOfId: string | null; inPool: boolean; followUpAt: string | null; followUpNote: string | null; createdAt: string; agent: { id: string; name: string } | null;
   activities: { id: string; type: string; body: string | null; data: Record<string, unknown>; createdAt: string; actorName: string | null }[];
   related: { id: string; createdAt: string; source: string }[];
 }
@@ -41,6 +42,8 @@ function describe(a: Lead['activities'][number], stageName: (id: string) => stri
     case 'escalated': return 'Not contacted in time, so it moved on';
     case 'returned_to_pool': return 'Returned to the pool';
     case 'claimed': return 'Claimed from the pool';
+    case 'follow_up_set': return `Follow-up set for ${when(String(a.data.at ?? ''))}`;
+    case 'follow_up_done': return 'Follow-up done';
     default: return label(a.type);
   }
 }
@@ -59,11 +62,14 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const stage = stages.find((s) => s.id === lead.stageId);
   const d = !lead.firstContactedAt ? due(lead.responseDueAt) : null;
   const mayUpdate = can(session, 'leads.update');
+  const follow = followUpChip(lead.followUpAt);
+  const open = stage?.category === 'open';
 
   return (
     <>
       <PageHead title={lead.name} back={{ href: '/leads', label: 'Leads' }} intro={stage ? <Status value={stage.category} text={stage.name} /> : null}>
         {d ? <span className={`chip ${d.late ? 'danger' : 'warn'}`}>First contact {d.text}</span> : null}
+        {follow ? <span className={`chip ${follow.tone}`}>{follow.text}</span> : null}
       </PageHead>
 
       <div className="split">
@@ -124,6 +130,34 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             ) : null}
           </section>
 
+          {mayUpdate && open && !lead.inPool ? (
+            <section className="panel">
+              <h3>Follow-up</h3>
+              {lead.followUpAt ? (
+                <div className="follow-now">
+                  <p><b style={{ fontWeight: 500 }}>{when(lead.followUpAt)}</b>{lead.followUpNote ? <span className="sub">{lead.followUpNote}</span> : null}</p>
+                  <ActionForm action={clearFollowUp}>
+                    <input type="hidden" name="leadId" value={lead.id} />
+                    <div><Submit variant="plain" small>Mark as done</Submit></div>
+                  </ActionForm>
+                </div>
+              ) : (
+                <p className="muted" style={{ fontSize: 'var(--text-sm)', marginBottom: 'var(--space-sm)' }}>No reminder set. Set one so this lead shows up in your follow-ups when it’s due.</p>
+              )}
+              <ActionForm action={setFollowUp}>
+                <input type="hidden" name="leadId" value={lead.id} />
+                <div className="actions" role="group" aria-label="Quick picks">
+                  <button className="btn small" type="submit" name="preset" value="later_today">In 3 hours</button>
+                  <button className="btn small" type="submit" name="preset" value="tomorrow">Tomorrow 10:00</button>
+                  <button className="btn small" type="submit" name="preset" value="next_week">Next week</button>
+                </div>
+                <Field label="Or pick a time (Dubai)"><input type="datetime-local" name="at" /></Field>
+                <input name="note" placeholder="What to do (optional)" maxLength={300} aria-label="What to do" />
+                <div><Submit variant="plain">{lead.followUpAt ? 'Change follow-up' : 'Set follow-up'}</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
           {mayUpdate ? (
             <section className="panel">
               <h3>Stage</h3>
@@ -132,7 +166,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 <select name="stageId" defaultValue={lead.stageId} aria-label="Stage">
                   {stages.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
-                <textarea name="note" placeholder="Why it moved (optional)" rows={2} />
+                <textarea name="note" placeholder="Why it moved (needed when the lead is lost)" rows={2} maxLength={2000} />
                 <div><Submit variant="plain">Update stage</Submit></div>
               </ActionForm>
             </section>

@@ -91,7 +91,7 @@ td a:hover { color: var(--brand); text-decoration: underline; text-underline-off
 .field > small { color: var(--ink-3); font-size: var(--text-xs); }
 .field > small.field-error { color: var(--danger); font-weight: 500; }
 .field:has(.field-error) :is(input, select, textarea) { border-color: var(--danger); }
-input[type='text'], input[type='email'], input[type='password'], input[type='number'], input[type='date'], input[type='search'], input:not([type]), select, textarea {
+input[type='text'], input[type='email'], input[type='password'], input[type='number'], input[type='date'], input[type='datetime-local'], input[type='search'], input:not([type]), select, textarea {
   height: 36px; padding: 0 var(--space-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); font-size: var(--text-sm); width: 100%;
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
@@ -149,3 +149,58 @@ details.disclose[open] summary { margin-bottom: var(--space-md); }
 .rows { display: grid; gap: var(--space-xs); }
 .rows .row { display: grid; gap: var(--space-xs); align-items: end; }
 .rows .row input, .rows .row select { width: 100%; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.section-tight { margin-bottom: var(--space-md); }
+
+/* List / board switch */
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-md); overflow: hidden; background: var(--surface); }
+.seg a { padding: 0 var(--space-md); height: 34px; display: inline-flex; align-items: center; font-size: var(--text-sm); font-weight: 500; text-decoration: none; color: var(--ink-2); }
+.seg a + a { border-left: 1px solid var(--line-strong); }
+.seg a[aria-current='page'] { background: var(--brand-soft); color: var(--brand-strong); }
+
+/* Lead board: one column per stage, scrolled sideways; on phones one column fills the screen */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(264px, 1fr); gap: var(--space-md); overflow-x: auto; padding-bottom: var(--space-sm); scroll-snap-type: x proximity; align-items: start; }
+.board-col { background: var(--surface-sunk); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-sm); scroll-snap-align: start; min-height: 160px; transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out); }
+.board-col.over { border-color: var(--brand); background: var(--brand-soft); }
+.board-col header { display: flex; justify-content: space-between; align-items: center; padding: var(--space-2xs) var(--space-xs); }
+.board-col h2 { font-size: var(--text-sm); font-weight: 600; }
+.board-col.won h2 { color: var(--ok); }
+.board-col.lost h2 { color: var(--danger); }
+.board-col .count { font-size: var(--text-xs); color: var(--ink-3); background: var(--surface); border-radius: 999px; padding: 0 var(--space-xs); border: 1px solid var(--line); }
+.board-col ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); }
+.board-empty, .board-more { font-size: var(--text-xs); color: var(--ink-3); padding: 0 var(--space-xs); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--space-sm); display: flex; flex-direction: column; gap: var(--space-2xs); cursor: grab; font-size: var(--text-sm); transition: box-shadow var(--dur-fast) var(--ease-out); }
+.card:hover { box-shadow: 0 1px 0 var(--line-strong), 0 4px 12px oklch(0.2 0.01 250 / 0.06); }
+.card:active { cursor: grabbing; }
+.card:focus-within { border-color: var(--brand); }
+.card-head { display: flex; gap: var(--space-xs); align-items: center; justify-content: space-between; }
+.card-head a { font-weight: 600; text-decoration: none; }
+.card-head a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.card-meta { color: var(--ink-2); font-size: var(--text-xs); }
+.card-chips { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
+.card-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); font-size: var(--text-xs); margin-top: var(--space-2xs); }
+.card-foot select { width: auto; max-width: 52%; height: 28px; font-size: var(--text-xs); padding: 0 var(--space-xs); }
+.board-message { margin-bottom: var(--space-md); }
+.board-message a { font-weight: 600; color: inherit; }
+@media (max-width: 860px) {
+  .board { grid-auto-columns: 86vw; scroll-snap-type: x mandatory; }
+  .card { cursor: default; }
+  .card-foot select { height: 36px; font-size: var(--text-sm); max-width: 60%; }
+}
+
+/* Ticking rows for bulk changes */
+th.pick, td.pick { width: 40px; padding-right: 0; }
+td.pick input, th.pick input { width: 18px; height: 18px; accent-color: var(--brand); }
+tr.picked { background: var(--brand-soft); }
+.bulk-bar { position: sticky; bottom: var(--space-md); z-index: 5; margin-top: var(--space-md); display: flex; flex-wrap: wrap; gap: var(--space-xs); align-items: center; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); padding: var(--space-sm) var(--space-md); box-shadow: 0 8px 24px oklch(0.2 0.01 250 / 0.12); }
+.bulk-bar select, .bulk-bar input { width: auto; min-width: 160px; }
+.bulk-bar .notice { flex-basis: 100%; }
+@media (max-width: 860px) { .bulk-bar { bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; } .bulk-bar select, .bulk-bar input, .bulk-bar .btn { flex: 1 1 100%; } }
+
+/* A small modal, used to ask why a lead was lost */
+.dialog { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-lg); width: min(440px, calc(100vw - 2 * var(--space-md))); background: var(--surface); color: var(--ink); }
+.dialog::backdrop { background: oklch(0.2 0.01 250 / 0.35); }
+.dialog h2 { font-size: var(--text-md); }
+
+.follow-now { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-sm); margin-bottom: var(--space-md); font-size: var(--text-sm); }

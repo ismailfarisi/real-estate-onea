@@ -1,47 +1,74 @@
 import Link from 'next/link';
-import { LEAD_SOURCES, LIMITS, PHONE_PATTERN, PURPOSES } from '@re/shared';
+import { FOLLOW_UP_VIEWS, LEAD_SOURCES, LIMITS, PHONE_PATTERN, PURPOSES } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
-import { Empty, Field, PageHead, Pager, Status } from '@/components/ui';
+import { Empty, Field, PageHead, Pager } from '@/components/ui';
 import { api } from '@/lib/api';
 import { getAgents, getAreas, getStages } from '@/lib/data';
-import { due, label, when } from '@/lib/format';
+import { label } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
 import { createLead, importLeads } from './actions';
+import { LeadBoard } from './board';
+import { LeadTable } from './table';
+import type { BoardColumn, LeadCard } from './types';
 
-interface LeadRow {
-  id: string; name: string; email: string | null; phone: string | null; source: string; purpose: string | null; stageName: string; stageCategory: string;
-  agentName: string | null; assignedAt: string | null; firstContactedAt: string | null; responseDueAt: string | null; lastActivityAt: string | null; duplicateOfId: string | null; createdAt: string;
-}
-type Query = { q?: string; stageId?: string; agentId?: string; source?: string; overdue?: string; page?: string };
+type Query = { q?: string; stageId?: string; agentId?: string; source?: string; overdue?: string; followUp?: string; view?: string; page?: string };
+
+const FOLLOW_UP_LABELS: Record<(typeof FOLLOW_UP_VIEWS)[number], string> = { due: 'Follow-ups due or missed', today: 'Follow-ups due today', overdue: 'Missed follow-ups' };
 
 export const metadata = { title: 'Leads' };
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<Query> }) {
   const sp = await searchParams;
   const session = await requirePermission('leads.read');
+  const board = sp.view === 'board';
   const page = Number(sp.page ?? 1) || 1;
-  const [res, stages, agents, areas] = await Promise.all([
-    api<{ items: LeadRow[]; total: number; page: number; pageSize: number }>('/leads', { query: { ...sp, page, pageSize: 50 } }),
+  // Only known filters go to the API, so a stray parameter in the address can't break the page.
+  const followUp = (FOLLOW_UP_VIEWS as readonly string[]).includes(sp.followUp ?? '') ? sp.followUp : undefined;
+  const filters = { q: sp.q || undefined, agentId: sp.agentId || undefined, source: sp.source || undefined, overdue: sp.overdue === 'true' ? 'true' : undefined, followUp };
+  const [list, boardData, dueCount, stages, agents, areas] = await Promise.all([
+    board ? null : api<{ items: LeadCard[]; total: number; page: number; pageSize: number }>('/leads', { query: { ...filters, stageId: sp.stageId || undefined, page, pageSize: 50 } }),
+    board ? api<{ columns: BoardColumn[] }>('/leads/board', { query: filters }) : null,
+    api<{ total: number }>('/leads', { query: { followUp: 'due', pageSize: 1 } }),
     getStages(),
     getAgents(),
     getAreas(),
   ]);
   const scope = session.grants['leads.read'];
-  const qs = (p: number) => `/leads?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([, v]) => v)), page: String(p) })}`;
+  const kept = (extra: Record<string, string | undefined>) => {
+    const merged = { ...sp, ...extra };
+    return new URLSearchParams(Object.entries(merged).filter((e): e is [string, string] => !!e[1]));
+  };
+  const qs = (p: number) => `/leads?${kept({ page: String(p) })}`;
+  const liveStages = stages.filter((s) => !s.archived);
 
   return (
     <>
       <PageHead
         title="Leads"
         intro={scope === 'own' ? 'Leads assigned to you. New ones arrive here automatically.' : scope === 'team' ? 'Leads held by you and your team.' : 'Every lead in the brokerage.'}
-      />
+      >
+        <nav className="seg" aria-label="View">
+          <Link href={`/leads?${kept({ view: undefined, page: undefined })}`} aria-current={board ? undefined : 'page'}>List</Link>
+          <Link href={`/leads?${kept({ view: 'board', page: undefined, stageId: undefined })}`} aria-current={board ? 'page' : undefined}>Board</Link>
+        </nav>
+      </PageHead>
+
+      {dueCount.total > 0 && followUp !== 'due' ? (
+        <p className="notice info section-tight">
+          {dueCount.total} {dueCount.total === 1 ? 'follow-up is' : 'follow-ups are'} due today or missed.{' '}
+          <Link href={`/leads?${kept({ followUp: 'due', page: undefined })}`}>Show them</Link>
+        </p>
+      ) : null}
 
       <form className="filters" method="get">
+        {board ? <input type="hidden" name="view" value="board" /> : null}
         <input type="search" name="q" placeholder="Name, phone or email" defaultValue={sp.q} aria-label="Search leads" />
-        <select name="stageId" defaultValue={sp.stageId ?? ''} aria-label="Stage">
-          <option value="">Any stage</option>
-          {stages.filter((s) => !s.archived).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        {board ? null : (
+          <select name="stageId" defaultValue={sp.stageId ?? ''} aria-label="Stage">
+            <option value="">Any stage</option>
+            {liveStages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
         {scope !== 'own' ? (
           <select name="agentId" defaultValue={sp.agentId ?? ''} aria-label="Agent">
             <option value="">Any agent</option>
@@ -52,38 +79,39 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
           <option value="">Any source</option>
           {LEAD_SOURCES.map((s) => <option key={s} value={s}>{label(s)}</option>)}
         </select>
+        <select name="followUp" defaultValue={followUp ?? ''} aria-label="Follow-ups">
+          <option value="">Any follow-up</option>
+          {FOLLOW_UP_VIEWS.map((v) => <option key={v} value={v}>{FOLLOW_UP_LABELS[v]}</option>)}
+        </select>
         <label className="check"><input type="checkbox" name="overdue" value="true" defaultChecked={sp.overdue === 'true'} /> Waiting too long</label>
         <button className="btn" type="submit">Filter</button>
       </form>
 
-      <div className="table-wrap">
-        {res.items.length === 0 ? (
-          <Empty title="No leads match">Clear the filters to see everything, or add a lead below. Leads from the website and portals arrive on their own.</Empty>
-        ) : (
-          <table>
-            <thead><tr><th>Lead</th><th>Stage</th><th>Source</th><th>Agent</th><th>Response</th><th>Last activity</th></tr></thead>
-            <tbody>
-              {res.items.map((l) => {
-                const d = !l.firstContactedAt && l.stageCategory === 'open' ? due(l.responseDueAt) : null;
-                return (
-                  <tr key={l.id}>
-                    <td>
-                      <Link href={`/leads/${l.id}`}>{l.name}</Link> {l.duplicateOfId ? <span className="chip">repeat</span> : null}
-                      <span className="sub">{l.phone ?? l.email ?? 'No contact details'}</span>
-                    </td>
-                    <td><Status value={l.stageCategory} text={l.stageName} /></td>
-                    <td>{label(l.source)}{l.purpose ? <span className="sub">{label(l.purpose)}</span> : null}</td>
-                    <td>{l.agentName ?? <span className="muted">Unassigned</span>}</td>
-                    <td>{l.firstContactedAt ? <span className="muted">Contacted</span> : d ? <span className={`chip ${d.late ? 'danger' : 'warn'}`}>{d.text}</span> : <span className="muted">—</span>}</td>
-                    <td className="muted">{when(l.lastActivityAt)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-      <Pager page={res.page} pageSize={res.pageSize} total={res.total} href={qs} />
+      {boardData ? (
+        <LeadBoard
+          columns={boardData.columns}
+          showAgent={scope !== 'own'}
+          canRecordDeal={can(session, 'deals.manage')}
+          listQuery={kept({ view: undefined, stageId: undefined, page: undefined }).toString()}
+        />
+      ) : list ? (
+        <>
+          {list.items.length === 0 ? (
+            <div className="table-wrap">
+              <Empty title="No leads match">Clear the filters to see everything, or add a lead below. Leads from the website and portals arrive on their own.</Empty>
+            </div>
+          ) : (
+            <LeadTable
+              items={list.items}
+              stages={liveStages.map((s) => ({ id: s.id, name: s.name, category: s.category }))}
+              agents={agents.map((a) => ({ id: a.id, name: a.name, status: a.status }))}
+              canAssign={can(session, 'leads.assign')}
+              showAgent={scope !== 'own'}
+            />
+          )}
+          <Pager page={list.page} pageSize={list.pageSize} total={list.total} href={qs} />
+        </>
+      ) : null}
 
       <div className="split section">
         {can(session, 'leads.create') ? (

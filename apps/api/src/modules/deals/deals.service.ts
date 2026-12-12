@@ -6,7 +6,7 @@ import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
 import { toNumber } from '../../common/util.js';
 import { InjectDb, type Db, type DbOrTx } from '../../database/database.module.js';
-import { deals, dealSplits, leads, listings, users } from '../../database/schema.js';
+import { deals, dealSplits, leads, leadStages, listings, users } from '../../database/schema.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { computeSplits, suggestedCommission } from './commission.js';
@@ -64,9 +64,13 @@ export class DealsService {
         const lead = await this.leadsService.load(tx, actor.tenantId, dto.leadId, true);
         await this.access.assertOwner(actor, 'deals.manage', lead.assignedAgentId);
         defaultAgent = lead.assignedAgentId;
-        const won = await this.leadsService.defaultStage(tx, actor.tenantId, 'won');
-        await tx.update(leads).set({ stageId: won.id, updatedAt: new Date(), responseDueAt: null }).where(eq(leads.id, lead.id));
-        await this.leadsService.activity(tx, lead.id, actor.tenantId, actor.id, 'stage_change', 'Deal created', { to: won.id, category: 'won' });
+        // A lead already moved to a won stage (on the board, say) stays where it is.
+        const [current] = await tx.select({ category: leadStages.category }).from(leadStages).where(eq(leadStages.id, lead.stageId));
+        if (current?.category !== 'won') {
+          const won = await this.leadsService.defaultStage(tx, actor.tenantId, 'won');
+          await tx.update(leads).set({ stageId: won.id, updatedAt: new Date(), responseDueAt: null, followUpAt: null, followUpNote: null }).where(eq(leads.id, lead.id));
+          await this.leadsService.activity(tx, lead.id, actor.tenantId, actor.id, 'stage_change', 'Deal created', { to: won.id, category: 'won' });
+        }
       }
       if (dto.listingId) {
         const [l] = await tx.select({ agentId: listings.agentId }).from(listings).where(and(eq(listings.id, dto.listingId), eq(listings.tenantId, actor.tenantId)));

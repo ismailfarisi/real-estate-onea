@@ -168,11 +168,15 @@ export const leads = pgTable(
     duplicateOfId: uuid('duplicate_of_id'),
     importBatchId: uuid('import_batch_id'),
     tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    /** The agent's next follow-up reminder, cleared when done or when the lead closes. */
+    followUpAt: timestamp('follow_up_at', { withTimezone: true }),
+    followUpNote: varchar('follow_up_note', { length: 300 }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index('leads_tenant_agent').on(t.tenantId, t.assignedAgentId),
+    index('leads_tenant_follow_up').on(t.tenantId, t.followUpAt).where(sql`follow_up_at is not null`),
     index('leads_tenant_pool').on(t.tenantId, t.inPool),
     index('leads_tenant_stage').on(t.tenantId, t.stageId),
     index('leads_tenant_phone').on(t.tenantId, t.phoneKey),

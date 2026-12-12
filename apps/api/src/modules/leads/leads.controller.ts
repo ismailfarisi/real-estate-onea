@@ -1,10 +1,10 @@
-import { Body, Controller, Delete, NotFoundException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, NotFoundException, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { and, eq, max } from 'drizzle-orm';
 import type { Actor } from '../../common/actor.js';
 import { CurrentActor, RequirePermission } from '../../common/decorators.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { leads, leadStages } from '../../database/schema.js';
-import { ActivityDto, AssignDto, BulkReassignDto, CreateLeadDto, ImportLeadsDto, ListLeadsQuery, StageChangeDto, StageDto, UpdateLeadDto } from './leads.dto.js';
+import { ActivityDto, AssignDto, BoardQuery, BulkLeadsDto, BulkReassignDto, CreateLeadDto, FollowUpDto, ImportLeadsDto, ListLeadsQuery, StageChangeDto, StageDto, UpdateLeadDto } from './leads.dto.js';
 import { LeadsService } from './leads.service.js';
 
 @Controller('leads')
@@ -15,6 +15,21 @@ export class LeadsController {
   @RequirePermission('leads.read')
   list(@CurrentActor() actor: Actor, @Query() q: ListLeadsQuery) {
     return this.leads.list(actor, q);
+  }
+
+  /** The board: a column per stage with its total and most recently worked leads. */
+  @Get('board')
+  @RequirePermission('leads.read')
+  board(@CurrentActor() actor: Actor, @Query() q: BoardQuery) {
+    return this.leads.board(actor, q);
+  }
+
+  /** One change to many leads at once: reassign, change stage or return to the pool. */
+  @Post('bulk')
+  @HttpCode(200)
+  @RequirePermission('leads.update')
+  bulk(@CurrentActor() actor: Actor, @Body() dto: BulkLeadsDto) {
+    return this.leads.bulk(actor, dto);
   }
 
   @Post()
@@ -58,6 +73,19 @@ export class LeadsController {
   @RequirePermission('leads.update')
   activity(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ActivityDto) {
     return this.leads.addActivity(actor, id, dto.type, dto.body);
+  }
+
+  @Put(':id/follow-up')
+  @RequirePermission('leads.update')
+  setFollowUp(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: FollowUpDto) {
+    return this.leads.setFollowUp(actor, id, dto.at, dto.note);
+  }
+
+  /** Done with the reminder. */
+  @Delete(':id/follow-up')
+  @RequirePermission('leads.update')
+  clearFollowUp(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.leads.clearFollowUp(actor, id);
   }
 
   @Post(':id/assign')
