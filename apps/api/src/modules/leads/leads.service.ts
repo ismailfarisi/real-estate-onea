@@ -1,3 +1,4 @@
+import { contains } from '../../common/search.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CONTACT_ACTIVITIES, isPhone, scopeFor, type ActivityType } from '@re/shared';
 import { isEmail } from 'class-validator';
@@ -173,7 +174,7 @@ export class LeadsService {
     if (q.category) where.push(eq(leadStages.category, q.category));
     if (q.overdue === 'true') where.push(and(isNull(leads.firstContactedAt), lt(leads.responseDueAt, new Date())));
     if (q.q) {
-      const term = `%${q.q.replace(/[%_]/g, '')}%`;
+      const term = contains(q.q);
       where.push(or(ilike(leads.name, term), ilike(leads.email, term), ilike(leads.phone, term)));
     }
     const cond = and(...where);

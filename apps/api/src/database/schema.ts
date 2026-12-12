@@ -20,6 +20,9 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 
+/** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
+export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
+
 const id = () => uuid('id').primaryKey().default(sql`gen_random_uuid()`);
 const tenantId = () => uuid('tenant_id').notNull().references(() => tenants.id, { onDelete: 'cascade' });
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -275,6 +278,14 @@ export const listings = pgTable(
     uniqueIndex('listings_tenant_slug').on(t.tenantId, t.slug),
     index('listings_tenant_status').on(t.tenantId, t.status),
     index('listings_tenant_agent').on(t.tenantId, t.agentId),
+    // Website search only ever reads published listings, so these indexes cover just those rows.
+    index('listings_public_newest').on(t.tenantId, t.purpose, t.approvedAt).where(sql`status = 'published'`),
+    index('listings_public_price').on(t.tenantId, t.purpose, t.price).where(sql`status = 'published'`),
+    index('listings_public_area').on(t.tenantId, t.areaId).where(sql`status = 'published'`),
+    // Free-text search ("marina", "jbr tower 2") on title, community and building.
+    index('listings_public_text')
+      .using('gin', sql`(${LISTING_TEXT}) gin_trgm_ops`)
+      .where(sql`status = 'published'`),
   ],
 );
 

@@ -1,3 +1,4 @@
+import { contains } from '../../common/search.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { can, scopeFor } from '@re/shared';
 import { and, count, desc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
@@ -35,7 +36,7 @@ export class ListingsService {
     if (q.agentId) where.push(eq(listings.agentId, q.agentId));
     if (q.mine) where.push(eq(listings.agentId, actor.id));
     if (q.areaId) where.push(eq(listings.areaId, q.areaId));
-    if (q.q) where.push(or(ilike(listings.title, `%${q.q}%`), ilike(listings.reference, `%${q.q}%`), ilike(listings.community, `%${q.q}%`)));
+    if (q.q) where.push(or(ilike(listings.title, contains(q.q)), ilike(listings.reference, contains(q.q)), ilike(listings.community, contains(q.q))));
     const cond = and(...where);
     const [items, [{ total }]] = await Promise.all([
       this.db

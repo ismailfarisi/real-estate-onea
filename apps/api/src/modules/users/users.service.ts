@@ -1,3 +1,4 @@
+import { contains } from '../../common/search.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { and, asc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -30,7 +31,7 @@ export class UsersService {
     if (q.role) where.push(eq(users.role, q.role));
     if (q.teamId) where.push(eq(users.teamId, q.teamId));
     if (q.status) where.push(sql`${users.status} = ${q.status}`);
-    if (q.q) where.push(or(ilike(users.name, `%${q.q}%`), ilike(users.email, `%${q.q}%`)));
+    if (q.q) where.push(or(ilike(users.name, contains(q.q)), ilike(users.email, contains(q.q))));
     return this.db.select(publicUserColumns).from(users).where(and(...where)).orderBy(asc(users.name));
   }
 

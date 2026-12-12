@@ -4,11 +4,12 @@ import { annualRent, grossYield, LIMITS, MARKET_MIN_SAMPLE, median, PROPERTY_TYP
 import { Type } from 'class-transformer';
 import { IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 import { IsPhone, LowerCase, OneOf } from '../../common/validation.js';
+import { wordPatterns } from '../../common/search.js';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import { Public } from '../../common/decorators.js';
 import { page } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
-import { areas, contentEntries, listings, tenants, users } from '../../database/schema.js';
+import { areas, contentEntries, listings, LISTING_TEXT, tenants, users } from '../../database/schema.js';
 import { LeadsService } from '../leads/leads.service.js';
 
 class SearchQuery {
@@ -120,7 +121,8 @@ export class PublicService {
     if (q.maxPrice) where.push(lte(listings.price, String(q.maxPrice)));
     if (q.area) where.push(eq(areas.slug, q.area));
     if (q.slugs) where.push(inArray(listings.slug, q.slugs.split(',')));
-    if (q.q) where.push(or(ilike(listings.title, `%${q.q}%`), ilike(listings.community, `%${q.q}%`), ilike(listings.building, `%${q.q}%`)));
+    // Every word must appear; matches the trigram index on LISTING_TEXT.
+    if (q.q) for (const w of wordPatterns(q.q)) where.push(sql`${LISTING_TEXT} like ${w}`);
     const order = q.sort === 'price_asc' ? asc(listings.price) : q.sort === 'price_desc' ? desc(listings.price) : desc(listings.approvedAt);
     const cond = and(...where);
     const [items, [{ total }]] = await Promise.all([

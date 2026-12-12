@@ -1,3 +1,4 @@
+import { contains } from '../../common/search.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { and, asc, count, eq, gte, ilike, isNotNull, or, sql } from 'drizzle-orm';
 import { AccessService } from '../../common/access.service.js';
@@ -26,7 +27,7 @@ export class PoolService {
       eq(leads.tenantId, actor.tenantId),
       eq(leads.inPool, true),
       q.purpose ? sql`${leads.purpose} = ${q.purpose}` : undefined,
-      q.q ? or(ilike(leads.name, `%${q.q}%`), ilike(leads.sourceDetail, `%${q.q}%`)) : undefined,
+      q.q ? or(ilike(leads.name, contains(q.q)), ilike(leads.sourceDetail, contains(q.q))) : undefined,
     );
     // Agents see who the lead is and why it came in, but not the phone/email until they claim it.
     const [items, [{ total }], claimed] = await Promise.all([
