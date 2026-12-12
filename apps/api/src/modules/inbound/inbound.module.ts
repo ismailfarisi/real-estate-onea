@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Header,
 import { Throttle } from '@nestjs/throttler';
 import { INBOUND_SOURCES, isPhone, LIMITS, type InboundSource, type LeadAttribution } from '@re/shared';
 import { isEmail } from 'class-validator';
-import { createHmac } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { alerts } from '../../common/alerts.js';
 import { Public } from '../../common/decorators.js';
@@ -12,6 +12,7 @@ import { InjectDb, type Db } from '../../database/database.module.js';
 import { listings, tenants } from '../../database/schema.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { SecretsService } from '../settings/secrets.service.js';
+import { parsePortalEmail, type InboundEmail } from './email.js';
 import { normalizeInbound, type InboundLead } from './normalize.js';
 
 const PORTAL_NAMES: Record<InboundSource, string> = { property_finder: 'Property Finder', bayut: 'Bayut', dubizzle: 'Dubizzle', meta_ads: 'Meta lead form', tiktok_ads: 'TikTok lead form' };
@@ -72,6 +73,118 @@ export class InboundService {
       },
     );
     return { ok: true, repeat: created.repeat, matchedListing: !!listingId };
+  }
+
+  // ─── Property Finder Enterprise API ───────────────────────────────────
+
+  private pfTokens = new Map<string, { token: string; until: number }>();
+
+  /** An access token from the brokerage's Enterprise API key and secret, kept until shortly before it expires. */
+  private async pfToken(tenantId: string, apiKey: string, apiSecret: string) {
+    const hit = this.pfTokens.get(tenantId);
+    if (hit && hit.until > Date.now()) return hit.token;
+    const pf = config.propertyFinder;
+    const res = await fetch(`${pf.baseUrl}${pf.tokenPath}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ apiKey, apiSecret }),
+      signal: AbortSignal.timeout(10_000),
+    }).catch((e: Error) => {
+      throw new ServiceUnavailableException(`Couldn't reach Property Finder: ${e.message}`);
+    });
+    if (!res.ok) {
+      void alerts().notify('inbound:pf', `Property Finder refused the API key (${res.status}). Check the key and secret in Settings → Ad platform keys.`);
+      throw new ServiceUnavailableException('Property Finder did not accept the API key');
+    }
+    const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    const token = String(body.accessToken ?? body.access_token ?? body.token ?? '');
+    if (!token) throw new ServiceUnavailableException('Property Finder sent no access token');
+    const seconds = Number(body.expiresIn ?? body.expires_in ?? 1800);
+    this.pfTokens.set(tenantId, { token, until: Date.now() + Math.max(60, seconds - 60) * 1000 });
+    return token;
+  }
+
+  /** One lead's details by its Property Finder ID (webhooks may carry only the ID). */
+  async pfLead(tenantId: string, id: string): Promise<Record<string, unknown>> {
+    const keys = await this.secrets.all(tenantId);
+    if (!keys.pfApiKey || !keys.pfApiSecret) throw new ServiceUnavailableException('Property Finder API key and secret are not saved, so the lead details cannot be fetched');
+    const pf = config.propertyFinder;
+    const token = await this.pfToken(tenantId, keys.pfApiKey, keys.pfApiSecret);
+    const res = await fetch(`${pf.baseUrl}${pf.leadPath.replace('{id}', encodeURIComponent(id))}`, {
+      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    }).catch((e: Error) => {
+      throw new ServiceUnavailableException(`Couldn't reach Property Finder: ${e.message}`);
+    });
+    if (res.status === 401) this.pfTokens.delete(tenantId);
+    if (!res.ok) {
+      this.log.warn(`Property Finder lead ${id}: ${res.status}`);
+      // Property Finder retries failed webhooks, so nothing is lost while access is sorted out.
+      throw new ServiceUnavailableException('Could not fetch the lead from Property Finder');
+    }
+    const body = (await res.json()) as Record<string, unknown>;
+    return (body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : body) as Record<string, unknown>;
+  }
+
+  /**
+   * Property Finder's lead webhooks (lead.created, lead.updated, lead.assigned), signed with the
+   * subscription secret. When the event carries no phone or email, the lead is fetched by its ID.
+   */
+  async pfWebhook(tenantId: string, req: RawRequest, signature: string | undefined, body: unknown) {
+    const secret = await this.secrets.get(tenantId, 'pfWebhookSecret');
+    if (!secret) throw new ForbiddenException('Property Finder webhooks are not set up: save the webhook secret in Settings');
+    const raw = req.rawBody ?? Buffer.alloc(0);
+    const mac = createHmac('sha256', secret).update(raw).digest();
+    const given = (signature ?? '').trim().replace(/^sha256=/i, '');
+    const ok = !!req.rawBody && [mac.toString('hex'), mac.toString('base64')].some((want) => given.length === want.length && timingSafeEqual(Buffer.from(given), Buffer.from(want)));
+    if (!ok) throw new ForbiddenException('Bad signature');
+    const b = (body ?? {}) as Record<string, unknown>;
+    const event = String(b.type ?? b.event ?? b.eventType ?? b.event_type ?? '');
+    if (event && !/^lead\./i.test(event)) return { ok: true, ignored: event };
+    const payload = (b.data ?? b.payload ?? b.lead ?? b) as Record<string, unknown>;
+    let lead = normalizeInbound(payload);
+    const id = lead.externalId ?? (typeof b.leadId === 'string' || typeof b.leadId === 'number' ? String(b.leadId) : undefined);
+    if (!id || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) throw new BadRequestException('The event has no lead ID');
+    if (!lead.phone && !lead.email) lead = { ...normalizeInbound(await this.pfLead(tenantId, id)), externalId: id };
+    try {
+      const r = await this.accept(tenantId, 'property_finder', { ...lead, externalId: id }, { attribution: { platformLeadId: id } });
+      return { ok: true, created: r.repeat ? 0 : 1 };
+    } catch (err) {
+      // A call that hung up before a number was shared can't become a lead; don't make Property Finder retry it.
+      if (err instanceof UnprocessableEntityException) return { ok: true, created: 0, skipped: 'no phone or email' };
+      throw err;
+    }
+  }
+
+  // ─── Portal notification emails ────────────────────────────────────────
+
+  /**
+   * A portal's lead email, forwarded by an inbound email service (Cloudflare Email Routing with the
+   * worker in deploy/, Postmark, Mailgun…). Anything that isn't a portal lead is acknowledged and
+   * dropped, so the mail service doesn't keep retrying it.
+   */
+  async email(tenantId: string, body: Record<string, unknown>) {
+    const s = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    const fromFull = body.FromFull as { Email?: string } | undefined;
+    const mail: InboundEmail = {
+      from: s(body.from) ?? s(fromFull?.Email) ?? s(body.From) ?? s(body.sender),
+      subject: s(body.subject) ?? s(body.Subject),
+      text: s(body.text) ?? s(body.TextBody) ?? s(body['body-plain']) ?? s(body['stripped-text']),
+      html: s(body.html) ?? s(body.HtmlBody) ?? s(body['body-html']),
+      messageId: s(body.messageId) ?? s(body.MessageID) ?? s(body['Message-Id']) ?? s(body['message-id']),
+    };
+    const parsed = parsePortalEmail(mail);
+    if (!parsed) return { ok: true, created: 0, skipped: 'not a Property Finder, Bayut or Dubizzle email' };
+    try {
+      const r = await this.accept(tenantId, parsed.source, parsed.lead, { sourceDetail: `${PORTAL_NAMES[parsed.source]} email${parsed.lead.listingRef ? `: ${parsed.lead.listingRef}` : ''}` });
+      return { ok: true, source: parsed.source, created: r.repeat ? 0 : 1, matchedListing: r.matchedListing };
+    } catch (err) {
+      if (err instanceof UnprocessableEntityException) {
+        void alerts().notify('inbound:email', `A ${PORTAL_NAMES[parsed.source]} email came in but no phone number or email could be read from it. The portal may have changed its email layout.`);
+        return { ok: true, created: 0, skipped: 'no phone or email found' };
+      }
+      throw err;
+    }
   }
 
   // ─── Meta lead ads ─────────────────────────────────────────────────────
@@ -156,6 +269,31 @@ class InboundController {
     const results = [];
     for (const item of items) results.push(await this.svc.accept(tenantId, source as InboundSource, normalizeInbound(item)));
     return Array.isArray(body) ? { ok: true, results } : results[0];
+  }
+
+  /** Property Finder's Enterprise API webhooks, signed with the subscription secret. */
+  @Post('property-finder')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 300, ttl: 60_000 } })
+  async propertyFinder(@Param('tenant') tenant: string, @Req() req: RawRequest, @Headers('x-signature') signature: string | undefined, @Body() body: unknown) {
+    return this.svc.pfWebhook(await this.svc.tenantId(tenant), req, signature, body);
+  }
+
+  /** Portal lead emails passed on by an inbound email service, with the inbound key. */
+  @Post('email')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  async email(
+    @Param('tenant') tenant: string,
+    @Query('key') queryKey: string | undefined,
+    @Headers('x-api-key') headerKey: string | undefined,
+    @Headers('authorization') auth: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const tenantId = await this.svc.tenantId(tenant);
+    await this.svc.checkKey(tenantId, typeof queryKey === 'string' ? queryKey : headerKey ?? auth?.replace(/^Bearer\s+/i, ''));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new BadRequestException('Send the email as JSON: from, subject, text or html, messageId');
+    return this.svc.email(tenantId, body as Record<string, unknown>);
   }
 
   /** Meta checks the address once when the webhook is set up, with the verify token you chose. */

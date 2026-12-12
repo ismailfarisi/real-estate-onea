@@ -25,7 +25,7 @@ const FIELDS: Record<keyof InboundLead | 'firstName' | 'lastName', string[]> = {
   listingRef: ['reference', 'referencenumber', 'listingreference', 'propertyreference', 'propertyref', 'propertyrefno', 'listingref', 'refno', 'ref', 'listingreferencenumber', 'propertyreferencenumber'],
   externalId: ['leadid', 'leadgenid', 'enquiryid', 'inquiryid', 'id', 'leadguid'],
 };
-const NESTED = ['lead', 'data', 'payload', 'enquiry', 'inquiry', 'contact', 'customer', 'client', 'user', 'property', 'listing', 'fields', 'answers', 'form', 'formdata', 'fielddata', 'customfields', 'attributes', 'details'];
+const NESTED = ['lead', 'data', 'payload', 'enquiry', 'inquiry', 'contact', 'customer', 'client', 'user', 'property', 'listing', 'fields', 'answers', 'form', 'formdata', 'fielddata', 'customfields', 'attributes', 'details', 'sender', 'contacts', 'buyer', 'enquirer', 'requester'];
 
 const keyOf = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -43,7 +43,7 @@ function collect(node: unknown, into: Map<string, string>, depth = 0, refsOnly =
     for (const item of node.slice(0, 100)) {
       if (item && typeof item === 'object' && !Array.isArray(item)) {
         const o = item as Record<string, unknown>;
-        const label = text(o.name ?? o.field_name ?? o.fieldName ?? o.key ?? o.label ?? o.question ?? o.title);
+        const label = text(o.name ?? o.field_name ?? o.fieldName ?? o.key ?? o.label ?? o.question ?? o.title ?? o.type);
         const value = text(o.values ?? o.value ?? o.field_value ?? o.fieldValue ?? o.answer);
         if (label && value !== undefined) {
           if (!into.has(keyOf(label)) && (!refsOnly || FIELDS.listingRef.includes(keyOf(label)))) into.set(keyOf(label), value);

@@ -16,6 +16,8 @@
 	import common
 	@www host www.{$WEB_DOMAIN}
 	redir @www https://{$WEB_DOMAIN}{uri} permanent
+	# The same address answers in HTML or, for AI agents asking for text/markdown, in markdown.
+	header +Vary Accept
 	reverse_proxy web:3000
 }
 

@@ -39,6 +39,15 @@ export default async function AreaPage({ params }: { params: Params }) {
   return (
     <main>
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbLd(crumbs))} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'Place',
+        name,
+        description: guide.excerpt ?? undefined,
+        url: abs(`/areas/${guide.slug}`),
+        containedInPlace: { '@type': 'City', name: 'Dubai', addressCountry: 'AE' },
+        ...(Number.isFinite(lat) && Number.isFinite(lng) && area?.latitude ? { geo: { '@type': 'GeoCoordinates', latitude: lat, longitude: lng } } : {}),
+      })} />
       <section className="hero short">
         <Photo src={guide.coverImage ?? '/placeholder/hero.svg'} fetchPriority="high" />
         <div className="wrap">

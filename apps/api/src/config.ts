@@ -85,4 +85,15 @@ export const config = {
   get metaGraphVersion() {
     return process.env.META_GRAPH_VERSION ?? 'v21.0';
   },
+  /**
+   * Property Finder's Enterprise API. Its documentation is only shared with partners, so the paths are
+   * settings: check them against the docs Property Finder gives you before turning the connection on.
+   */
+  get propertyFinder() {
+    return {
+      baseUrl: (process.env.PF_API_URL ?? 'https://atlas.propertyfinder.com/v1').replace(/\/+$/, ''),
+      tokenPath: process.env.PF_TOKEN_PATH ?? '/auth/token',
+      leadPath: process.env.PF_LEAD_PATH ?? '/leads/{id}',
+    };
+  },
 };

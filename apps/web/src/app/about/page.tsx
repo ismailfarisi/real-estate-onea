@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Body } from '@/components/entry';
 import { getSite, pub, type Entry } from '@/lib/api';
 import { Photo } from '@/components/photo';
+import { jsonLd } from '@/lib/seo';
 
 export const revalidate = 60;
 
@@ -57,6 +58,11 @@ export default async function AboutPage() {
 
       {faqs?.length ? (
         <section className="band">
+          <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.title, acceptedAnswer: { '@type': 'Answer', text: f.body ?? '' } })),
+          })} />
           <div className="wrap" style={{ maxWidth: 820 }}>
             <p className="eyebrow"><span className="n">04</span>Questions</p>
             <h2 className="display">Questions People Ask Us.</h2>

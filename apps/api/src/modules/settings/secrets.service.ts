@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SECRET_KEYS, type SecretKey, type SecretStatus } from '@re/shared';
+import { SECRET_KEYS, SECRET_KEYS_NO_ENDING, type SecretKey, type SecretStatus } from '@re/shared';
 import { eq } from 'drizzle-orm';
 import { AuditService } from '../../common/audit.service.js';
 import { decryptSecret, encryptSecret, newInboundKey } from '../../common/secrets.js';
@@ -41,7 +41,7 @@ export class SecretsService {
   async status(tenantId: string): Promise<SecretStatus> {
     const all = await this.all(tenantId);
     // The inbound key goes into the portal's settings by hand, so its ending helps match it up.
-    return Object.fromEntries(SECRET_KEYS.map((k) => [k, { set: !!all[k], last4: all[k] && k !== 'metaAppSecret' ? all[k]!.slice(-4) : null }])) as SecretStatus;
+    return Object.fromEntries(SECRET_KEYS.map((k) => [k, { set: !!all[k], last4: all[k] && !SECRET_KEYS_NO_ENDING.includes(k) ? all[k]!.slice(-4) : null }])) as SecretStatus;
   }
 
   /** Sets keys; an empty value removes one. */

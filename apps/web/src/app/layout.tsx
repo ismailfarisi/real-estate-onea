@@ -10,6 +10,7 @@ import { SavedLink } from '@/components/listing-actions';
 import { Wordmark } from '@/components/wordmark';
 import { digits } from '@/components/home-card';
 import { CookieChoice, Tracking } from '@/components/tracking';
+import { AgentTools } from '@/components/agent-tools';
 import { getSite } from '@/lib/api';
 import { abs, jsonLd, SITE_URL } from '@/lib/seo';
 
@@ -60,6 +61,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" className={sans.variable}>
       <body>
         <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(org)} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name,
+          url: SITE_URL,
+          publisher: { '@type': 'RealEstateAgent', name, url: SITE_URL },
+          potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${SITE_URL}/search?q={search_term_string}` }, 'query-input': 'required name=search_term_string' },
+        })} />
+        <AgentTools />
         <a className="visually-hidden" href="#main">Skip to content</a>
         <header className="top">
           <div className="wrap">

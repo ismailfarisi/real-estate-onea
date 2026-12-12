@@ -1,12 +1,12 @@
 import type { MetadataRoute } from 'next';
-import { getFacets, pub, type Entry } from '@/lib/api';
+import { getFacets, pub, type AgentCard, type Entry } from '@/lib/api';
 import { abs, searchPath, type Purpose } from '@/lib/seo';
 
 export const revalidate = 3600;
 
-/** Every page worth finding: static pages, each search page that has homes, each listing, project, area guide and article. */
+/** Every page worth finding: static pages, each search page that has homes, each listing, project, area guide, article and advisor. */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [facets, guides, posts] = await Promise.all([getFacets(), pub<Entry[]>('/content/area_guide'), pub<Entry[]>('/content/blog')]);
+  const [facets, guides, posts, agents] = await Promise.all([getFacets(), pub<Entry[]>('/content/area_guide'), pub<Entry[]>('/content/blog'), pub<AgentCard[]>('/agents')]);
   const out: MetadataRoute.Sitemap = ['/', '/buy', '/rent', '/off-plan', '/projects', '/sell', '/areas', '/agents', '/about', '/contact', '/blog'].map((p) => ({
     url: abs(p), changeFrequency: 'daily', priority: p === '/' ? 1 : 0.8,
   }));
@@ -25,5 +25,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const p of facets?.projects ?? []) out.push({ url: abs(`/projects/${p.slug}`), lastModified: new Date(p.updatedAt), changeFrequency: 'weekly', priority: 0.7 });
   for (const g of guides ?? []) out.push({ url: abs(`/areas/${g.slug}`), lastModified: new Date(g.publishedAt), changeFrequency: 'monthly', priority: 0.6 });
   for (const b of posts ?? []) out.push({ url: abs(`/blog/${b.slug}`), lastModified: new Date(b.publishedAt), changeFrequency: 'monthly', priority: 0.5 });
+  for (const a of agents ?? []) out.push({ url: abs(`/agents/${a.slug}`), changeFrequency: 'weekly', priority: 0.4 });
   return out;
 }

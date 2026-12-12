@@ -66,6 +66,14 @@ Set `ALERT_WEBHOOK_URL` to a Slack incoming webhook or a Discord webhook. These 
 - the site not answering, from outside the server: set the repository variable `UPTIME_URLS`
   and the secret `ALERT_WEBHOOK_URL` on GitHub (see `.github/workflows/uptime.yml`).
 
+## Portal lead emails
+
+`email-worker.js` is a Cloudflare Email Worker that passes Property Finder, Bayut and Dubizzle lead
+emails to the API. The steps are at the top of the file: route an address such as
+`leads@yourbrokerage.ae` to the worker, set `CRM_URL` and `CRM_KEY`, then add that address as a
+lead notification email in each portal. Postmark or Mailgun inbound can post to the same address
+(`/inbound/<brokerage>/email?key=…`) instead.
+
 ## Logs
 
 Every service logs JSON lines to Docker: `docker compose -f deploy/docker-compose.prod.yml logs -f api`.

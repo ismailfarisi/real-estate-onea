@@ -159,7 +159,14 @@ export default async function SettingsPage() {
             ))}
             <dt>Meta lead ads webhook</dt>
             <dd className="code">{base}/inbound/{slug}/meta</dd>
+            <dt>Property Finder Enterprise API webhook</dt>
+            <dd className="code">{base}/inbound/{slug}/property-finder</dd>
+            <dt>Portal lead emails</dt>
+            <dd className="code">{base}/inbound/{slug}/email?key=YOUR_KEY</dd>
           </dl>
+          <p className="wide muted" style={{ fontSize: 'var(--text-sm)' }}>
+            Property Finder: ask your account manager for Enterprise API access, save the key, secret and webhook secret above, and subscribe the webhook address to lead events. Bayut and Dubizzle: their Push API token comes from Bayut Pro settings, and the account manager shares the delivery details. Until then, send each portal&apos;s lead notification emails to a mail address that forwards here (the deploy folder has a Cloudflare email worker for this), and each one becomes a lead.
+          </p>
           <p className="wide muted" style={{ fontSize: 'var(--text-sm)' }}>
             {secrets.inboundKey?.set ? `A key is set (ends ${secrets.inboundKey.last4}).` : 'No key yet, so these addresses refuse every lead until you make one.'} The Meta webhook uses the verify token, app secret and page token saved above instead of this key.
           </p>
@@ -235,4 +242,7 @@ const SECRET_WORDS: Record<(typeof TYPED_SECRET_KEYS)[number], { label: string; 
   metaVerifyToken: { label: 'Meta webhook verify token', hint: 'Any phrase you choose; type the same one in the app’s webhook setup.' },
   metaPageToken: { label: 'Meta page access token', hint: 'For lead ads: a long-lived token for the Facebook page with leads_retrieval.' },
   tiktokAccessToken: { label: 'TikTok Events API token', hint: 'TikTok Events Manager, your pixel, Settings, Generate access token.' },
+  pfApiKey: { label: 'Property Finder API key', hint: 'Enterprise API key from your Property Finder account manager (PF Expert).' },
+  pfApiSecret: { label: 'Property Finder API secret', hint: 'Comes with the API key. Used to fetch full lead details.' },
+  pfWebhookSecret: { label: 'Property Finder webhook secret', hint: 'The secret you set when subscribing our webhook to lead events.' },
 };

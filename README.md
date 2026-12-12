@@ -114,7 +114,22 @@ Two more public forms become leads the same way, with the same limits and honeyp
 - **Photos** go through Next's image optimiser, so a phone downloads a small AVIF or WebP copy instead of the full photo. Files in `/public`, the media address (`MEDIA_PUBLIC_URL`), the bucket address (`S3_PUBLIC_URL`) and any host in `IMAGE_HOSTS` are resized; anything else is shown as it is. Media served from this machine (local development) is resized only with `IMAGE_ALLOW_LOCAL=1`.
 - **Off-plan projects** are edited in the admin panel with structured fields: developer, handover, starting price, payment plan steps (they must add up to 100%), unit types, brochure, gallery, floor plans and video.
 - **`/sell`** is a three-step valuation request.
-- **`/sitemap.xml`** lists the static pages, every search page that has homes, and each listing, project, area guide and article. `/robots.txt` points to it.
+- **`/sitemap.xml`** lists the static pages, every search page that has homes, and each listing, project, area guide, article and advisor. `/robots.txt` points to it.
+
+### Ready for AI agents
+
+Built to Cloudflare's agent readiness checks (isitagentready.com):
+
+- **`/robots.txt`** has a `Content-Signal` line (search, ai-input, ai-train) and its own group for AI search crawlers, assistants fetching a page for a person, and AI training crawlers. Set `AI_SEARCH`, `AI_INPUT` and `AI_TRAIN` (yes or no) on the website; the defaults allow AI search and answers and refuse training.
+- **Markdown copies of every page:** add `.md` to any address (`/properties/x.md`, `/buy/villas.md?minBeds=4`, `/index.md` for the home page), or ask for the page with `Accept: text/markdown`. `src/proxy.ts` sends both to `app/md`, which answers with `text/markdown`, an `x-markdown-tokens` count and a canonical link to the HTML page.
+- **`/llms.txt`** lists the main pages, searches, areas and projects as markdown links.
+- **Link headers** on every page point to `/llms.txt`, `/.well-known/api-catalog`, `/openapi.json` and the page's markdown copy. Caddy adds `Vary: Accept`.
+- **`/api/listings`** is a read-only JSON search (the same filters as the search pages, 24 homes a page at most), described by **`/openapi.json`** and listed in **`/.well-known/api-catalog`** (RFC 9727).
+- **`/.well-known/agent-skills/index.json`** publishes one skill, `search-homes`, with its SHA-256 digest.
+- **WebMCP:** in browsers that support `navigator.modelContext`, the site registers a read-only `search_homes` tool.
+- **Structured data:** `RealEstateAgent` and `WebSite` on every page, `RealEstateListing`, `Residence`, `ItemList`, breadcrumbs, `Place` on area guides, `RealEstateAgent` on advisor pages, `BlogPosting` and `FAQPage`.
+
+Only behind Cloudflare: automatic Markdown for Agents, AI Crawl Control and managed robots.txt, pay per crawl, Web Bot Auth checks of signed agents, and DNS-AID. There is no MCP server card or OAuth discovery, since the site has no sign-in for agents.
 
 ### Uploads
 
@@ -154,7 +169,7 @@ Both frontends follow the [Impeccable](https://github.com/pbakaus/impeccable) de
 ```bash
 pnpm test                                   # unit tests only
 TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/realestate_test REQUIRE_DB=1 pnpm test
-                                            # the full suite against a real Postgres (337 tests)
+                                            # the full suite against a real Postgres (351 tests)
 ```
 
 With `REQUIRE_DB=1` a missing database fails the run instead of skipping the integration tests, so they can't be skipped by accident. CI (`.github/workflows/ci.yml`) runs typecheck, the full suite against Postgres 16, and a build of all three apps on every push and pull request.
@@ -175,7 +190,11 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 
 ### Leads coming in from portals and ad lead forms
 
-`POST /inbound/{brokerage}/leads/{source}` takes leads from `property_finder`, `bayut`, `dubizzle`, `meta_ads` or `tiktok_ads`. It needs the brokerage's inbound key (made in Settings, Lead sources) as `?key=`, an `x-api-key` header or a bearer token. The body is one lead or up to 50; flat fields, nested `contact`/`property` objects and label/value arrays are all read. A `reference` that matches a listing sends the lead to that listing's agent, and each portal's own lead ID makes a resend harmless. Property Finder's own webhooks only send lead IDs, and Bayut and Dubizzle have no public lead API, so in practice their account managers or a lead tool (Zapier, PropBridge and the like) post here.
+`POST /inbound/{brokerage}/leads/{source}` takes leads from `property_finder`, `bayut`, `dubizzle`, `meta_ads` or `tiktok_ads`. It needs the brokerage's inbound key (made in Settings, Lead sources) as `?key=`, an `x-api-key` header or a bearer token. The body is one lead or up to 50; flat fields, nested `contact`/`property` objects and label/value arrays are all read. A `reference` that matches a listing sends the lead to that listing's agent, and each portal's own lead ID makes a resend harmless. Three more ways in, from most to least reliable:
+
+- **Property Finder Enterprise API** (`POST /inbound/{brokerage}/property-finder`). The brokerage's Property Finder account manager provisions an API key and secret (PF Expert); save them with the webhook secret in Settings, then subscribe this address to `lead.created`, `lead.updated` and `lead.assigned`. Each delivery is checked against the `X-Signature` HMAC of the raw body; when an event carries only the lead ID, the lead is fetched with the key. The token and lead paths are set by `PF_API_URL`, `PF_TOKEN_PATH` and `PF_LEAD_PATH` and should be checked against the docs PF shares, which aren't public.
+- **Bayut and Dubizzle Push API.** One token from Bayut Pro settings covers both portals (calls with recordings, WhatsApp, story and project leads). The delivery format isn't public, so ask the account manager for it; until then a lead tool can post to `/leads/bayut` or `/leads/dubizzle`.
+- **Portal lead emails** (`POST /inbound/{brokerage}/email`, with the inbound key). Every portal can email new leads; point those emails at an address handled by `deploy/email-worker.js` (Cloudflare Email Routing), or by Postmark or Mailgun inbound, which post here. The sender's domain picks the portal; name, phone, email, reference and lead ID are read from label/value lines or HTML tables. Other mail is acknowledged and dropped. It's a few minutes slower and breaks if a portal changes its email layout, which raises an alert.
 
 Meta lead ads post to `/inbound/{brokerage}/meta` directly: Meta checks the address with the verify token, every delivery is checked against the app secret, and the lead's answers are fetched with the page token.
 

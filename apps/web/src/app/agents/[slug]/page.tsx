@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { EnquiryForm } from '@/components/enquiry';
 import { Homes, initials } from '@/components/home-card';
 import { pub, type Card } from '@/lib/api';
+import { abs, jsonLd, SITE_URL } from '@/lib/seo';
 
 interface Agent { name: string; slug: string; photoUrl: string | null; languages: string[]; brn: string | null; bio: string | null; phone: string | null; email: string | null; listings: Card[] }
 
@@ -17,6 +18,20 @@ export default async function AgentPage({ params }: { params: Promise<{ slug: st
   if (!a) notFound();
   return (
     <main>
+      <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'RealEstateAgent',
+        name: a.name,
+        url: abs(`/agents/${a.slug}`),
+        ...(a.photoUrl ? { image: abs(a.photoUrl) } : {}),
+        ...(a.phone ? { telephone: a.phone } : {}),
+        ...(a.email ? { email: a.email } : {}),
+        ...(a.bio ? { description: a.bio } : {}),
+        knowsLanguage: a.languages,
+        ...(a.brn ? { identifier: { '@type': 'PropertyValue', name: 'BRN', value: a.brn } } : {}),
+        parentOrganization: { '@type': 'RealEstateAgent', url: SITE_URL },
+        areaServed: { '@type': 'City', name: 'Dubai' },
+      })} />
       <div className="wrap detail page-top">
         <div>
           <p className="eyebrow"><Link href="/agents">Our team</Link></p>

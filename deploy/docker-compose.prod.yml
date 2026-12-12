@@ -34,6 +34,9 @@ x-api-env: &api-env
   # Encrypts each brokerage's ad-platform and lead-source keys in the database
   SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
   META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v21.0}
+  PF_API_URL: ${PF_API_URL:-https://atlas.propertyfinder.com/v1}
+  PF_TOKEN_PATH: ${PF_TOKEN_PATH:-/auth/token}
+  PF_LEAD_PATH: ${PF_LEAD_PATH:-/leads/{id}}
 
 services:
   postgres:
@@ -85,6 +88,9 @@ services:
       SITE_API_KEY: ${SITE_API_KEY:?set SITE_API_KEY}
       TENANT_SLUG: ${TENANT_SLUG:?set TENANT_SLUG}
       SITE_URL: https://${WEB_DOMAIN}
+      AI_SEARCH: ${AI_SEARCH:-yes}
+      AI_INPUT: ${AI_INPUT:-yes}
+      AI_TRAIN: ${AI_TRAIN:-no}
       WEB_URL: https://${WEB_DOMAIN}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_ATTRIBUTION: ${MAP_ATTRIBUTION:-}

@@ -18,6 +18,9 @@ export class SecretsDto {
   @Token() metaVerifyToken?: string;
   @Token() metaPageToken?: string;
   @Token() tiktokAccessToken?: string;
+  @Token() pfApiKey?: string;
+  @Token() pfApiSecret?: string;
+  @Token() pfWebhookSecret?: string;
 }
 
 @Controller('settings')
