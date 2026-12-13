@@ -11,7 +11,7 @@ import { LeadBoard } from './board';
 import { LeadTable } from './table';
 import type { BoardColumn, LeadCard } from './types';
 
-type Query = { q?: string; stageId?: string; agentId?: string; source?: string; overdue?: string; followUp?: string; view?: string; page?: string };
+type Query = { q?: string; stageId?: string; agentId?: string; source?: string; overdue?: string; followUp?: string; view?: string; page?: string; add?: string };
 
 const FOLLOW_UP_LABELS: Record<(typeof FOLLOW_UP_VIEWS)[number], string> = { due: 'Follow-ups due or missed', today: 'Follow-ups due today', overdue: 'Missed follow-ups' };
 
@@ -116,7 +116,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       <div className="split section">
         {can(session, 'leads.create') ? (
           <section className="panel">
-            <details className="disclose">
+            <details className="disclose" id="add-lead" open={sp.add === '1'}>
               <summary>Add a lead by hand</summary>
               <ActionForm action={createLead} className="form cols">
                 <Field label="Name"><input name="name" required maxLength={LIMITS.personName} /></Field>
