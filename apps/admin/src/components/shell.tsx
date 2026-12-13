@@ -51,7 +51,8 @@ export function Shell({ org, user, groups, tabs, newItems, unread, collapsed: co
     if (!drawer) return;
     const before = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    side.current?.querySelector<HTMLElement>('a, button, input')?.focus();
+    // The current page's link, not the search box, which would open the phone keyboard.
+    side.current?.querySelector<HTMLElement>(".nav a[aria-current='page'], .nav a")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeDrawer();
     };
