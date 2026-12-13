@@ -4,6 +4,10 @@
  *
  *   pnpm db:seed            # adds the demo brokerage if it isn't there
  *   pnpm db:seed --reset    # deletes and recreates it
+ *   node dist/database/seed.js --slug onea --reset   # the same sample data under another brokerage
+ *
+ * Under any slug but "demo" the users get a random password (printed once, or --password <it>),
+ * since that brokerage may be on a public server.
  *
  * Leads go through the real LeadsService so they are routed by the same rules as live traffic.
  */
@@ -12,7 +16,9 @@ import { NestFactory } from '@nestjs/core';
 import { DEFAULT_STAGES } from '@re/shared';
 import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
+import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import type { Actor } from '../common/actor.js';
 import { slugify } from '../common/util.js';
 import { DB, type Db } from './database.module.js';
@@ -21,7 +27,28 @@ import { areas, contentEntries, leadStages, listings, teams, tenants, users } fr
 
 export const DEMO_PASSWORD = 'ChangeMe-2026!';
 
-export async function seed({ reset = false, quiet = false } = {}) {
+/** Sample photos in apps/web/public/demo (generated, no real properties). */
+const photo = (name: string) => `/demo/${name}.jpg`;
+const LISTING_PHOTOS: Record<number, string[]> = {
+  1: ['marina-living', 'marina-bedroom', 'kitchen', 'bathroom'],
+  2: ['marina-bedroom', 'marina-living', 'kitchen'],
+  3: ['palm-villa', 'pool', 'kitchen', 'bathroom'],
+  4: ['jbr-balcony', 'marina-living', 'marina-bedroom', 'bathroom'],
+  5: ['downtown-living', 'kitchen', 'bathroom', 'pool'],
+  6: ['office'],
+  7: ['townhouse', 'kitchen', 'marina-bedroom', 'bathroom'],
+  8: ['studio', 'pool', 'bathroom'],
+  9: ['tower-render', 'pool', 'kitchen'],
+  10: ['downtown-living', 'pool', 'kitchen', 'bathroom'],
+  11: ['villas-render', 'kitchen', 'bathroom'],
+  12: ['marina-living', 'kitchen', 'marina-bedroom', 'bathroom'],
+  13: ['marina-living', 'jbr-balcony', 'marina-bedroom'],
+  14: ['marina-bedroom', 'marina-living', 'kitchen'],
+};
+
+export async function seed({ reset = false, quiet = false, slug = 'demo', password }: { reset?: boolean; quiet?: boolean; slug?: string; password?: string } = {}) {
+  const mailDomain = `${slug}.test`;
+  const userPassword = password ?? (slug === 'demo' ? DEMO_PASSWORD : randomBytes(15).toString('base64url'));
   process.env.JOBS_ENABLED = 'false';
   await runMigrations();
   const { AppModule } = await import('../app.module.js');
@@ -32,9 +59,9 @@ export async function seed({ reset = false, quiet = false } = {}) {
   const log = (...a: unknown[]) => !quiet && console.log(...a);
 
   try {
-    const [existing] = await db.select().from(tenants).where(eq(tenants.slug, 'demo'));
+    const [existing] = await db.select().from(tenants).where(eq(tenants.slug, slug));
     if (existing && !reset) {
-      log('Demo brokerage already exists (use --reset to recreate).');
+      log(`Brokerage "${slug}" already exists (use --reset to recreate).`);
       return;
     }
     if (existing) await db.delete(tenants).where(eq(tenants.id, existing.id));
@@ -45,7 +72,7 @@ export async function seed({ reset = false, quiet = false } = {}) {
         // ONEA's public name, lines and office address come from oneaproperties.com.
         // Phone, email, WhatsApp and the RERA ORN are placeholders until ONEA confirms them.
         name: 'ONEA Properties',
-        slug: 'demo',
+        slug,
         profile: {
           tagline: 'The Art Of The Right Move.',
           descriptor: 'Dubai Real Estate Advisory',
@@ -62,7 +89,7 @@ export async function seed({ reset = false, quiet = false } = {}) {
 
     await db.insert(leadStages).values(DEFAULT_STAGES.map((s, i) => ({ tenantId, name: s.name, category: s.category, position: i, isDefault: i === 0 || s.category !== 'open' })));
 
-    const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+    const passwordHash = await bcrypt.hash(userPassword, 10);
     const mk = (name: string, email: string, role: (typeof users.$inferInsert)['role'], extra: Partial<typeof users.$inferInsert> = {}) => ({
       tenantId, name, email, role, passwordHash, slug: slugify(name), phone: '+971 50 000 00' + String(Math.floor(Math.random() * 90) + 10), ...extra,
     });
@@ -70,12 +97,12 @@ export async function seed({ reset = false, quiet = false } = {}) {
     const [owner, admin, tlMarina, tlDowntown, coordinator, marketing] = await db
       .insert(users)
       .values([
-        mk('Omar Haddad', 'owner@demo.test', 'owner'),
-        mk('Aisha Rahman', 'admin@demo.test', 'admin'),
-        mk('Daniel Costa', 'tl.marina@demo.test', 'team_leader', { brn: 'BRN-10021', publicProfile: true, languages: ['English', 'Portuguese'] }),
-        mk('Priya Nair', 'tl.downtown@demo.test', 'team_leader', { brn: 'BRN-10022', publicProfile: true, languages: ['English', 'Hindi', 'Malayalam'] }),
-        mk('Lena Fischer', 'listings@demo.test', 'listing_coordinator'),
-        mk('Yousef Saleh', 'marketing@demo.test', 'marketing'),
+        mk('Omar Haddad', `owner@${mailDomain}`, 'owner'),
+        mk('Aisha Rahman', `admin@${mailDomain}`, 'admin'),
+        mk('Daniel Costa', `tl.marina@${mailDomain}`, 'team_leader', { brn: 'BRN-10021', publicProfile: true, languages: ['English', 'Portuguese'] }),
+        mk('Priya Nair', `tl.downtown@${mailDomain}`, 'team_leader', { brn: 'BRN-10022', publicProfile: true, languages: ['English', 'Hindi', 'Malayalam'] }),
+        mk('Lena Fischer', `listings@${mailDomain}`, 'listing_coordinator'),
+        mk('Yousef Saleh', `marketing@${mailDomain}`, 'marketing'),
       ])
       .returning();
 
@@ -92,12 +119,12 @@ export async function seed({ reset = false, quiet = false } = {}) {
     const agentRows = await db
       .insert(users)
       .values([
-        mk('Sara Khalil', 'sara@demo.test', 'agent', { teamId: marina.id, brn: 'BRN-20031', publicProfile: true, languages: ['English', 'Arabic'] }),
-        mk('James Whitaker', 'james@demo.test', 'agent', { teamId: marina.id, brn: 'BRN-20032', publicProfile: true, languages: ['English'] }),
-        mk('Mei Lin', 'mei@demo.test', 'agent', { teamId: marina.id, brn: 'BRN-20033', publicProfile: true, languages: ['English', 'Mandarin'] }),
-        mk('Rahul Menon', 'rahul@demo.test', 'agent', { teamId: downtown.id, brn: 'BRN-20034', publicProfile: true, languages: ['English', 'Hindi'] }),
-        mk('Fatima Zahra', 'fatima@demo.test', 'agent', { teamId: downtown.id, brn: 'BRN-20035', publicProfile: true, languages: ['English', 'Arabic', 'French'] }),
-        mk('Ivan Petrov', 'ivan@demo.test', 'agent', { teamId: downtown.id, brn: 'BRN-20036', publicProfile: true, languages: ['English', 'Russian'] }),
+        mk('Sara Khalil', `sara@${mailDomain}`, 'agent', { teamId: marina.id, brn: 'BRN-20031', publicProfile: true, languages: ['English', 'Arabic'] }),
+        mk('James Whitaker', `james@${mailDomain}`, 'agent', { teamId: marina.id, brn: 'BRN-20032', publicProfile: true, languages: ['English'] }),
+        mk('Mei Lin', `mei@${mailDomain}`, 'agent', { teamId: marina.id, brn: 'BRN-20033', publicProfile: true, languages: ['English', 'Mandarin'] }),
+        mk('Rahul Menon', `rahul@${mailDomain}`, 'agent', { teamId: downtown.id, brn: 'BRN-20034', publicProfile: true, languages: ['English', 'Hindi'] }),
+        mk('Fatima Zahra', `fatima@${mailDomain}`, 'agent', { teamId: downtown.id, brn: 'BRN-20035', publicProfile: true, languages: ['English', 'Arabic', 'French'] }),
+        mk('Ivan Petrov', `ivan@${mailDomain}`, 'agent', { teamId: downtown.id, brn: 'BRN-20036', publicProfile: true, languages: ['English', 'Russian'] }),
       ])
       .returning();
 
@@ -135,7 +162,7 @@ export async function seed({ reset = false, quiet = false } = {}) {
         sizeSqft, areaId: area(areaSlug), community: areaRows.find((a) => a.slug === areaSlug)!.name, agentId, createdById: agentId, status,
         rentFrequency: purpose === 'rent' ? 'yearly' : null,
         description: `${title}. Bright, well kept and close to everything ${areaRows.find((a) => a.slug === areaSlug)!.name} has to offer. Viewings by appointment.`,
-        images: [0, 2, 4, 1].map((k) => `/placeholder/${((i + k) % 6) + 1}.svg`),
+        images: (LISTING_PHOTOS[i] ?? ['marina-living']).map(photo),
         floorPlans: ['/placeholder/floor-plan.svg'],
         // Spread the pins a little around the area's centre.
         latitude: (Number(areaRows.find((a) => a.slug === areaSlug)!.latitude) + ((i % 5) - 2) * 0.0021).toFixed(6),
@@ -238,9 +265,9 @@ export async function seed({ reset = false, quiet = false } = {}) {
     // ─── Website content ───────────────────────────────────────
     const now = new Date();
     await db.insert(contentEntries).values([
-      { tenantId, type: 'banner', slug: 'home-hero', title: 'The Art Of The Right Move.', excerpt: 'Dubai real estate advisory for buying, selling, renting and off-plan.', status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
+      { tenantId, type: 'banner', slug: 'home-hero', coverImage: photo('hero'), title: 'The Art Of The Right Move.', excerpt: 'Dubai real estate advisory for buying, selling, renting and off-plan.', status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
       {
-        tenantId, type: 'page', slug: 'about', title: 'About ONEA', status: 'published', publishedAt: now,
+        tenantId, type: 'page', slug: 'about', title: 'About ONEA', status: 'published', publishedAt: now, coverImage: photo('hero'),
         excerpt: 'Dubai real estate advisory: honest advice, the client first, full transparency, selective by design.',
         // ONEA's website doesn't publish its founding story, founders or figures. These lines stay
         // marked as placeholders until ONEA supplies the real text.
@@ -248,10 +275,10 @@ export async function seed({ reset = false, quiet = false } = {}) {
         data: { placeholders: ['founding', 'founders', 'figures'] },
       },
       { tenantId, type: 'blog', slug: 'buying-in-dubai-first-steps', title: 'Buying in Dubai: the first five steps', excerpt: 'From mortgage pre-approval to the transfer day, what happens and when.', body: '## 1. Get pre-approved\nKnow your budget before you view.\n\n## 2. Pick your areas\nCommute, schools and service charges matter more than the view.\n\n## 3. View and offer\nYour agent drafts the offer and the Form F.\n\n## 4. Deposit and NOC\nA 10% deposit is usual; the developer issues the NOC.\n\n## 5. Transfer\nAt the trustee office, with the DLD fee paid.', status: 'published', publishedAt: now, authorId: marketing.id },
-      { tenantId, type: 'area_guide', slug: 'dubai-marina', title: 'Living in Dubai Marina', excerpt: 'Waterfront towers, the tram, and the beach a short walk away.', body: 'Dubai Marina suits people who want to walk to the water, cafés and the beach.\n\nExpect busier weekends and higher rents along the promenade.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-marina' } },
-      { tenantId, type: 'area_guide', slug: 'dubai-hills-estate', title: 'Living in Dubai Hills Estate', excerpt: 'Parks, schools and family villas close to the city.', body: 'A green, planned community with a large park, a mall and well-rated schools.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-hills-estate' } },
+      { tenantId, type: 'area_guide', slug: 'dubai-marina', coverImage: photo('jbr-balcony'), title: 'Living in Dubai Marina', excerpt: 'Waterfront towers, the tram, and the beach a short walk away.', body: 'Dubai Marina suits people who want to walk to the water, cafés and the beach.\n\nExpect busier weekends and higher rents along the promenade.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-marina' } },
+      { tenantId, type: 'area_guide', slug: 'dubai-hills-estate', coverImage: photo('townhouse'), title: 'Living in Dubai Hills Estate', excerpt: 'Parks, schools and family villas close to the city.', body: 'A green, planned community with a large park, a mall and well-rated schools.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-hills-estate' } },
       {
-        tenantId, type: 'project', slug: 'example-canal-residences', title: 'Canal Residences', status: 'published', publishedAt: now, coverImage: '/placeholder/3.svg',
+        tenantId, type: 'project', slug: 'example-canal-residences', title: 'Canal Residences', status: 'published', publishedAt: now, coverImage: photo('tower-render'),
         excerpt: 'Off-plan one to three bedroom homes on the canal, handover 2028.',
         body: 'A sample project to show how project pages look. Replace it with a real launch.\n\n## The location\nOn the water in Business Bay, a short drive from Downtown.',
         data: {
@@ -267,13 +294,13 @@ export async function seed({ reset = false, quiet = false } = {}) {
             { type: 'apartment', bedrooms: 3, sizeFrom: 1_650, sizeTo: 1_900, priceFrom: 2_750_000 },
           ],
           brochureUrl: '/placeholder/brochure.pdf',
-          images: ['/placeholder/3.svg', '/placeholder/5.svg', '/placeholder/1.svg'],
+          images: ['tower-render', 'pool', 'kitchen'].map(photo),
           floorPlans: ['/placeholder/floor-plan.svg'],
           amenities: ['Infinity pool', 'Gym', 'Kids’ play area', 'Canal walk'],
         },
       },
       {
-        tenantId, type: 'project', slug: 'example-hills-villas', title: 'Hillside Villas', status: 'published', publishedAt: now, coverImage: '/placeholder/6.svg',
+        tenantId, type: 'project', slug: 'example-hills-villas', title: 'Hillside Villas', status: 'published', publishedAt: now, coverImage: photo('villas-render'),
         excerpt: 'Sample off-plan four and five bedroom villas by the park, handover 2029.',
         body: 'A second sample project. Replace it with a real launch.',
         data: {
@@ -288,23 +315,24 @@ export async function seed({ reset = false, quiet = false } = {}) {
             { type: 'villa', bedrooms: 5, sizeFrom: 5_200, sizeTo: 5_800, priceFrom: 7_300_000 },
           ],
           brochureUrl: '/placeholder/brochure.pdf',
-          images: ['/placeholder/6.svg', '/placeholder/2.svg'],
+          images: ['villas-render', 'townhouse', 'kitchen'].map(photo),
         },
       },
       { tenantId, type: 'testimonial', slug: 'chloe', title: 'Chloe M.', body: 'Sara found us a flat within a week and handled everything with the landlord.', status: 'published', publishedAt: now },
       { tenantId, type: 'faq', slug: 'fees', title: 'What fees should I expect when renting?', body: 'Usually a 5% agency fee, a security deposit of 5% (unfurnished) and Ejari registration.', status: 'published', publishedAt: now },
     ]);
 
-    log('\nSeeded brokerage "demo". Sign in to the admin panel with brokerage "demo" and:');
+    log(`\nSeeded brokerage "${slug}". Sign in to the admin panel with brokerage "${slug}" and:`);
     for (const u of [owner, admin, tlMarina, tlDowntown, coordinator, marketing, sara]) log(`  ${u.role.padEnd(20)} ${u.email}`);
-    log(`  password for all:    ${DEMO_PASSWORD}\n`);
+    log(`  password for all:    ${userPassword}${password || slug === 'demo' ? '' : '  (shown once)'}\n`);
   } finally {
     await app.close();
   }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  seed({ reset: process.argv.includes('--reset') }).catch((err) => {
+  const { values } = parseArgs({ options: { reset: { type: 'boolean' }, slug: { type: 'string' }, password: { type: 'string' } } });
+  seed({ reset: values.reset, slug: values.slug, password: values.password }).catch((err) => {
     console.error(err);
     process.exit(1);
   });

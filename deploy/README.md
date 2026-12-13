@@ -24,6 +24,31 @@ Caddy (HTTPS) and a daily backup. A 2 vCPU / 4 GB server is enough for one broke
      node dist/database/setup.js --slug onea --name "ONEA Properties" --owner-name "Owner Name" --owner-email owner@example.com
    ```
    Use the same slug as `TENANT_SLUG`. Never run `seed.js` in production: it creates the demo brokerage.
+   For a demo server only, `node dist/database/seed.js --slug <TENANT_SLUG> --reset` replaces that brokerage
+   with sample data (staff, listings with the photos in `apps/web/public/demo`, leads, deals, website content)
+   and prints a random password for the sample users once. It deletes everything already in that brokerage.
+
+## The AWS server (onea.switeaz.com)
+
+The live copy runs on one EC2 `t3.micro` (`onea-prod`, ap-south-1, AWS profile `noorluna`) with 2 GB swap.
+A Cloudflare Tunnel (`onea-prod`) carries `onea.switeaz.com`, `onea-admin.switeaz.com` and
+`onea-api.switeaz.com` to the apps, so Cloudflare does HTTPS, Caddy is off and only SSH (from one IP) is open.
+Every push to `main` deploys itself once CI passes (`.github/workflows/deploy.yml`; Actions → Deploy →
+Run workflow to redeploy). The server is too small to build the apps, so GitHub's runner builds the
+images and streams them over SSH carried by AWS Session Manager: no registry, no open port, no AWS keys
+in GitHub (the OIDC role `onea-github-deploy` can only open SSH sessions to this server, and only from `main`).
+The SSH key is the `DEPLOY_SSH_KEY` secret. `deploy/.env` and the tunnel key stay on the server.
+
+To release from your own machine instead (Docker, the AWS CLI and `~/.ssh/onea-prod.pem`):
+
+```sh
+deploy/aws/deploy.sh    # builds the images, copies them over SSH, migrates and restarts
+```
+
+On the server, run compose commands from `~/onea` with
+`-f deploy/docker-compose.prod.yml -f deploy/aws/docker-compose.aws.yml --env-file deploy/.env`.
+Direct SSH is open only to one IP; if yours changes, allow it in the `onea-prod` security group or use
+`aws ssm start-session --target i-03bb08c0ff24c0aa8 --profile noorluna --region ap-south-1`.
 
 ## Releasing a new version
 

@@ -1,0 +1,13 @@
+# Cloudflare Tunnel "onea-prod". DNS: each hostname is a CNAME to <tunnel id>.cfargotunnel.com
+# (cloudflared tunnel route dns onea-prod <hostname>). tunnel.json is the tunnel's secret; it's
+# copied to the server by deploy.sh and never committed.
+tunnel: 624537ac-8c2e-448e-9b36-f80110bcd674
+credentials-file: /etc/cloudflared/tunnel.json
+ingress:
+  - hostname: onea.switeaz.com
+    service: http://web:3000
+  - hostname: onea-admin.switeaz.com
+    service: http://admin:3001
+  - hostname: onea-api.switeaz.com
+    service: http://api:4000
+  - service: http_status:404
