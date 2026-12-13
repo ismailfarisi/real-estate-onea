@@ -99,6 +99,13 @@ export class DealsService {
   async update(actor: Actor, id: string, dto: UpdateDealDto) {
     const current = await this.get(actor, id);
     await this.assertManage(actor, current.splits.map((s) => s.agentId));
+    const value = dto.value ?? toNumber(current.value);
+    const commission = dto.commissionTotal ?? toNumber(current.commissionTotal);
+    if (commission > value) throw new BadRequestException('The commission can\'t be more than the deal value');
+    const commissionChanged = dto.commissionTotal !== undefined && dto.commissionTotal !== toNumber(current.commissionTotal);
+    if (commissionChanged && current.splits.some((s) => s.payoutStatus !== 'pending')) {
+      throw new BadRequestException('Some commission has already been approved or paid, so the total can\'t change now');
+    }
     const settings = await this.settings.get(actor.tenantId);
     return this.db.transaction(async (tx) => {
       const [deal] = await tx
@@ -110,8 +117,8 @@ export class DealsService {
         })
         .where(eq(deals.id, id))
         .returning();
-      if (dto.commissionTotal !== undefined) {
-        await this.writeSplits(tx, actor.tenantId, id, dto.commissionTotal, current.splits.map((s) => ({ agentId: s.agentId, sharePercent: toNumber(s.sharePercent), agentRatePercent: toNumber(s.agentRatePercent) })), settings.commission.defaultAgentSharePercent);
+      if (commissionChanged) {
+        await this.writeSplits(tx, actor.tenantId, id, commission, current.splits.map((s) => ({ agentId: s.agentId, sharePercent: toNumber(s.sharePercent), agentRatePercent: toNumber(s.agentRatePercent) })), settings.commission.defaultAgentSharePercent);
       }
       await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'deal.updated', entity: 'deal', entityId: id, data: { ...dto } }, tx);
       return deal;

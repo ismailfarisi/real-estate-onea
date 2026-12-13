@@ -5,7 +5,7 @@ import { ApiError, api } from '@/lib/api';
 import { getAgents, getAreas } from '@/lib/data';
 import { day, label } from '@/lib/format';
 import { can, getSession } from '@/lib/session';
-import { approveListing, archiveListing, rejectListing, saveListing, submitListing } from '../actions';
+import { approveListing, archiveListing, deleteListing, duplicateListing, rejectListing, restoreListing, saveListing, submitListing } from '../actions';
 import { ListingFields, type ListingValues } from '../listing-form';
 
 type Listing = ListingValues & { id: string; reference: string; status: string; agentId: string; rejectionReason: string | null; approvedAt: string | null; views: number; missingForApproval: string[]; slug: string };
@@ -94,13 +94,36 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
               </ActionForm>
             </section>
           ) : null}
-          {mayEdit && l.status !== 'archived' ? (
+          {mayEdit ? (
             <section className="panel">
-              <ActionForm action={archiveListing} confirm="Take this listing off the website and portals?">
-                <input type="hidden" name="id" value={l.id} />
-                <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Sold, rented or withdrawn? Archive it to take it off the website and portal feeds.</p>
-                <div><Submit variant="plain" small>Archive</Submit></div>
-              </ActionForm>
+              <h3>More</h3>
+              {l.status !== 'archived' ? (
+                <ActionForm action={archiveListing} confirm="Take this listing off the website and portals?">
+                  <input type="hidden" name="id" value={l.id} />
+                  <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Sold, rented or withdrawn? Archive it to take it off the website and portal feeds.</p>
+                  <div><Submit variant="plain" small>Archive</Submit></div>
+                </ActionForm>
+              ) : (
+                <ActionForm action={restoreListing}>
+                  <input type="hidden" name="id" value={l.id} />
+                  <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Back on the market? Restore it as a draft, check the details and send it for approval.</p>
+                  <div><Submit variant="plain" small>Restore as a draft</Submit></div>
+                </ActionForm>
+              )}
+              {can(session, 'listings.create') ? (
+                <ActionForm action={duplicateListing}>
+                  <input type="hidden" name="id" value={l.id} />
+                  <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>A similar unit? Copy this listing as a new draft. The permit and portals are left for you to set.</p>
+                  <div><Submit variant="plain" small>Copy as a new draft</Submit></div>
+                </ActionForm>
+              ) : null}
+              {!l.approvedAt && l.status !== 'published' ? (
+                <ActionForm action={deleteListing} confirm="Delete this draft for good? This can't be undone.">
+                  <input type="hidden" name="id" value={l.id} />
+                  <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Never went live? Delete the draft for good.</p>
+                  <div><Submit variant="danger" small>Delete draft</Submit></div>
+                </ActionForm>
+              ) : null}
             </section>
           ) : null}
         </aside>

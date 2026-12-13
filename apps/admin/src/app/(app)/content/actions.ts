@@ -65,3 +65,11 @@ export async function deleteEntry(_: FormState, fd: FormData): Promise<FormState
   if (res.error) return res;
   redirect('/content');
 }
+
+/** Publish or take down an entry straight from the list. */
+export async function setEntryStatus(_: FormState, fd: FormData): Promise<FormState> {
+  const status = str(fd, 'status') === 'published' ? 'published' : 'draft';
+  const res = await attempt(() => api(`/cms/entries/${str(fd, 'id')}`, { method: 'PATCH', body: { status } }), status === 'published' ? 'Published on the website.' : 'Taken off the website and kept as a draft.');
+  revalidatePath('/content');
+  return res;
+}

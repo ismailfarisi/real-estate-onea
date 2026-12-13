@@ -9,7 +9,7 @@ import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
 import { normalizeEmail, normalizePhone, page } from '../../common/util.js';
 import { InjectDb, type Db, type DbOrTx } from '../../database/database.module.js';
-import { leadActivities, leads, leadStages, users } from '../../database/schema.js';
+import { deals, leadActivities, leads, leadStages, users } from '../../database/schema.js';
 import { AssignmentService } from '../assignment/assignment.service.js';
 import { responseDeadline, type Decision } from '../assignment/engine.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -311,6 +311,18 @@ export class LeadsService {
       .where(eq(leads.id, id))
       .returning();
     return row;
+  }
+
+  /** Deletes a lead for good, with its activity. Leads tied to a deal are kept, so the deal's history stays whole. */
+  async remove(actor: Actor, id: string) {
+    const lead = await this.load(this.db, actor.tenantId, id);
+    const [{ n }] = await this.db.select({ n: count() }).from(deals).where(and(eq(deals.tenantId, actor.tenantId), eq(deals.leadId, id)));
+    if (n) throw new BadRequestException('A deal is recorded on this lead, so it can\'t be deleted. Mark it lost instead.');
+    await this.db.transaction(async (tx) => {
+      await tx.delete(leads).where(and(eq(leads.id, id), eq(leads.tenantId, actor.tenantId)));
+      await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'lead.deleted', entity: 'lead', entityId: id, data: { source: lead.source } }, tx);
+    });
+    return { deleted: true };
   }
 
   async changeStage(actor: Actor, id: string, stageId: string, note?: string) {

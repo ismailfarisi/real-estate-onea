@@ -62,6 +62,12 @@ export class LeadsController {
     return this.leads.update(actor, id, dto);
   }
 
+  @Delete(':id')
+  @RequirePermission('leads.delete')
+  remove(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.leads.remove(actor, id);
+  }
+
   @Post(':id/stage')
   @HttpCode(200)
   @RequirePermission('leads.update')

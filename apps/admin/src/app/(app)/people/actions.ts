@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { api } from '@/lib/api';
-import { attempt, str, type FormState } from '@/lib/actions';
+import { attempt, bool, list, str, type FormState } from '@/lib/actions';
 
 const done = (r: FormState) => {
   revalidatePath('/people');
@@ -20,7 +20,9 @@ export async function createUser(_: FormState, fd: FormData) {
 
 export async function updateUser(_: FormState, fd: FormData) {
   const teamId = str(fd, 'teamId');
-  return done(await attempt(() => api(`/users/${str(fd, 'id')}`, { method: 'PATCH', body: { role: str(fd, 'role'), teamId: teamId === 'none' ? null : teamId } }), 'Saved.'));
+  const password = str(fd, 'password');
+  const body = { name: str(fd, 'name'), phone: str(fd, 'phone'), brn: str(fd, 'brn'), role: str(fd, 'role'), teamId: teamId === 'none' ? null : teamId, password };
+  return done(await attempt(() => api(`/users/${str(fd, 'id')}`, { method: 'PATCH', body }), password ? 'Saved, with the new password. Share it with them privately.' : 'Saved.'));
 }
 
 export async function terminateUser(_: FormState, fd: FormData) {
@@ -68,4 +70,19 @@ export async function saveArea(_: FormState, fd: FormData) {
   const id = str(fd, 'id');
   const body = { name: str(fd, 'name'), teamId: str(fd, 'teamId') ?? null };
   return done(await attempt(() => api(id ? `/areas/${id}` : '/areas', { method: id ? 'PATCH' : 'POST', body }), 'Area saved.'));
+}
+
+export async function saveProfile(_: FormState, fd: FormData) {
+  const body = { bio: str(fd, 'bio') ?? '', photoUrl: str(fd, 'photoUrl'), publicProfile: bool(fd, 'publicProfile'), languages: list(fd, 'languages') };
+  const r = await attempt(() => api(`/users/${str(fd, 'id')}/profile`, { method: 'PATCH', body }), 'Website profile saved.');
+  revalidatePath('/agents');
+  return done(r);
+}
+
+export async function deleteTeam(_: FormState, fd: FormData) {
+  return done(await attempt(() => api(`/teams/${str(fd, 'id')}`, { method: 'DELETE' }), 'Team deleted.'));
+}
+
+export async function deleteArea(_: FormState, fd: FormData) {
+  return done(await attempt(() => api(`/areas/${str(fd, 'id')}`, { method: 'DELETE' }), 'Area deleted.'));
 }

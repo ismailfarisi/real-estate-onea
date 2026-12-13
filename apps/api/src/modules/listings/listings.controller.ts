@@ -1,7 +1,7 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import type { Actor } from '../../common/actor.js';
 import { CurrentActor, RequirePermission } from '../../common/decorators.js';
-import { CreateListingDto, ListingDto, ListListingsQuery, RejectDto } from './listings.dto.js';
+import { BulkListingsDto, CreateListingDto, ListingDto, ListListingsQuery, RejectDto } from './listings.dto.js';
 import { ListingsService } from './listings.service.js';
 
 @Controller('listings')
@@ -12,6 +12,13 @@ export class ListingsController {
   @RequirePermission('listings.read')
   list(@CurrentActor() actor: Actor, @Query() q: ListListingsQuery) {
     return this.listings.list(actor, q);
+  }
+
+  @Post('bulk')
+  @HttpCode(200)
+  @RequirePermission('listings.update')
+  bulk(@CurrentActor() actor: Actor, @Body() dto: BulkListingsDto) {
+    return this.listings.bulk(actor, dto);
   }
 
   @Get(':id')
@@ -58,5 +65,24 @@ export class ListingsController {
   @RequirePermission('listings.update')
   archive(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
     return this.listings.archive(actor, id);
+  }
+
+  @Post(':id/restore')
+  @HttpCode(200)
+  @RequirePermission('listings.update')
+  restore(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.listings.restore(actor, id);
+  }
+
+  @Post(':id/duplicate')
+  @RequirePermission('listings.create')
+  duplicate(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.listings.duplicate(actor, id);
+  }
+
+  @Delete(':id')
+  @RequirePermission('listings.update')
+  remove(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.listings.remove(actor, id);
   }
 }

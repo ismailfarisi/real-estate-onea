@@ -4,7 +4,7 @@ import { ActionForm, Submit } from '@/components/forms';
 import { Empty, Field, PageHead, Status } from '@/components/ui';
 import { api } from '@/lib/api';
 import { label, when } from '@/lib/format';
-import { saveSite } from './actions';
+import { deleteEntry, saveSite, setEntryStatus } from './actions';
 import { EntryForm, TYPE_HELP } from './entry-form';
 import { requirePermission } from '@/lib/session';
 
@@ -38,7 +38,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           <Empty title={`No ${type ? label(type).toLowerCase() : 'content'} yet`}>Add the first one below. Drafts stay hidden until you publish them.</Empty>
         ) : (
           <table>
-            <thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Updated</th></tr></thead>
+            <thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Updated</th><th /></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
@@ -46,6 +46,19 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
                   <td>{label(r.type)}</td>
                   <td><Status value={r.status} /></td>
                   <td className="muted">{when(r.updatedAt)}</td>
+                  <td>
+                    <div className="actions">
+                      <ActionForm action={setEntryStatus} className="" confirm={r.status === 'published' ? `Take “${r.title}” off the website?` : undefined}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="status" value={r.status === 'published' ? 'draft' : 'published'} />
+                        <Submit small variant="plain">{r.status === 'published' ? 'Unpublish' : 'Publish'}</Submit>
+                      </ActionForm>
+                      <ActionForm action={deleteEntry} className="" confirm={`Delete “${r.title}” for good?`}>
+                        <input type="hidden" name="id" value={r.id} />
+                        <Submit small variant="danger">Delete</Submit>
+                      </ActionForm>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

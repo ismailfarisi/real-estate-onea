@@ -1,19 +1,24 @@
 import Link from 'next/link';
 import { LISTING_STATUSES, PURPOSES } from '@re/shared';
-import { Empty, PageHead, Pager, Status } from '@/components/ui';
+import { Empty, PageHead, Pager } from '@/components/ui';
 import { api } from '@/lib/api';
-import { label, money, when } from '@/lib/format';
+import { getAgents, getAreas } from '@/lib/data';
+import { label } from '@/lib/format';
 import { can, getSession } from '@/lib/session';
-
-interface Row { id: string; reference: string; title: string; purpose: string; price: string | null; bedrooms: number | null; community: string | null; status: string; agentName: string | null; areaName: string | null; images: string[]; portals: Record<string, boolean>; updatedAt: string }
+import { ListingTable, type ListingRow } from './table';
 
 export const metadata = { title: 'Listings' };
 
-export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string; purpose?: string; q?: string; mine?: string; page?: string }> }) {
+export default async function ListingsPage({ searchParams }: { searchParams: Promise<{ status?: string; purpose?: string; q?: string; mine?: string; agentId?: string; areaId?: string; page?: string }> }) {
   const sp = await searchParams;
   const session = await getSession();
   const page = Number(sp.page ?? 1) || 1;
-  const res = await api<{ items: Row[]; total: number; page: number; pageSize: number }>('/listings', { query: { ...sp, page, pageSize: 50 } });
+  const [res, agents, areas] = await Promise.all([
+    api<{ items: ListingRow[]; total: number; page: number; pageSize: number }>('/listings', { query: { ...sp, page, pageSize: 50 } }),
+    getAgents(),
+    getAreas(),
+  ]);
+  const seesOthers = session.grants['listings.update'] === 'team' || session.grants['listings.update'] === 'all';
   const qs = (p: number) => `/listings?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([, v]) => v)), page: String(p) })}`;
 
   return (
@@ -31,30 +36,26 @@ export default async function ListingsPage({ searchParams }: { searchParams: Pro
           <option value="">Sale, rent or off-plan</option>
           {PURPOSES.map((p) => <option key={p} value={p}>{label(p)}</option>)}
         </select>
+        {seesOthers ? (
+          <select name="agentId" defaultValue={sp.agentId ?? ''} aria-label="Agent">
+            <option value="">Any agent</option>
+            {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+        ) : null}
+        <select name="areaId" defaultValue={sp.areaId ?? ''} aria-label="Area">
+          <option value="">Any area</option>
+          {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
         <label className="check"><input type="checkbox" name="mine" value="true" defaultChecked={sp.mine === 'true'} /> Only mine</label>
         <button className="btn" type="submit">Filter</button>
       </form>
-      <div className="table-wrap">
-        {res.items.length === 0 ? (
+      {res.items.length === 0 ? (
+        <div className="table-wrap">
           <Empty title="No listings here yet">Start a draft with the details you have. An admin adds the contract and permit and approves it.</Empty>
-        ) : (
-          <table>
-            <thead><tr><th>Listing</th><th>Status</th><th className="num">Price</th><th>Agent</th><th>Portals</th><th>Updated</th></tr></thead>
-            <tbody>
-              {res.items.map((l) => (
-                <tr key={l.id}>
-                  <td><Link href={`/listings/${l.id}`}>{l.title}</Link><span className="sub">{l.reference} · {l.areaName ?? l.community ?? 'No area'}</span></td>
-                  <td><Status value={l.status} /></td>
-                  <td className="num">{money(l.price)}<span className="sub">{label(l.purpose)}</span></td>
-                  <td>{l.agentName}</td>
-                  <td className="muted">{[l.portals?.propertyFinder && 'PF', l.portals?.bayut && 'Bayut', l.portals?.dubizzle && 'Dubizzle'].filter(Boolean).join(', ') || '—'}</td>
-                  <td className="muted">{when(l.updatedAt)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </div>
+      ) : (
+        <ListingTable items={res.items} agents={agents} canApprove={can(session, 'listings.approve')} canReassign={seesOthers} />
+      )}
       <Pager page={res.page} pageSize={res.pageSize} total={res.total} href={qs} />
     </>
   );

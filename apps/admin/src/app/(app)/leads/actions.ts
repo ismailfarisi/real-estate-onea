@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { attempt, num, str, type FormState } from '@/lib/actions';
+import { attempt, list, num, str, type FormState } from '@/lib/actions';
 import { csvToLeadRows } from '@re/shared';
 
 export async function createLead(_: FormState, fd: FormData): Promise<FormState> {
@@ -130,4 +130,40 @@ export async function clearFollowUp(_: FormState, fd: FormData): Promise<FormSta
   revalidatePath(`/leads/${id}`);
   revalidatePath('/leads');
   return res;
+}
+
+// ─── Editing and removing ───────────────────────────────────────────────
+
+export async function updateLead(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'leadId')!;
+  const res = await attempt(
+    () =>
+      api(`/leads/${id}`, {
+        method: 'PATCH',
+        body: {
+          name: str(fd, 'name'), phone: str(fd, 'phone'), email: str(fd, 'email'), purpose: str(fd, 'purpose'), areaId: str(fd, 'areaId'),
+          budgetMin: num(fd, 'budgetMin'), budgetMax: num(fd, 'budgetMax'), tags: list(fd, 'tags'),
+        },
+      }),
+    'Details saved.',
+  );
+  revalidatePath(`/leads/${id}`);
+  return res;
+}
+
+/** An admin puts any lead back in the pool (agents can only release one they claimed by mistake). */
+export async function returnLeadToPool(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'leadId')!;
+  const res = await attempt(() => api('/leads/bulk', { method: 'POST', body: { ids: [id], action: 'release' } }));
+  if (res.error) return res;
+  revalidatePath('/leads');
+  redirect('/leads');
+}
+
+export async function deleteLead(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'leadId')!;
+  const res = await attempt(() => api(`/leads/${id}`, { method: 'DELETE' }));
+  if (res.error) return res;
+  revalidatePath('/leads');
+  redirect('/leads');
 }

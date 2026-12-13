@@ -3,16 +3,17 @@ import { notFound } from 'next/navigation';
 import { ActionForm, Submit } from '@/components/forms';
 import { Field, PageHead, Status } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
-import { getAgents, getStages } from '@/lib/data';
+import { getAgents, getAreas, getStages } from '@/lib/data';
 import { due, label, money, when, sourceLabel } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { assignLead, changeStage, clearFollowUp, logActivity, releaseLead, setFollowUp } from '../actions';
+import { PURPOSES } from '@re/shared';
+import { assignLead, changeStage, clearFollowUp, deleteLead, logActivity, releaseLead, returnLeadToPool, setFollowUp, updateLead } from '../actions';
 import { followUpChip } from '../types';
 
 interface Lead {
   id: string; name: string; email: string | null; phone: string | null; source: string; sourceDetail: string | null; purpose: string | null;
   attribution: Record<string, string | boolean | undefined>;
-  budgetMin: string | null; budgetMax: string | null; message: string | null; listingId: string | null; stageId: string; assignedAgentId: string | null;
+  budgetMin: string | null; budgetMax: string | null; message: string | null; listingId: string | null; areaId: string | null; tags: string[] | null; stageId: string; assignedAgentId: string | null;
   assignmentReason: string | null; claimedFromPoolAt: string | null; firstContactedAt: string | null; responseDueAt: string | null; escalationCount: number;
   duplicateOfId: string | null; inPool: boolean; followUpAt: string | null; followUpNote: string | null; createdAt: string; agent: { id: string; name: string } | null;
   activities: { id: string; type: string; body: string | null; data: Record<string, unknown>; createdAt: string; actorName: string | null }[];
@@ -59,7 +60,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
     throw e;
   }
-  const [stages, agents] = await Promise.all([getStages(), getAgents()]);
+  const [stages, agents, areas] = await Promise.all([getStages(), getAgents(), getAreas()]);
   const stage = stages.find((s) => s.id === lead.stageId);
   const d = !lead.firstContactedAt ? due(lead.responseDueAt) : null;
   const mayUpdate = can(session, 'leads.update');
@@ -121,8 +122,37 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <dt>Came in</dt><dd>{when(lead.createdAt)}</dd>
               <dt>Agent</dt><dd>{lead.agent?.name ?? 'In the pool'}{lead.assignmentReason ? <span className="sub">because {REASONS[lead.assignmentReason] ?? label(lead.assignmentReason)}</span> : null}</dd>
               {campaign(lead.attribution).map(([k, v]) => (<span key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd className="clip">{v}</dd></span>))}
+              {lead.areaId ? (<><dt>Area</dt><dd>{areas.find((a) => a.id === lead.areaId)?.name ?? '—'}</dd></>) : null}
+              {lead.tags?.length ? (<><dt>Tags</dt><dd>{lead.tags.map((t) => <span key={t} className="chip">{t}</span>)}</dd></>) : null}
               {lead.listingId ? (<><dt>Listing</dt><dd><Link href={`/listings/${lead.listingId}`}>Open listing</Link></dd></>) : null}
             </dl>
+            {mayUpdate ? (
+              <details style={{ marginTop: 'var(--space-md)' }}>
+                <summary>Edit details</summary>
+                <ActionForm action={updateLead} className="form">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field label="Name"><input name="name" defaultValue={lead.name} required maxLength={120} /></Field>
+                  <Field label="Phone" hint="With the country code, like +971 50 123 4567"><input name="phone" type="tel" defaultValue={lead.phone ?? ''} /></Field>
+                  <Field label="Email"><input name="email" type="email" defaultValue={lead.email ?? ''} /></Field>
+                  <Field label="Looking to">
+                    <select name="purpose" defaultValue={lead.purpose ?? ''}>
+                      <option value="">Not known yet</option>
+                      {PURPOSES.map((p) => <option key={p} value={p}>{label(p)}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Area">
+                    <select name="areaId" defaultValue={lead.areaId ?? ''}>
+                      <option value="">No area</option>
+                      {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                    </select>
+                  </Field>
+                  <Field label="Budget from (AED)"><input name="budgetMin" type="number" min={0} step={1000} defaultValue={lead.budgetMin ? Number(lead.budgetMin) : ''} /></Field>
+                  <Field label="Budget up to (AED)"><input name="budgetMax" type="number" min={0} step={1000} defaultValue={lead.budgetMax ? Number(lead.budgetMax) : ''} /></Field>
+                  <Field label="Tags" hint="Separate with commas, like investor, cash buyer"><input name="tags" defaultValue={lead.tags?.join(', ') ?? ''} /></Field>
+                  <div><Submit variant="plain">Save details</Submit></div>
+                </ActionForm>
+              </details>
+            ) : null}
             {lead.message ? <p style={{ marginTop: 'var(--space-md)', fontSize: 'var(--text-sm)' }}>“{lead.message}”</p> : null}
             {lead.related.length ? (
               <p className="notice info" style={{ marginTop: 'var(--space-md)' }}>
@@ -189,7 +219,27 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </section>
           ) : null}
 
-          {lead.claimedFromPoolAt && lead.assignedAgentId === session.user.id && !lead.firstContactedAt ? (
+          {can(session, 'leads.assign') && !lead.inPool && lead.assignedAgentId ? (
+            <section className="panel">
+              <ActionForm action={returnLeadToPool} confirm="Put this lead back in the pool for any agent to claim?">
+                <input type="hidden" name="leadId" value={lead.id} />
+                <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Not being worked? Put it back in the pool so another agent can claim it.</p>
+                <div><Submit variant="plain" small>Return to pool</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
+          {can(session, 'leads.delete') ? (
+            <section className="panel">
+              <ActionForm action={deleteLead} confirm="Delete this lead and its timeline for good? This can't be undone.">
+                <input type="hidden" name="leadId" value={lead.id} />
+                <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>Spam, a test or entered twice? Delete it for good. Leads with a deal can’t be deleted.</p>
+                <div><Submit variant="danger" small>Delete lead</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
+          {!can(session, 'leads.assign') && lead.claimedFromPoolAt && lead.assignedAgentId === session.user.id && !lead.firstContactedAt ? (
             <section className="panel">
               <ActionForm action={releaseLead} confirm="Put this lead back in the pool?">
                 <input type="hidden" name="leadId" value={lead.id} />

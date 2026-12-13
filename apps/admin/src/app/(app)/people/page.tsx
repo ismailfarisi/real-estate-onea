@@ -5,9 +5,9 @@ import { api } from '@/lib/api';
 import { getAgents, getAreas, getTeams } from '@/lib/data';
 import { day } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { createUser, endLeave, moveAllLeads, saveArea, saveTeam, startLeave, terminateUser, updateUser } from './actions';
+import { createUser, deleteArea, deleteTeam, endLeave, moveAllLeads, saveArea, saveProfile, saveTeam, startLeave, terminateUser, updateUser } from './actions';
 
-interface User { id: string; name: string; email: string; phone: string | null; role: (typeof ROLES)[number]; teamId: string | null; status: string; leaveStartsAt: string | null; leaveEndsAt: string | null; terminatedAt: string | null; brn: string | null }
+interface User { id: string; name: string; email: string; phone: string | null; role: (typeof ROLES)[number]; teamId: string | null; status: string; leaveStartsAt: string | null; leaveEndsAt: string | null; terminatedAt: string | null; brn: string | null; bio: string | null; photoUrl: string | null; languages: string[] | null; publicProfile: boolean }
 
 export const metadata = { title: 'People & teams' };
 
@@ -16,6 +16,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const session = await requirePermission('users.read');
   const manage = can(session, 'users.manage');
   const assign = can(session, 'leads.assign');
+  const cms = can(session, 'cms.manage');
   const [users, teams, areas, agents] = await Promise.all([api<User[]>('/users', { query: { status: sp.status } }), getTeams(), getAreas(), getAgents()]);
   const teamName = (id: string | null) => teams.find((t) => t.id === id)?.name ?? '—';
   const others = (id: string) => agents.filter((a) => a.id !== id && a.status === 'active');
@@ -32,7 +33,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
 
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Name</th><th>Role</th><th>Team</th><th>Status</th>{manage ? <th /> : null}</tr></thead>
+          <thead><tr><th>Name</th><th>Role</th><th>Team</th><th>Status</th>{manage || cms ? <th /> : null}</tr></thead>
           <tbody>
             {users.map((u) => (
               <tr key={u.id}>
@@ -60,16 +61,22 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                     </details>
                   ) : null}
                 </td>
-                {manage ? (
+                {manage || cms ? (
                   <td style={{ minWidth: 280 }}>
-                    {u.status !== 'terminated' && u.id !== session.user.id && u.role !== 'owner' ? (
+                    {manage && u.status !== 'terminated' && u.id !== session.user.id && u.role !== 'owner' ? (
                       <details className="disclose">
                         <summary>Manage</summary>
                         <div className="form">
                           <ActionForm action={updateUser} className="form cols">
                             <input type="hidden" name="id" value={u.id} />
+                            <Field label="Name"><input name="name" defaultValue={u.name} required maxLength={LIMITS.personName} /></Field>
+                            <Field label="Phone"><input name="phone" inputMode="tel" defaultValue={u.phone ?? ''} pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
                             <Field label="Role"><select name="role" defaultValue={u.role}>{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select></Field>
                             <Field label="Team"><select name="teamId" defaultValue={u.teamId ?? 'none'}><option value="none">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
+                            <Field label="BRN"><input name="brn" defaultValue={u.brn ?? ''} pattern="[A-Za-z0-9\-]{3,40}" title="3 to 40 letters or digits" /></Field>
+                            <Field label="New password" hint="Leave empty to keep theirs. At least 10 characters, with a letter and a digit.">
+                              <input name="password" type="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" autoComplete="new-password" />
+                            </Field>
                             <div className="wide"><Submit small variant="plain">Save</Submit></div>
                           </ActionForm>
                           {u.status === 'on_leave' ? (
@@ -100,6 +107,19 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                             <div><Submit small variant="danger">End access</Submit></div>
                           </ActionForm>
                         </div>
+                      </details>
+                    ) : null}
+                    {cms && u.status !== 'terminated' && ['agent', 'team_leader', 'owner', 'admin'].includes(u.role) ? (
+                      <details className="disclose">
+                        <summary>Website profile</summary>
+                        <ActionForm action={saveProfile} className="form">
+                          <input type="hidden" name="id" value={u.id} />
+                          <label className="check"><input type="checkbox" name="publicProfile" defaultChecked={u.publicProfile} /> Show on the website’s agents page</label>
+                          <Field label="Photo link" hint="A web address starting with https://, or an uploaded photo’s path"><input name="photoUrl" defaultValue={u.photoUrl ?? ''} maxLength={500} /></Field>
+                          <Field label="Languages" hint="Separate with commas, like English, Arabic, Hindi"><input name="languages" defaultValue={u.languages?.join(', ') ?? ''} /></Field>
+                          <Field label="About them"><textarea name="bio" rows={4} maxLength={4000} defaultValue={u.bio ?? ''} /></Field>
+                          <div><Submit small variant="plain">Save profile</Submit></div>
+                        </ActionForm>
                       </details>
                     ) : null}
                   </td>
@@ -141,10 +161,23 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <div className="wide"><Submit small variant="plain">{t.id ? 'Save' : 'Add team'}</Submit></div>
                 </ActionForm>
               ))}
+              {teams.length ? (
+                <details className="disclose">
+                  <summary>Delete a team</summary>
+                  {teams.map((t) => (
+                    <ActionForm key={t.id} action={deleteTeam} className="actions" confirm={`Delete the ${t.name} team?`}>
+                      <input type="hidden" name="id" value={t.id} />
+                      <span style={{ minWidth: 140 }}>{t.name}</span>
+                      <Submit small variant="danger">Delete</Submit>
+                    </ActionForm>
+                  ))}
+                  <span className="sub">Move its people and areas to another team first.</span>
+                </details>
+              ) : null}
             </div>
           </section>
           <section>
-            <h2>Areas <small>new leads for an area go to the team that covers it</small></h2>
+            <h2>Areas <small>new leads for an area go to the team that covers it. Renaming an area also changes its web address.</small></h2>
             <div className="table-wrap">
               <table>
                 <tbody>
@@ -153,10 +186,13 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                       <td>
                         <ActionForm action={saveArea} className="actions">
                           <input type="hidden" name="id" value={a.id} />
-                          <input type="hidden" name="name" value={a.name} />
-                          <span style={{ minWidth: 140 }}>{a.name}</span>
+                          <input name="name" defaultValue={a.name} required maxLength={160} aria-label="Area name" style={{ width: 160 }} title="Renaming also changes the area’s web address on the website" />
                           <select name="teamId" defaultValue={a.teamId ?? ''} aria-label={`Team for ${a.name}`} style={{ width: 'auto' }}><option value="">No team (shared out)</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
                           <Submit small variant="plain">Save</Submit>
+                        </ActionForm>
+                        <ActionForm action={deleteArea} className="actions" confirm={`Delete ${a.name}? Only areas no listing or lead uses can be deleted.`}>
+                          <input type="hidden" name="id" value={a.id} />
+                          <Submit small variant="danger">Delete</Submit>
                         </ActionForm>
                       </td>
                     </tr>

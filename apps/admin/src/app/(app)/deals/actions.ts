@@ -35,3 +35,22 @@ export async function setPayout(_: FormState, fd: FormData): Promise<FormState> 
   revalidatePath('/deals');
   return res;
 }
+
+/** Dates typed in the form are Dubai days; keep them at noon Dubai time so they never slip a day. */
+const dubaiNoon = (d?: string) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T08:00:00.000Z` : undefined);
+
+export async function editDeal(_: FormState, fd: FormData): Promise<FormState> {
+  const agreement = {
+    type: str(fd, 'agreement.type'), signedAt: dubaiNoon(str(fd, 'agreement.signedAt')), documentUrl: str(fd, 'agreement.documentUrl'), notes: str(fd, 'agreement.notes'),
+  };
+  const res = await attempt(
+    () =>
+      api(`/deals/${str(fd, 'id')}`, {
+        method: 'PATCH',
+        body: { value: num(fd, 'value'), commissionTotal: num(fd, 'commissionTotal'), expectedCloseAt: dubaiNoon(str(fd, 'expectedCloseAt')), agreement },
+      }),
+    'Deal details saved.',
+  );
+  revalidatePath('/deals');
+  return res;
+}

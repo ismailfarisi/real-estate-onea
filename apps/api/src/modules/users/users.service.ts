@@ -7,7 +7,7 @@ import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
 import { slugify } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
-import { areas, teams, users } from '../../database/schema.js';
+import { areas, leads, listings, teams, users } from '../../database/schema.js';
 import type { AreaDto, CreateUserDto, ListUsersQuery, ProfileDto, TeamDto, UpdateUserDto } from './users.dto.js';
 
 export const publicUserColumns = {
@@ -133,6 +133,35 @@ export class UsersService {
     }
     const [a] = await this.db.insert(areas).values({ ...dto, slug: slugify(dto.name), tenantId: actor.tenantId }).returning();
     return a;
+  }
+
+  /** Deletes a team with no active members and no areas routed to it. */
+  async removeTeam(actor: Actor, id: string) {
+    const [team] = await this.db.select().from(teams).where(and(eq(teams.id, id), eq(teams.tenantId, actor.tenantId)));
+    if (!team) throw new NotFoundException('Team not found');
+    const [[{ members }], [{ routed }]] = await Promise.all([
+      this.db.select({ members: sql<number>`count(*)::int` }).from(users).where(and(eq(users.tenantId, actor.tenantId), eq(users.teamId, id), ne(users.status, 'terminated'))),
+      this.db.select({ routed: sql<number>`count(*)::int` }).from(areas).where(and(eq(areas.tenantId, actor.tenantId), eq(areas.teamId, id))),
+    ]);
+    if (members) throw new BadRequestException(`Move this team's ${members} ${members === 1 ? 'person' : 'people'} to another team first`);
+    if (routed) throw new BadRequestException(`Route this team's ${routed} ${routed === 1 ? 'area' : 'areas'} to another team first`);
+    await this.db.delete(teams).where(and(eq(teams.id, id), eq(teams.tenantId, actor.tenantId)));
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'team.deleted', entity: 'team', entityId: id, data: { name: team.name } });
+    return { deleted: true };
+  }
+
+  /** Deletes an area that no listing or lead uses (so routing and search history stay whole). */
+  async removeArea(actor: Actor, id: string) {
+    const [area] = await this.db.select().from(areas).where(and(eq(areas.id, id), eq(areas.tenantId, actor.tenantId)));
+    if (!area) throw new NotFoundException('Area not found');
+    const [[{ l }], [{ d }]] = await Promise.all([
+      this.db.select({ l: sql<number>`count(*)::int` }).from(listings).where(and(eq(listings.tenantId, actor.tenantId), eq(listings.areaId, id))),
+      this.db.select({ d: sql<number>`count(*)::int` }).from(leads).where(and(eq(leads.tenantId, actor.tenantId), eq(leads.areaId, id))),
+    ]);
+    if (l || d) throw new BadRequestException(`${l} ${l === 1 ? 'listing' : 'listings'} and ${d} ${d === 1 ? 'lead' : 'leads'} use this area, so it can't be deleted`);
+    await this.db.delete(areas).where(and(eq(areas.id, id), eq(areas.tenantId, actor.tenantId)));
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'area.deleted', entity: 'area', entityId: id, data: { name: area.name } });
+    return { deleted: true };
   }
 
   private async assertTeam(tenantId: string, teamId: string) {

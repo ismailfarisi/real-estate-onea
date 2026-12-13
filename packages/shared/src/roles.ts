@@ -30,6 +30,8 @@ export const PERMISSIONS = [
   'leads.update',
   'leads.assign',
   'leads.import',
+  /** Delete a lead for good (spam, test or duplicate entries). Owner and admin only. */
+  'leads.delete',
   'pool.claim',
   'pool.manage',
   'listings.read',

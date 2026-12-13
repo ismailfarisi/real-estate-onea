@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsDateString,
@@ -100,4 +101,15 @@ export class ListListingsQuery {
 
 export class RejectDto {
   @IsString() @Length(3, LIMITS.note) reason: string;
+}
+
+export const BULK_LISTING_ACTIONS = ['approve', 'submit', 'archive', 'restore', 'reassign', 'feature', 'unfeature', 'portals'] as const;
+
+export class BulkListingsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(200) @IsUUID('all', { each: true }) ids!: string[];
+  @IsIn(BULK_LISTING_ACTIONS) action!: (typeof BULK_LISTING_ACTIONS)[number];
+  /** For reassign. */
+  @IsOptional() @IsUUID() agentId?: string;
+  /** For portals: the portals each listing should go to. */
+  @IsOptional() @ValidateNested() @Type(() => PortalsDto) portals?: PortalsDto;
 }

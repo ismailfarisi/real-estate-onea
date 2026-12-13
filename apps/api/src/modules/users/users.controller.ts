@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import type { Actor } from '../../common/actor.js';
 import { CurrentActor, RequirePermission } from '../../common/decorators.js';
 import { AgentLifecycleService } from './agent-lifecycle.service.js';
@@ -91,6 +91,12 @@ export class TeamsController {
   update(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: TeamDto) {
     return this.users.saveTeam(actor, dto, id);
   }
+
+  @Delete(':id')
+  @RequirePermission('teams.manage')
+  remove(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.removeTeam(actor, id);
+  }
 }
 
 @Controller('areas')
@@ -112,5 +118,11 @@ export class AreasController {
   @RequirePermission('teams.manage')
   update(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: AreaDto) {
     return this.users.saveArea(actor, dto, id);
+  }
+
+  @Delete(':id')
+  @RequirePermission('teams.manage')
+  remove(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.removeArea(actor, id);
   }
 }

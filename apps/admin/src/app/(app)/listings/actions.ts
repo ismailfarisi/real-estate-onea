@@ -56,3 +56,51 @@ export async function rejectListing(_: FormState, fd: FormData) {
 export async function archiveListing(_: FormState, fd: FormData) {
   return transition(fd, 'archive', 'Archived. It’s off the website and the feeds.');
 }
+
+export async function restoreListing(_: FormState, fd: FormData) {
+  const id = str(fd, 'id')!;
+  const res = await attempt(() => api(`/listings/${id}/restore`, { method: 'POST' }), 'Restored as a draft. Edit it and send it for approval when it’s ready.');
+  revalidatePath(`/listings/${id}`);
+  revalidatePath('/listings');
+  return res;
+}
+
+export async function duplicateListing(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'id')!;
+  let copy = '';
+  const res = await attempt(async () => {
+    copy = (await api<{ id: string }>(`/listings/${id}/duplicate`, { method: 'POST' })).id;
+  });
+  if (res.error) return res;
+  revalidatePath('/listings');
+  redirect(`/listings/${copy}`);
+}
+
+export async function deleteListing(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'id')!;
+  const res = await attempt(() => api(`/listings/${id}`, { method: 'DELETE' }));
+  if (res.error) return res;
+  revalidatePath('/listings');
+  redirect('/listings');
+}
+
+export type BulkListingAction = 'approve' | 'submit' | 'archive' | 'restore' | 'reassign' | 'feature' | 'unfeature' | 'portals';
+export interface BulkListingInput { ids: string[]; action: BulkListingAction; agentId?: string; portals?: { propertyFinder: boolean; bayut: boolean; dubizzle: boolean } }
+
+const DONE: Record<BulkListingAction, string> = {
+  approve: 'approved', submit: 'sent for approval', archive: 'archived', restore: 'restored as drafts', reassign: 'moved to the new agent',
+  feature: 'featured', unfeature: 'no longer featured', portals: 'updated for the portals',
+};
+
+export async function bulkListings(input: BulkListingInput): Promise<FormState & { failed?: { reference?: string; reason: string }[] }> {
+  if (!input || !Array.isArray(input.ids) || input.ids.length === 0) return { error: 'Pick at least one listing.' };
+  if (!(input.action in DONE)) return { error: 'Pick what to do.' };
+  let out: { done: number; failed: { reference?: string; reason: string }[] } = { done: 0, failed: [] };
+  const res = await attempt(async () => {
+    out = await api('/listings/bulk', { method: 'POST', body: { ids: input.ids, action: input.action, agentId: input.agentId || undefined, portals: input.action === 'portals' ? input.portals : undefined } });
+  });
+  revalidatePath('/listings');
+  if (res.error) return res;
+  const ok = `${out.done} ${out.done === 1 ? 'listing' : 'listings'} ${DONE[input.action]}.`;
+  return out.failed.length ? { ok, failed: out.failed } : { ok };
+}
