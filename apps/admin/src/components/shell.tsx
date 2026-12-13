@@ -46,6 +46,14 @@ export function Shell({ org, user, groups, tabs, newItems, unread, collapsed: co
   // Going to another page closes the drawer.
   useEffect(() => setDrawer(false), [path]);
 
+  // So does the screen growing past the phone layout (a tablet turned sideways), or the page would stay locked.
+  useEffect(() => {
+    const wide = window.matchMedia('(min-width: 861px)');
+    const onChange = () => wide.matches && setDrawer(false);
+    wide.addEventListener('change', onChange);
+    return () => wide.removeEventListener('change', onChange);
+  }, []);
+
   // While the drawer is open: the page behind it doesn't scroll, Escape closes it, focus starts inside it.
   useEffect(() => {
     if (!drawer) return;
