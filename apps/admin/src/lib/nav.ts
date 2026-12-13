@@ -7,7 +7,7 @@ import type { Permission } from '@re/shared';
 
 export type IconName =
   | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'settings'
-  | 'plus' | 'search' | 'menu' | 'more' | 'collapse';
+  | 'plus' | 'search' | 'menu' | 'more' | 'collapse' | 'eye' | 'eye-off';
 
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number };
 export type NavGroup = { label: string; items: NavItem[] };

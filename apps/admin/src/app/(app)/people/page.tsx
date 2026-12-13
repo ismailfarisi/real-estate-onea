@@ -1,5 +1,6 @@
 import { LIMITS, PHONE_PATTERN, ROLES, ROLE_LABELS } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
+import { PasswordInput } from '@/components/password-input';
 import { Field, PageHead, Status } from '@/components/ui';
 import { api } from '@/lib/api';
 import { getAgents, getAreas, getTeams } from '@/lib/data';
@@ -75,7 +76,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                             <Field label="Team"><select name="teamId" defaultValue={u.teamId ?? 'none'}><option value="none">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
                             <Field label="BRN"><input name="brn" defaultValue={u.brn ?? ''} pattern="[A-Za-z0-9\-]{3,40}" title="3 to 40 letters or digits" /></Field>
                             <Field label="New password" hint="Leave empty to keep theirs. At least 10 characters, with a letter and a digit.">
-                              <input name="password" type="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" autoComplete="new-password" />
+                              <PasswordInput label="New password" name="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" autoComplete="new-password" />
                             </Field>
                             <div className="wide"><Submit small variant="plain">Save</Submit></div>
                           </ActionForm>
@@ -141,7 +142,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
               <Field label="Team"><select name="teamId" defaultValue=""><option value="">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
               <Field label="Phone"><input name="phone" inputMode="tel" pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
               <Field label="BRN" hint="Broker registration number, for agents."><input name="brn" pattern="[A-Za-z0-9\-]{3,40}" title="3 to 40 letters or digits" /></Field>
-              <Field label="First password" hint="At least 10 characters, with a letter and a digit."><input name="password" type="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" required autoComplete="new-password" /></Field>
+              <Field label="First password" hint="At least 10 characters, with a letter and a digit."><PasswordInput label="First password" name="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" required autoComplete="new-password" /></Field>
               <div className="wide"><Submit>Create account</Submit></div>
             </ActionForm>
           </details>
