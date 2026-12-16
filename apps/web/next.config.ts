@@ -30,6 +30,8 @@ const config: NextConfig = {
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];
   },
+  // Development only: landing domains can be tried locally as <name>.localtest.me:3000 (it points at this machine).
+  allowedDevOrigins: ['*.localtest.me'],
 };
 
 export default config;

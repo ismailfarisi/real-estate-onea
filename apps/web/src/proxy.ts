@@ -17,7 +17,8 @@ export async function proxy(req: NextRequest) {
 
   // A landing page's domain: everything is answered by that page (see app/(landing)).
   if (!mainHosts().has(host) && (await isLandingHost(host))) {
-    const own = pathname === '/' ? '' : pathname === '/robots.txt' ? '/lp-robots' : pathname === '/sitemap.xml' ? '/lp-sitemap' : `/missing${pathname}`;
+    // Extra pages (/thank-you) are answered by app/(landing)/lp/[host]/[...rest]; anything else there is "not found".
+    const own = pathname === '/' ? '' : pathname === '/robots.txt' ? '/lp-robots' : pathname === '/sitemap.xml' ? '/lp-sitemap' : pathname;
     return NextResponse.rewrite(new URL(`/lp/${encodeURIComponent(host)}${own}${search}`, req.url));
   }
   // Landing pages are reached through their own domains only.

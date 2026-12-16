@@ -7,6 +7,8 @@ import { TENANT } from '@/lib/api';
 export interface EnquiryState {
   ok?: boolean;
   error?: string;
+  /** A landing page's brochure, once the visitor has sent their details. */
+  file?: string;
 }
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
@@ -51,16 +53,19 @@ export async function sendLandingEnquiry(_: EnquiryState, fd: FormData): Promise
   if ((s(fd, 'message') ?? '').length > 3000) return { error: 'Please keep the message under 3,000 characters.' };
   const pageId = s(fd, 'pageId');
   if (!pageId || !/^[0-9a-f-]{36}$/i.test(pageId)) return { error: 'Something went wrong sending that. Please call us instead.' };
+  // The section whose form was sent: a brochure section answers with its file.
+  const sectionId = s(fd, 'sectionId');
   try {
     const res = await postWithTracking(
       '/landing/enquiries',
-      { pageId, name, phone, email, message: s(fd, 'message'), host: s(fd, 'host'), website: s(fd, 'website') },
+      { pageId, sectionId: sectionId && /^[a-z0-9]{6,24}$/.test(sectionId) ? sectionId : undefined, name, phone, email, message: s(fd, 'message'), host: s(fd, 'host'), website: s(fd, 'website') },
       await trackingOf(fd),
     );
     if (res.status === 429) return { error: 'We’ve had a few messages from you already. Please try again in a minute.' };
     if (res.status === 400) return { error: 'Please check your details and try again.' };
     if (!res.ok) return { error: 'Something went wrong sending that. Please call us instead.' };
-    return { ok: true };
+    const body = (await res.json().catch(() => ({}))) as { file?: unknown };
+    return typeof body.file === 'string' ? { ok: true, file: body.file } : { ok: true };
   } catch {
     return { error: 'Something went wrong sending that. Please call us instead.' };
   }
