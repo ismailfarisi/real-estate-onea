@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
-import { LANDING_LIMITS, LIMITS, type LandingContent } from '@re/shared';
+import { LANDING_LIMITS, LANDING_TEMPLATE_IDS, LIMITS, type LandingContent } from '@re/shared';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
 import { and, eq } from 'drizzle-orm';
@@ -25,6 +25,8 @@ class CreatePageDto {
   @IsOptional() @IsSlug() @MaxLength(150) slug?: string;
   /** Start as a copy of another page. */
   @IsOptional() @IsUUID() copyFrom?: string;
+  /** Start from a ready-made page (ignored when copying). */
+  @IsOptional() @IsIn(LANDING_TEMPLATE_IDS) template?: string;
 }
 
 class UpdatePageDto {

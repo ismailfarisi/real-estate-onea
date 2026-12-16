@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { starterContent, type LandingContent } from '@re/shared';
+import { landingTemplate, starterContent, type LandingContent } from '@re/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Actor } from '../../common/actor.js';
@@ -66,8 +66,9 @@ export class LandingService {
     throw new ConflictException('Choose another name: too many pages already use this one');
   }
 
-  async create(actor: Actor, dto: { name: string; slug?: string; copyFrom?: string }) {
-    let draft: LandingContent = starterContent(sectionId);
+  async create(actor: Actor, dto: { name: string; slug?: string; copyFrom?: string; template?: string }) {
+    const template = dto.template ? landingTemplate(dto.template) : undefined;
+    let draft: LandingContent = template ? await checkLandingContent(template.build(sectionId)) : starterContent(sectionId);
     if (dto.copyFrom) {
       const src = await this.get(actor.tenantId, dto.copyFrom);
       draft = structuredClone(src.draft);

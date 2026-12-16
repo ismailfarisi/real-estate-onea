@@ -228,6 +228,26 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect((await h.api('mkt', 'POST', `/landing-pages/${p.id}/unpublish`)).status).toBe(400);
     });
 
+    it('starts a page from each template, and every template passes the content check', async () => {
+      const ids = ['blank', 'off_plan_launch', 'property', 'lead_capture', 'event'];
+      for (const template of ids) {
+        const r = await h.api('mkt', 'POST', '/landing-pages', { name: `Template ${template}`, template });
+        expect(r.status, `${template}: ${JSON.stringify(r.body)}`).toBe(201);
+        // What the template made saves through the same check as the editor's work.
+        const saved = await h.api('mkt', 'PATCH', `/landing-pages/${r.body.id}`, { content: r.body.draft });
+        expect(saved.status, `${template}: ${JSON.stringify(saved.body)}`).toBe(200);
+        if (template === 'blank') expect(r.body.draft.sections).toEqual([]);
+        if (template === 'off_plan_launch') expect(r.body.draft.sections.map((s: any) => s.type)).toEqual(expect.arrayContaining(['hero', 'payment_plan', 'brochure', 'enquiry']));
+      }
+      // Each template's sections have their own ids.
+      const two = await h.api('mkt', 'POST', '/landing-pages', { name: 'Template twice', template: 'event' });
+      const first = await h.api('mkt', 'POST', '/landing-pages', { name: 'Template once', template: 'event' });
+      expect(two.body.draft.sections[0].id).not.toBe(first.body.draft.sections[0].id);
+      expect((await h.api('mkt', 'POST', '/landing-pages', { name: 'Nope', template: 'casino' })).status).toBe(400);
+      // Without a template, the usual starter sections.
+      expect((await newPage('No template')).draft.sections.map((s: any) => s.type)).toEqual(['hero', 'highlights', 'about', 'enquiry']);
+    });
+
     it('copies a page as a new draft', async () => {
       const src = await livePage('Copy source');
       const copy = await h.api('mkt', 'POST', '/landing-pages', { name: 'Copy of source', copyFrom: src.id });
