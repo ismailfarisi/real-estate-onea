@@ -94,6 +94,8 @@ services:
       SITE_API_KEY: ${SITE_API_KEY:?set SITE_API_KEY}
       TENANT_SLUG: ${TENANT_SLUG:?set TENANT_SLUG}
       SITE_URL: https://${WEB_DOMAIN}
+      # The only site allowed to frame the landing page editor's live preview
+      ADMIN_URL: https://${ADMIN_DOMAIN}
       AI_SEARCH: ${AI_SEARCH:-yes}
       AI_INPUT: ${AI_INPUT:-yes}
       AI_TRAIN: ${AI_TRAIN:-no}

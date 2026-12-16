@@ -28,7 +28,11 @@ const config: NextConfig = {
     minimumCacheTTL: 60 * 60 * 24 * 30,
   },
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    // The editor's live preview is framed by the admin panel: proxy.ts sends it a frame-ancestors policy instead.
+    return [
+      { source: '/:path((?!landing-preview/live$).*)', headers: SECURITY_HEADERS },
+      { source: '/landing-preview/live', headers: SECURITY_HEADERS.filter((h) => h.key !== 'X-Frame-Options') },
+    ];
   },
   // Development only: landing domains can be tried locally as <name>.localtest.me:3000 (it points at this machine).
   allowedDevOrigins: ['*.localtest.me'],

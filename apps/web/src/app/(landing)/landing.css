@@ -226,3 +226,8 @@
   .lp-hero { min-height: 70vh; }
   .lp-top .btn { padding: 0 var(--space-sm); }
 }
+
+/* The editor's live preview: the section being edited is outlined, and any section can be clicked to edit it. */
+.lp-live [data-lp-section] { cursor: pointer; }
+.lp-live [data-lp-section]:hover { outline: 2px dashed color-mix(in oklab, #2563eb 60%, transparent); outline-offset: -2px; }
+.lp-live [data-lp-selected] { outline: 3px solid #2563eb; outline-offset: -3px; }

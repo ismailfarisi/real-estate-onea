@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { adminOrigin } from './lib/admin-origin';
 import { isLandingHost, mainHosts, requestHost } from './lib/landing-hosts';
 
 /** Addresses the main site serves that aren't pages: on a landing domain they show "not found". */
@@ -23,6 +24,12 @@ export async function proxy(req: NextRequest) {
   }
   // Landing pages are reached through their own domains only.
   if (pathname === '/lp' || pathname.startsWith('/lp/')) return NextResponse.rewrite(new URL('/not-found', req.url));
+  // The editor's live preview may be framed by the admin panel, and by nothing else.
+  if (pathname === '/landing-preview/live') {
+    const res = NextResponse.next();
+    res.headers.set('content-security-policy', `frame-ancestors ${adminOrigin() === 'none' ? "'none'" : adminOrigin()}`);
+    return res;
+  }
   if (NOT_PAGES.test(pathname)) return NextResponse.next();
 
   if (pathname.endsWith('.md')) {
