@@ -281,6 +281,10 @@ class SectionDto {
   @IsObject() data!: Record<string, unknown>;
 }
 
+class PageTrackingDto {
+  @IsOptional() @IsBoolean() off?: boolean;
+}
+
 class LeadRoutingDto {
   @IsOptional() @IsIn(PURPOSES) purpose?: string;
   @IsOptional() @IsSlug() @MaxLength(160) areaSlug?: string;
@@ -292,6 +296,7 @@ export class LandingContentDto {
   @ValidateNested() @Type(() => SeoDto) seo!: SeoDto;
   @IsOptional() @IsEmail() @MaxLength(LIMITS.email) @LowerCase() enquiryEmail?: string;
   @IsOptional() @ValidateNested() @Type(() => LeadRoutingDto) leads?: LeadRoutingDto;
+  @IsOptional() @ValidateNested() @Type(() => PageTrackingDto) tracking?: PageTrackingDto;
   @IsArray() @ArrayMaxSize(L.sections) @ValidateNested({ each: true }) @Type(() => SectionDto) sections!: SectionDto[];
 }
 
@@ -353,6 +358,7 @@ export async function checkLandingContent(raw: unknown, prefix = 'content'): Pro
     seo: clean(dto.seo),
     ...(dto.enquiryEmail ? { enquiryEmail: dto.enquiryEmail } : {}),
     ...(leads && Object.keys(leads).length ? { leads: leads as LandingContent['leads'] } : {}),
+    ...(dto.tracking?.off ? { tracking: { off: true } } : {}),
     sections,
   };
 }

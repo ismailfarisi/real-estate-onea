@@ -166,7 +166,28 @@ export interface LandingContent {
   enquiryEmail?: string;
   /** How this page's enquiries are routed: what people are after, and the area whose team gets them. */
   leads?: { purpose?: 'sale' | 'rent' | 'off_plan'; areaSlug?: string };
+  /** The brokerage's ad pixels and cookie banner load on the page unless off. */
+  tracking?: { off?: boolean };
   sections: LandingSection[];
+}
+
+/** The brokerage's own details, used where a page leaves its site name or numbers empty. */
+export interface LandingBrokerage { name: string; phone?: string; whatsapp?: string }
+
+/**
+ * A page as visitors see it: the brokerage's name and numbers fill whatever the page leaves out, so
+ * call and WhatsApp buttons work and the team's internal page name never reaches visitors.
+ */
+export function withBrokerage<T extends Pick<LandingContent, 'branding'>>(c: T, b: LandingBrokerage): T {
+  return {
+    ...c,
+    branding: {
+      ...c.branding,
+      siteName: c.branding.siteName || b.name,
+      phone: c.branding.phone || b.phone || undefined,
+      whatsapp: c.branding.whatsapp || b.whatsapp || undefined,
+    },
+  };
 }
 
 export const DEFAULT_BRANDING: Required<Pick<LandingBranding, 'primaryColor' | 'backgroundColor' | 'textColor' | 'font'>> = {

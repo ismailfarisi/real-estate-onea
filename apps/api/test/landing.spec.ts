@@ -481,6 +481,52 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect(mail.payload.text).toContain('offers.onea-demo.com');
     });
 
+    it('hides the brochure file until the visitor sends their details', async () => {
+      const p = await newPage('Brochure page');
+      const [, , , , brochure] = builder();
+      await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ sections: [every()[0], brochure, every()[9]] }) });
+      expect((await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`)).status).toBe(200);
+      await addDomain('brochure.web-demo.com', p.id);
+      const live = await h.api('', 'GET', '/public/demo/landing/host/brochure.web-demo.com');
+      const shown = live.body.page.content.sections.find((s: any) => s.type === 'brochure');
+      expect(shown.data.file).toBeUndefined();
+      expect(shown.data.heading).toBe('Get the brochure');
+      expect(JSON.stringify(live.body)).not.toContain('brochure.pdf');
+      // Details refused: no file.
+      const refused = await h.api('', 'POST', '/public/demo/landing/enquiries', { pageId: p.id, sectionId: brochure.id, name: 'Omar', phone: 'not a phone' });
+      expect(refused.status).toBe(400);
+      expect(JSON.stringify(refused.body)).not.toContain('brochure.pdf');
+      // Details sent: the file, and a lead that says it came from the brochure.
+      const r = await h.api('', 'POST', '/public/demo/landing/enquiries', { pageId: p.id, sectionId: brochure.id, name: 'Omar Brochure', phone: '+971501113344' });
+      expect(r.status, JSON.stringify(r.body)).toBe(202);
+      expect(r.body).toEqual({ ok: true, file: '/uploads/brochure.pdf' });
+      const [lead] = await h.q(`select tags, source_detail from leads where phone = '+971501113344'`);
+      expect(lead.tags).toEqual(expect.arrayContaining(['landing-page', 'brochure']));
+      expect(lead.source_detail).toBe('Landing page: Brochure page (brochure)');
+      // The ordinary form's enquiry gets no file.
+      const plain = await h.api('', 'POST', '/public/demo/landing/enquiries', { pageId: p.id, sectionId: every()[9].id, name: 'Plain Form', phone: '+971501113345' });
+      expect(plain.body).toEqual({ ok: true });
+    });
+
+    it('gives landing domains the brokerage’s tracking unless the page turns it off', async () => {
+      const tracking = { meta: { enabled: true, pixelId: '1234567890123', testEventCode: '' }, consentBanner: true };
+      expect((await h.api('admin', 'PATCH', '/settings', { tracking })).status).toBe(200);
+      try {
+        const p = await livePage('Tracked page');
+        await addDomain('tracked.web-demo.com', p.id);
+        const on = await h.api('', 'GET', '/public/demo/landing/host/tracked.web-demo.com');
+        expect(on.body.tracking).toMatchObject({ consentBanner: true, meta: { pixelId: '1234567890123' }, events: { lead: 'Lead' } });
+        await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ tracking: { off: true } }) });
+        await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`);
+        expect((await h.api('', 'GET', '/public/demo/landing/host/tracked.web-demo.com')).body.tracking).toBeNull();
+        // The preview never loads pixels.
+        const t = await h.api('mkt', 'POST', `/landing-pages/${p.id}/preview-token`);
+        expect((await h.api('', 'GET', `/public/demo/landing/preview?token=${encodeURIComponent(t.body.token)}`)).body.tracking).toBeNull();
+      } finally {
+        await h.api('admin', 'PATCH', '/settings', { tracking: { meta: { enabled: false, pixelId: '', testEventCode: '' } } });
+      }
+    });
+
     it('drops bots quietly and refuses enquiries without a way to reply or to a page that isn’t live', async () => {
       const p = await livePage('Guarded page');
       const before = (await h.q('select count(*)::int as n from leads'))[0].n;

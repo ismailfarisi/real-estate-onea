@@ -1,9 +1,9 @@
 import { Body, Controller, Delete, Get, HttpCode, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Throttle } from '@nestjs/throttler';
-import { LANDING_LIMITS, LANDING_TEMPLATE_IDS, LIMITS, type LandingContent } from '@re/shared';
+import { LANDING_LIMITS, LANDING_TEMPLATE_IDS, LIMITS, SECTION_ID_PATTERN, withBrokerage, type LandingContent } from '@re/shared';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
 import { and, eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Actor } from '../../common/actor.js';
@@ -14,7 +14,8 @@ import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, landingPages, tenants } from '../../database/schema.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { OutboxService } from '../outbox/outbox.service.js';
-import { TrackingDto, toAttribution } from '../public/tracking.dto.js';
+import { TrackingDto, publicTracking, toAttribution } from '../public/tracking.dto.js';
+import { SettingsService } from '../settings/settings.service.js';
 import { LandingDomainsService } from './landing-domains.service.js';
 import { LandingService, previewSecret } from './landing.service.js';
 
@@ -49,6 +50,8 @@ class UpdateDomainDto {
 
 class LandingEnquiryDto {
   @IsUUID() pageId: string;
+  /** The section whose form was sent. A brochure section answers with its file. */
+  @IsOptional() @Matches(new RegExp(`^${SECTION_ID_PATTERN}$`)) sectionId?: string;
   @IsString() @Length(2, LIMITS.personName) name: string;
   @IsOptional() @IsEmail() @MaxLength(LIMITS.email) @LowerCase() email?: string;
   @IsOptional() @IsPhone() phone?: string;
@@ -71,6 +74,17 @@ class AskQuery {
 
 // ---- What the website and HTTPS server read (no sign-in) ----
 
+/** Sections visitors get: none that are hidden, and no brochure file (it comes back with the enquiry). */
+function visibleSections(sections: LandingContent['sections']): LandingContent['sections'] {
+  return sections
+    .filter((s) => !s.hidden)
+    .map((s) => {
+      if (s.type !== 'brochure') return s;
+      const { file: _f, ...data } = s.data;
+      return { ...s, data: data as typeof s.data };
+    });
+}
+
 @Injectable()
 export class LandingPublicService {
   constructor(
@@ -79,6 +93,7 @@ export class LandingPublicService {
     private readonly leads: LeadsService,
     private readonly outbox: OutboxService,
     private readonly jwt: JwtService,
+    private readonly settings: SettingsService,
   ) {}
 
   private async tenant(slug: string) {
@@ -103,9 +118,11 @@ export class LandingPublicService {
     const [p] = await this.db.select().from(landingPages).where(and(eq(landingPages.id, d.landingPageId), eq(landingPages.tenantId, t.id)));
     if (!p || p.status !== 'published' || !p.published) return { host: d.hostname, available: false as const };
     const primaryHost = await this.domains.primaryHost(p.id);
+    const tracking = p.published.tracking?.off ? null : publicTracking((await this.settings.get(t.id)).tracking);
     return {
       host: d.hostname, available: true as const, primaryHost: primaryHost && primaryHost !== d.hostname ? primaryHost : null,
       page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.published, t) },
+      tracking,
     };
   }
 
@@ -121,24 +138,19 @@ export class LandingPublicService {
     if (claims.typ !== 'landing-preview' || claims.tid !== t.id || !claims.pid) throw new NotFoundException('This preview link has expired. Open a new one from the editor.');
     const [p] = await this.db.select().from(landingPages).where(and(eq(landingPages.id, claims.pid), eq(landingPages.tenantId, t.id)));
     if (!p) throw new NotFoundException('This page was deleted');
-    return { page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.draft, t) } };
+    // The preview never loads ad pixels: the team opening it isn't a visitor.
+    return { page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.draft, t) }, tracking: null };
   }
 
   /**
    * What visitors get. The enquiry email stays on the server, so visitors never see where their
-   * message goes. A page that sets no site name or numbers shows the brokerage's own, so its call and
-   * WhatsApp buttons work and the team's internal page name never reaches visitors.
+   * message goes, and a brochure's file only comes back once they send their details. The brokerage's
+   * name and numbers fill whatever the page leaves out (withBrokerage).
    */
   private forVisitors(c: LandingContent, t: { name: string; profile: unknown }) {
-    const { enquiryEmail: _e, leads: _l, ...rest } = c;
+    const { enquiryEmail: _e, leads: _l, tracking: _t, ...rest } = c;
     const profile = (t.profile ?? {}) as { phone?: string; whatsapp?: string };
-    const branding = {
-      ...rest.branding,
-      siteName: rest.branding.siteName || t.name,
-      phone: rest.branding.phone || profile.phone || undefined,
-      whatsapp: rest.branding.whatsapp || profile.whatsapp || undefined,
-    };
-    return { ...rest, branding, sections: rest.sections.filter((s) => !s.hidden) };
+    return withBrokerage({ ...rest, sections: visibleSections(rest.sections) }, { name: t.name, phone: profile.phone, whatsapp: profile.whatsapp });
   }
 
   /** The token the website shows at the check address of a domain, so the admin's Check can prove the domain reaches us. */
@@ -162,6 +174,9 @@ export class LandingPublicService {
     const [p] = await this.db.select().from(landingPages).where(and(eq(landingPages.id, dto.pageId), eq(landingPages.tenantId, t.id)));
     if (!p || p.status !== 'published' || !p.published) throw new NotFoundException('This page isn’t taking enquiries');
     const content = p.published;
+    // A brochure section's form: the lead says so, and the visitor gets the file.
+    const section = dto.sectionId ? content.sections.find((s) => s.id === dto.sectionId && !s.hidden) : undefined;
+    const brochure = section?.type === 'brochure' && section.data.file ? section.data.file : undefined;
     let areaId: string | undefined;
     if (content.leads?.areaSlug) {
       const [a] = await this.db.select({ id: areas.id }).from(areas).where(and(eq(areas.tenantId, t.id), eq(areas.slug, content.leads.areaSlug)));
@@ -171,12 +186,12 @@ export class LandingPublicService {
       { actor: null, tenantId: t.id, attribution: toAttribution(dto.tracking) },
       {
         name: dto.name, email: dto.email, phone: dto.phone, message: dto.message, areaId, purpose: content.leads?.purpose,
-        source: 'website', sourceDetail: `Landing page: ${p.name}`.slice(0, 200), tags: ['landing-page'],
+        source: 'website', sourceDetail: `Landing page: ${p.name}${brochure ? ' (brochure)' : ''}`.slice(0, 200), tags: brochure ? ['landing-page', 'brochure'] : ['landing-page'],
       },
     );
     if (content.enquiryEmail && config.email.provider !== 'off') {
       const lines = [
-        `New enquiry from the landing page “${p.name}”${dto.host ? ` (${dto.host})` : ''}.`,
+        `New ${brochure ? 'brochure download' : 'enquiry'} from the landing page “${p.name}”${dto.host ? ` (${dto.host})` : ''}.`,
         '',
         `Name: ${dto.name}`,
         dto.phone ? `Phone: ${dto.phone}` : undefined,
@@ -190,7 +205,7 @@ export class LandingPublicService {
         payload: { to: content.enquiryEmail, subject: `New enquiry: ${p.name}`.slice(0, 200), text: lines.join('\n') },
       });
     }
-    return { ok: true };
+    return brochure ? { ok: true, file: brochure } : { ok: true };
   }
 }
 
