@@ -2,6 +2,12 @@
 # domains in .env point at this server (ports 80 and 443 open).
 {
 	email {$ACME_EMAIL}
+	# Landing page domains get their certificate on their first visit, but only once the API
+	# confirms the domain was added in the admin panel (so nobody can make Caddy fetch certificates
+	# for names that aren't ours).
+	on_demand_tls {
+		ask http://api:4000/public/landing-ask
+	}
 }
 
 (common) {
@@ -33,4 +39,14 @@
 		max_size 60MB
 	}
 	reverse_proxy api:4000
+}
+
+# Landing page domains: any other host name pointed at this server. The website shows the page
+# connected to the domain in Landing pages, or a not found page.
+https:// {
+	import common
+	tls {
+		on_demand
+	}
+	reverse_proxy web:3000
 }

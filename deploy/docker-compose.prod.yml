@@ -37,6 +37,12 @@ x-api-env: &api-env
   PF_API_URL: ${PF_API_URL:-https://atlas.propertyfinder.com/v1}
   PF_TOKEN_PATH: ${PF_TOKEN_PATH:-/auth/token}
   PF_LEAD_PATH: ${PF_LEAD_PATH:-/leads/{id}}
+  # Landing pages: the DNS record each landing page domain needs (see deploy/README.md, Landing page domains)
+  LANDING_CNAME_TARGET: ${LANDING_CNAME_TARGET:-}
+  LANDING_IP: ${LANDING_IP:-}
+  # Optional: Cloudflare for SaaS, so domains on any DNS provider get HTTPS from Cloudflare
+  CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+  CLOUDFLARE_ZONE_ID: ${CLOUDFLARE_ZONE_ID:-}
 
 services:
   postgres:
@@ -92,6 +98,8 @@ services:
       AI_INPUT: ${AI_INPUT:-yes}
       AI_TRAIN: ${AI_TRAIN:-no}
       WEB_URL: https://${WEB_DOMAIN}
+      # Other host names that show the main website rather than a landing page (comma separated)
+      SITE_HOSTS: ${SITE_HOSTS:-}
       MAP_TILE_URL: ${MAP_TILE_URL:-}
       MAP_ATTRIBUTION: ${MAP_ATTRIBUTION:-}
       MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-https://${API_DOMAIN}/media}
