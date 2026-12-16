@@ -80,7 +80,7 @@ export class LandingPublicService {
   ) {}
 
   private async tenant(slug: string) {
-    const [t] = await this.db.select({ id: tenants.id, name: tenants.name }).from(tenants).where(eq(tenants.slug, slug));
+    const [t] = await this.db.select({ id: tenants.id, name: tenants.name, profile: tenants.profile }).from(tenants).where(eq(tenants.slug, slug));
     if (!t) throw new NotFoundException('Unknown site');
     return t;
   }
@@ -103,7 +103,7 @@ export class LandingPublicService {
     const primaryHost = await this.domains.primaryHost(p.id);
     return {
       host: d.hostname, available: true as const, primaryHost: primaryHost && primaryHost !== d.hostname ? primaryHost : null,
-      page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.published) },
+      page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.published, t) },
     };
   }
 
@@ -119,13 +119,24 @@ export class LandingPublicService {
     if (claims.typ !== 'landing-preview' || claims.tid !== t.id || !claims.pid) throw new NotFoundException('This preview link has expired. Open a new one from the editor.');
     const [p] = await this.db.select().from(landingPages).where(and(eq(landingPages.id, claims.pid), eq(landingPages.tenantId, t.id)));
     if (!p) throw new NotFoundException('This page was deleted');
-    return { page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.draft) } };
+    return { page: { id: p.id, name: p.name, publishedAt: p.publishedAt, content: this.forVisitors(p.draft, t) } };
   }
 
-  /** The enquiry email stays on the server; visitors never see where their message goes. */
-  private forVisitors(c: LandingContent) {
+  /**
+   * What visitors get. The enquiry email stays on the server, so visitors never see where their
+   * message goes. A page that sets no site name or numbers shows the brokerage's own, so its call and
+   * WhatsApp buttons work and the team's internal page name never reaches visitors.
+   */
+  private forVisitors(c: LandingContent, t: { name: string; profile: unknown }) {
     const { enquiryEmail: _e, leads: _l, ...rest } = c;
-    return { ...rest, sections: rest.sections.filter((s) => !s.hidden) };
+    const profile = (t.profile ?? {}) as { phone?: string; whatsapp?: string };
+    const branding = {
+      ...rest.branding,
+      siteName: rest.branding.siteName || t.name,
+      phone: rest.branding.phone || profile.phone || undefined,
+      whatsapp: rest.branding.whatsapp || profile.whatsapp || undefined,
+    };
+    return { ...rest, branding, sections: rest.sections.filter((s) => !s.hidden) };
   }
 
   /** The token the website shows at the check address of a domain, so the admin's Check can prove the domain reaches us. */

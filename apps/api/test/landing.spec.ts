@@ -293,6 +293,22 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect(await h.q(`select id from landing_domains where hostname = 'blocked.onea-demo.com'`)).toHaveLength(0);
     });
 
+    it('connects an added domain that shows no page when it is added again from a page', async () => {
+      const a = await newPage('Reuse A');
+      const b = await newPage('Reuse B');
+      const spare = await addDomain('spare.reuse-demo.com');
+      // Added again from page A's editor: the spare domain now shows A, as its main address.
+      const r = await h.api('admin', 'POST', '/landing-domains', { hostname: 'SPARE.reuse-demo.com', landingPageId: a.id });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      expect(r.body).toMatchObject({ id: spare.id, landingPageId: a.id, primary: true, pageName: 'Reuse A' });
+      // Once it shows a page, adding it to another page says which page has it.
+      const taken = await h.api('admin', 'POST', '/landing-domains', { hostname: 'spare.reuse-demo.com', landingPageId: b.id });
+      expect(taken.status).toBe(409);
+      expect(taken.body.message).toContain('Reuse A');
+      // Added again with no page, it is still a duplicate.
+      expect((await h.api('admin', 'POST', '/landing-domains', { hostname: 'spare.reuse-demo.com' })).status).toBe(409);
+    });
+
     it('moves a domain between pages and keeps one main address per page', async () => {
       const a = await newPage('Move A');
       const b = await newPage('Move B');
@@ -334,6 +350,26 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect((await h.api('', 'GET', '/public/demo/landing/host/site.web-demo.com')).body.available).toBe(false);
       expect((await h.api('', 'GET', '/public/demo/landing/host/nobody.web-demo.com')).status).toBe(404);
       expect((await h.api('', 'GET', '/public/demo/landing/hosts/nobody.web-demo.com')).body.landing).toBe(false);
+    });
+
+    it('shows visitors the brokerage’s name and numbers where the page leaves them out', async () => {
+      const [t] = await h.q(`select name, profile from tenants where slug = 'demo'`);
+      expect(t.profile.phone).toBeTruthy();
+      expect(t.profile.whatsapp).toBeTruthy();
+      const p = await newPage('Internal name, not for visitors');
+      const bare = { primaryColor: '#0a2540', backgroundColor: '#ffffff', textColor: '#111111', font: 'inter' };
+      await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ branding: bare }) });
+      await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`);
+      await addDomain('fallback.web-demo.com', p.id);
+      const live = await h.api('', 'GET', '/public/demo/landing/host/fallback.web-demo.com');
+      expect(live.body.page.content.branding).toMatchObject({ siteName: t.name, phone: t.profile.phone, whatsapp: t.profile.whatsapp });
+      // The preview shows the same, and what the page sets itself wins.
+      await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ branding: { ...bare, siteName: 'Vista', phone: '+971501112233' } }) });
+      const t2 = await h.api('mkt', 'POST', `/landing-pages/${p.id}/preview-token`);
+      const pv = await h.api('', 'GET', `/public/demo/landing/preview?token=${encodeURIComponent(t2.body.token)}`);
+      expect(pv.body.page.content.branding).toMatchObject({ siteName: 'Vista', phone: '+971501112233', whatsapp: t.profile.whatsapp });
+      // Nothing is filled into the saved page itself.
+      expect((await h.api('mkt', 'GET', `/landing-pages/${p.id}`)).body.published.branding.phone).toBeUndefined();
     });
 
     it('turns an enquiry into a routed lead and emails the page’s address', async () => {

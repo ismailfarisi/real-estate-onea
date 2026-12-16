@@ -91,11 +91,17 @@ export class LandingDomainsService {
     if (wildcard && dto.landingPageId) throw hostError(new Error('A wildcard covers every subdomain. Add it without a page, then add each subdomain to its page.'));
     if (dto.landingPageId) await this.assertPage(actor.tenantId, dto.landingPageId);
 
-    const [taken] = await this.db.select({ tenantId: landingDomains.tenantId }).from(landingDomains).where(eq(landingDomains.hostname, host));
-    if (taken) throw new ConflictException(taken.tenantId === actor.tenantId ? `${host} is already added` : `${host} is already connected to another site`);
     if (dto.landingPageId) {
       const [count] = await this.db.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(landingDomains).where(eq(landingDomains.landingPageId, dto.landingPageId));
       if (count.n >= 10) throw hostError(new Error('A page can have at most 10 domains'));
+    }
+    const [taken] = await this.db.select({ id: landingDomains.id, tenantId: landingDomains.tenantId, landingPageId: landingDomains.landingPageId }).from(landingDomains).where(eq(landingDomains.hostname, host));
+    if (taken && taken.tenantId !== actor.tenantId) throw new ConflictException(`${host} is already connected to another site`);
+    if (taken) {
+      // Added again from a page's editor while it shows no page: connect it to that page.
+      if (dto.landingPageId && !taken.landingPageId) return this.update(actor, taken.id, { landingPageId: dto.landingPageId });
+      const [shows] = taken.landingPageId ? await this.db.select({ name: landingPages.name }).from(landingPages).where(eq(landingPages.id, taken.landingPageId)) : [];
+      throw new ConflictException(shows ? `${host} already shows “${shows.name}”. To show another page on it, change that on the Domains screen.` : `${host} is already added`);
     }
 
     let result: ProviderResult;
