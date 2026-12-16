@@ -481,6 +481,52 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect(mail.payload.text).toContain('offers.onea-demo.com');
     });
 
+    it('adds extra pages with their own sections, and sends enquiries on to a thank-you page', async () => {
+      const p = await newPage('Site with pages');
+      const text = (id: string, body = 'Thanks, we’ll call you shortly.') => ({ id, type: 'text', data: { heading: 'Thank you', body } });
+      const thanks = { id: 'pagethx1', path: 'thank-you', title: 'Thank you', seo: { noindex: true }, sections: [text('thxtext1'), { ...text('thxhide1'), hidden: true }] };
+      const [, , , , brochure] = builder((i) => `sub${i}ccc`);
+      const privacy = { id: 'pageprv1', path: 'privacy', title: 'Privacy policy', sections: [text('prvtext1', 'We keep your details safe.'), brochure] };
+      const save = (extra: Record<string, unknown>) => h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content(extra) });
+      const fields = async (extra: Record<string, unknown>) => {
+        const r = await save(extra);
+        expect(r.status, JSON.stringify(r.body)).toBe(400);
+        return (r.body.errors as { field: string }[]).map((e) => e.field);
+      };
+      // Paths: one lower-case name each, unique, and none the website uses itself.
+      for (const path of ['robots.txt', '../x', 'Thank You', '', 'lp-sitemap', 'index']) expect(await fields({ pages: [{ ...thanks, path }] }), path).toContain('content.pages.0.path');
+      expect(await fields({ pages: [thanks, { ...privacy, path: 'thank-you' }] })).toContain('content.pages.1.path');
+      expect(await fields({ pages: Array.from({ length: 11 }, (_, i) => ({ ...thanks, id: `pagemany${i}`, path: `p${i}`, sections: [] })) })).toContain('content.pages');
+      // Section ids are unique across the whole site, and a page's sections are checked like the home page's.
+      expect(await fields({ pages: [{ ...thanks, sections: [every()[0]] }] })).toContain('content.pages.0.sections.0.id');
+      expect(await fields({ pages: [{ ...thanks, sections: [{ id: 'badmap01', type: 'map', data: { latitude: 120, longitude: 0 } }] }] })).toContain('content.pages.0.sections.0.data.latitude');
+      expect(await fields({ afterEnquiry: { redirectPath: '/thank-you' } })).toContain('content.afterEnquiry.redirectPath');
+
+      // Sending people to a page that doesn't exist is caught at publish.
+      expect((await save({ pages: [thanks, privacy], afterEnquiry: { redirectPath: 'nowhere' } })).status).toBe(200);
+      const refused = await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`);
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toContain('nowhere');
+      // An unfinished section on an extra page is caught too, named by its page.
+      expect((await save({ pages: [thanks, { ...privacy, sections: [{ ...brochure, data: { file: '' } }] }], afterEnquiry: { redirectPath: 'thank-you' } })).status).toBe(200);
+      const unfinished = await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`);
+      expect(unfinished.body.message).toContain('Privacy policy');
+
+      expect((await save({ pages: [thanks, privacy], afterEnquiry: { redirectPath: 'thank-you' } })).status).toBe(200);
+      expect((await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`)).status).toBe(200);
+      await addDomain('pages.web-demo.com', p.id);
+      const live = await h.api('', 'GET', '/public/demo/landing/host/pages.web-demo.com');
+      const c = live.body.page.content;
+      expect(c.afterEnquiry).toEqual({ redirectPath: 'thank-you' });
+      expect(c.pages.map((x: any) => x.path)).toEqual(['thank-you', 'privacy']);
+      expect(c.pages[0]).toMatchObject({ title: 'Thank you', seo: { noindex: true } });
+      // Hidden sections and brochure files are kept back on extra pages too.
+      expect(c.pages[0].sections.map((x: any) => x.id)).toEqual(['thxtext1']);
+      expect(c.pages[1].sections[1].data.file).toBeUndefined();
+      const r = await h.api('', 'POST', '/public/demo/landing/enquiries', { pageId: p.id, sectionId: brochure.id, name: 'Sub Page', phone: '+971501113399' });
+      expect(r.body).toEqual({ ok: true, file: '/uploads/brochure.pdf' });
+    });
+
     it('hides the brochure file until the visitor sends their details', async () => {
       const p = await newPage('Brochure page');
       const [, , , , brochure] = builder();

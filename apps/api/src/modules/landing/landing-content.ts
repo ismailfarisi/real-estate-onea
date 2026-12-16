@@ -7,6 +7,8 @@ import {
   LANDING_SPACINGS,
   HEX_COLOR_PATTERN,
   LANDING_FONTS,
+  LANDING_PAGE_PATH_PATTERN,
+  LANDING_RESERVED_PATHS,
   LANDING_LIMITS as L,
   LANDING_SECTION_INFO,
   LANDING_SECTION_TYPES,
@@ -15,7 +17,9 @@ import {
   SECTION_ID_PATTERN,
   SLUG_PATTERN,
   type LandingContent,
+  type LandingSection,
   type LandingSectionType,
+  type LandingSubPage,
   type LandingFont,
   type ButtonShape,
   type HeroAction,
@@ -28,6 +32,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsNotIn,
   IsISO8601,
   IsNumber,
   IsObject,
@@ -290,6 +295,24 @@ class LeadRoutingDto {
   @IsOptional() @IsSlug() @MaxLength(160) areaSlug?: string;
 }
 
+const PagePath = () => apply(
+  Matches(new RegExp(`^${LANDING_PAGE_PATH_PATTERN}$`), { message: '$property must be one lower-case name like thank-you or privacy' }),
+  MaxLength(60),
+);
+
+class SubPageDto {
+  @Matches(new RegExp(`^${SECTION_ID_PATTERN}$`), { message: 'id must be 6 to 24 lower-case letters and digits' }) id!: string;
+  @PagePath() @IsNotIn(LANDING_RESERVED_PATHS, { message: 'path is used by the website itself; choose another name' }) path!: string;
+  @IsString() @Length(1, L.heading) title!: string;
+  @IsOptional() @ValidateNested() @Type(() => SeoDto) seo?: SeoDto;
+  @IsArray() @ArrayMaxSize(L.sections) @ValidateNested({ each: true }) @Type(() => SectionDto) sections!: SectionDto[];
+}
+
+class AfterEnquiryDto {
+  /** An extra page's path; checked against the pages at publish. */
+  @IsOptional() @PagePath() redirectPath?: string;
+}
+
 /** The whole page as the editor sends it. */
 export class LandingContentDto {
   @ValidateNested() @Type(() => BrandingDto) branding!: BrandingDto;
@@ -298,6 +321,8 @@ export class LandingContentDto {
   @IsOptional() @ValidateNested() @Type(() => LeadRoutingDto) leads?: LeadRoutingDto;
   @IsOptional() @ValidateNested() @Type(() => PageTrackingDto) tracking?: PageTrackingDto;
   @IsArray() @ArrayMaxSize(L.sections) @ValidateNested({ each: true }) @Type(() => SectionDto) sections!: SectionDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(L.pages) @ValidateNested({ each: true }) @Type(() => SubPageDto) pages?: SubPageDto[];
+  @IsOptional() @ValidateNested() @Type(() => AfterEnquiryDto) afterEnquiry?: AfterEnquiryDto;
 }
 
 type FieldError = { field: string; messages: string[] };
@@ -313,7 +338,9 @@ const OPTS = { whitelist: true, forbidNonWhitelisted: true, validationError: { t
 
 /** "content.sections.2.data.images.0.url" → "Section 3: ". */
 const where = (field: string) => {
+  const page = /pages\.(\d+)/.exec(field);
   const m = /sections\.(\d+)/.exec(field);
+  if (page) return `Extra page ${Number(page[1]) + 1}${m ? `, section ${Number(m[1]) + 1}` : ''}: `;
   return m ? `Section ${Number(m[1]) + 1}: ` : '';
 };
 
@@ -329,29 +356,19 @@ export async function checkLandingContent(raw: unknown, prefix = 'content'): Pro
   const dto = plainToInstance(LandingContentDto, raw ?? {});
   const fields = flatten(await validate(dto, OPTS), prefix);
   if (fields.length) fail(fields);
+  // Section ids are unique across the whole site: the editor and the brochure form find sections by id.
   const seen = new Set<string>();
-  const sections: LandingContent['sections'] = [];
-  for (const [i, s] of dto.sections.entries()) {
-    const at = `${prefix}.sections.${i}`;
-    if (seen.has(s.id)) fields.push({ field: `${at}.id`, messages: ['two sections have the same id'] });
-    seen.add(s.id);
-    const type = s.type as LandingSectionType;
-    const data = plainToInstance(SECTION_DTOS[type], s.data);
-    const problems = flatten(await validate(data, OPTS), `${at}.data`);
-    if (!problems.length && type === 'payment_plan') {
-      const steps = (data as PaymentPlanDto).steps;
-      const total = Math.round(steps.reduce((sum, p) => sum + p.percent, 0) * 100) / 100;
-      if (steps.length && total !== 100) problems.push({ field: `${at}.data.steps`, messages: [`the payment plan must add up to 100% (it adds up to ${total}%)`] });
-    }
-    fields.push(...problems);
-    const style = s.style ? JSON.parse(JSON.stringify(s.style)) : undefined;
-    sections.push({
-      id: s.id, type, ...(s.hidden ? { hidden: true } : {}), ...(s.navLabel ? { navLabel: s.navLabel } : {}),
-      ...(style && Object.keys(style).length ? { style } : {}), data: JSON.parse(JSON.stringify(data)),
-    } as LandingContent['sections'][number]);
+  const sections = await checkSections(dto.sections, `${prefix}.sections`, seen, fields);
+  const paths = new Set<string>();
+  const pages: LandingSubPage[] = [];
+  for (const [i, pg] of (dto.pages ?? []).entries()) {
+    const at = `${prefix}.pages.${i}`;
+    if (paths.has(pg.path)) fields.push({ field: `${at}.path`, messages: ['two pages have the same path'] });
+    paths.add(pg.path);
+    const seo = pg.seo ? clean(pg.seo) : undefined;
+    pages.push({ id: pg.id, path: pg.path, title: pg.title, ...(seo && Object.keys(seo).length ? { seo } : {}), sections: await checkSections(pg.sections, `${at}.sections`, seen, fields) });
   }
   if (fields.length) fail(fields);
-  const clean = <T extends object>(o: T) => JSON.parse(JSON.stringify(o)) as T;
   const leads = dto.leads ? clean(dto.leads) : undefined;
   return {
     branding: clean(dto.branding),
@@ -360,7 +377,36 @@ export async function checkLandingContent(raw: unknown, prefix = 'content'): Pro
     ...(leads && Object.keys(leads).length ? { leads: leads as LandingContent['leads'] } : {}),
     ...(dto.tracking?.off ? { tracking: { off: true } } : {}),
     sections,
+    ...(pages.length ? { pages } : {}),
+    ...(dto.afterEnquiry?.redirectPath ? { afterEnquiry: { redirectPath: dto.afterEnquiry.redirectPath } } : {}),
   };
+}
+
+const clean = <T extends object>(o: T) => JSON.parse(JSON.stringify(o)) as T;
+
+/** Checks one list of sections (the home page's or an extra page's), each against its type's own fields. */
+async function checkSections(list: SectionDto[], at: string, seen: Set<string>, fields: FieldError[]): Promise<LandingSection[]> {
+  const out: LandingSection[] = [];
+  for (const [i, s] of list.entries()) {
+    const here = `${at}.${i}`;
+    if (seen.has(s.id)) fields.push({ field: `${here}.id`, messages: ['two sections have the same id'] });
+    seen.add(s.id);
+    const type = s.type as LandingSectionType;
+    const data = plainToInstance(SECTION_DTOS[type], s.data);
+    const problems = flatten(await validate(data, OPTS), `${here}.data`);
+    if (!problems.length && type === 'payment_plan') {
+      const steps = (data as PaymentPlanDto).steps;
+      const total = Math.round(steps.reduce((sum, p) => sum + p.percent, 0) * 100) / 100;
+      if (steps.length && total !== 100) problems.push({ field: `${here}.data.steps`, messages: [`the payment plan must add up to 100% (it adds up to ${total}%)`] });
+    }
+    fields.push(...problems);
+    const style = s.style ? clean(s.style) : undefined;
+    out.push({
+      id: s.id, type, ...(s.hidden ? { hidden: true } : {}), ...(s.navLabel ? { navLabel: s.navLabel } : {}),
+      ...(style && Object.keys(style).length ? { style } : {}), data: clean(data),
+    } as LandingSection);
+  }
+  return out;
 }
 
 /** What still has to be filled in before a page can go live. Drafts may be unfinished; live pages may not. */
@@ -368,20 +414,27 @@ export function publishProblems(c: LandingContent): FieldError[] {
   const out: FieldError[] = [];
   const visible = c.sections.filter((s) => !s.hidden);
   if (!visible.length) out.push({ field: 'content.sections', messages: ['a page needs at least one section that isn’t hidden'] });
-  c.sections.forEach((s, i) => {
-    if (s.hidden) return;
-    const name = `${LANDING_SECTION_INFO[s.type].label} (section ${i + 1})`;
-    const at = `content.sections.${i}.data`;
-    if (s.type === 'video' && !s.data.url) out.push({ field: `${at}.url`, messages: [`${name} needs a video link or an uploaded video`] });
-    if (s.type === 'gallery' && !s.data.images.length) out.push({ field: `${at}.images`, messages: [`${name} needs at least one photo`] });
-    if ((s.type === 'highlights' || s.type === 'amenities' || s.type === 'faq') && !s.data.items.length) out.push({ field: `${at}.items`, messages: [`${name} is empty`] });
-    if (s.type === 'payment_plan' && !s.data.steps.length) out.push({ field: `${at}.steps`, messages: [`${name} has no steps`] });
-    if ((s.type === 'testimonials' || s.type === 'logos' || s.type === 'floor_plans') && !s.data.items.length) out.push({ field: `${at}.items`, messages: [`${name} is empty`] });
-    if (s.type === 'team' && !s.data.agents.length) out.push({ field: `${at}.agents`, messages: [`${name} has no advisors`] });
-    if (s.type === 'brochure' && !s.data.file) out.push({ field: `${at}.file`, messages: [`${name} needs a PDF`] });
-    if (s.type === 'countdown' && !s.data.endsAt) out.push({ field: `${at}.endsAt`, messages: [`${name} needs an end date and time`] });
-  });
+  sectionProblems(c.sections, 'content.sections', '', out);
+  (c.pages ?? []).forEach((pg, i) => sectionProblems(pg.sections, `content.pages.${i}.sections`, `${pg.title}: `, out));
+  const to = c.afterEnquiry?.redirectPath;
+  if (to && !(c.pages ?? []).some((pg) => pg.path === to)) out.push({ field: 'content.afterEnquiry.redirectPath', messages: [`after an enquiry visitors go to /${to}, but there is no extra page at /${to}`] });
   return out;
+}
+
+function sectionProblems(sections: LandingSection[], at: string, page: string, out: FieldError[]) {
+  sections.forEach((s, i) => {
+    if (s.hidden) return;
+    const name = `${page}${LANDING_SECTION_INFO[s.type].label} (section ${i + 1})`;
+    const here = `${at}.${i}.data`;
+    if (s.type === 'video' && !s.data.url) out.push({ field: `${here}.url`, messages: [`${name} needs a video link or an uploaded video`] });
+    if (s.type === 'gallery' && !s.data.images.length) out.push({ field: `${here}.images`, messages: [`${name} needs at least one photo`] });
+    if ((s.type === 'highlights' || s.type === 'amenities' || s.type === 'faq') && !s.data.items.length) out.push({ field: `${here}.items`, messages: [`${name} is empty`] });
+    if (s.type === 'payment_plan' && !s.data.steps.length) out.push({ field: `${here}.steps`, messages: [`${name} has no steps`] });
+    if ((s.type === 'testimonials' || s.type === 'logos' || s.type === 'floor_plans') && !s.data.items.length) out.push({ field: `${here}.items`, messages: [`${name} is empty`] });
+    if (s.type === 'team' && !s.data.agents.length) out.push({ field: `${here}.agents`, messages: [`${name} has no advisors`] });
+    if (s.type === 'brochure' && !s.data.file) out.push({ field: `${here}.file`, messages: [`${name} needs a PDF`] });
+    if (s.type === 'countdown' && !s.data.endsAt) out.push({ field: `${here}.endsAt`, messages: [`${name} needs an end date and time`] });
+  });
 }
 
 export function failPublish(problems: FieldError[]): never {

@@ -84,7 +84,13 @@ export const LANDING_LIMITS = {
   team: 12,
   listingsMin: 3,
   listingsMax: 12,
+  pages: 10,
 } as const;
+
+/** An extra page's address on the landing domain: one lower-case name, like thank-you or privacy. */
+export const LANDING_PAGE_PATH_PATTERN = '[a-z0-9]+(?:-[a-z0-9]+)*';
+/** Names the website uses itself on a landing domain, so no extra page can take them. */
+export const LANDING_RESERVED_PATHS = ['index', 'lp-robots', 'lp-sitemap', 'missing', 'api', 'md', 'landing-preview'];
 
 export const HEX_COLOR_PATTERN = '#[0-9a-fA-F]{6}';
 /** A section's own id inside its page, so the editor can move it around: 6 to 24 letters and digits. */
@@ -168,8 +174,15 @@ export interface LandingContent {
   leads?: { purpose?: 'sale' | 'rent' | 'off_plan'; areaSlug?: string };
   /** The brokerage's ad pixels and cookie banner load on the page unless off. */
   tracking?: { off?: boolean };
+  /** The home page's sections. */
   sections: LandingSection[];
+  /** Extra pages on the same domain, each at /<path>. */
+  pages?: LandingSubPage[];
+  /** Where visitors go after sending an enquiry: an extra page's path (a thank-you page for ad conversions). */
+  afterEnquiry?: { redirectPath?: string };
 }
+
+export interface LandingSubPage { id: string; path: string; title: string; seo?: LandingSeo; sections: LandingSection[] }
 
 /** The brokerage's own details, used where a page leaves its site name or numbers empty. */
 export interface LandingBrokerage { name: string; phone?: string; whatsapp?: string }

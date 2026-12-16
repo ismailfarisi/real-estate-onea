@@ -150,7 +150,8 @@ export class LandingPublicService {
   private forVisitors(c: LandingContent, t: { name: string; profile: unknown }) {
     const { enquiryEmail: _e, leads: _l, tracking: _t, ...rest } = c;
     const profile = (t.profile ?? {}) as { phone?: string; whatsapp?: string };
-    return withBrokerage({ ...rest, sections: visibleSections(rest.sections) }, { name: t.name, phone: profile.phone, whatsapp: profile.whatsapp });
+    const pages = rest.pages?.map((pg) => ({ ...pg, sections: visibleSections(pg.sections) }));
+    return withBrokerage({ ...rest, sections: visibleSections(rest.sections), ...(pages ? { pages } : {}) }, { name: t.name, phone: profile.phone, whatsapp: profile.whatsapp });
   }
 
   /** The token the website shows at the check address of a domain, so the admin's Check can prove the domain reaches us. */
@@ -175,7 +176,8 @@ export class LandingPublicService {
     if (!p || p.status !== 'published' || !p.published) throw new NotFoundException('This page isn’t taking enquiries');
     const content = p.published;
     // A brochure section's form: the lead says so, and the visitor gets the file.
-    const section = dto.sectionId ? content.sections.find((s) => s.id === dto.sectionId && !s.hidden) : undefined;
+    const all = [...content.sections, ...(content.pages ?? []).flatMap((pg) => pg.sections)];
+    const section = dto.sectionId ? all.find((s) => s.id === dto.sectionId && !s.hidden) : undefined;
     const brochure = section?.type === 'brochure' && section.data.file ? section.data.file : undefined;
     let areaId: string | undefined;
     if (content.leads?.areaSlug) {
