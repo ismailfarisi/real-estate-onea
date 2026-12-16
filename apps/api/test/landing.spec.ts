@@ -21,6 +21,19 @@ const every = (id = (i: number) => `sec${i}aaa`) => [
   { id: id(10), type: 'enquiry', data: { heading: 'Talk to us', showCall: true, showWhatsapp: false } },
 ];
 
+/** The builder's nine newer section types, each filled in. */
+const builder = (id = (i: number) => `new${i}bbb`) => [
+  { id: id(1), type: 'testimonials', data: { heading: 'Owners say', items: [{ quote: 'Handover was on time.', name: 'Aisha K.', detail: 'Owner, Tower A', photo: '/uploads/aisha.jpg' }] } },
+  { id: id(2), type: 'cta', data: { heading: 'Book a viewing', text: 'Slots fill fast.', buttonLabel: 'Book now', buttonAction: 'whatsapp' } },
+  { id: id(3), type: 'floor_plans', data: { heading: 'Floor plans', items: [{ name: '2 Bedroom', size: '1,250 sq ft', price: 'From AED 2.1M', image: '/uploads/2br.jpg', details: 'Sea view' }] } },
+  { id: id(4), type: 'listings', data: { heading: 'Ready now', purpose: 'sale', areaSlug: 'dubai-marina', limit: 6 } },
+  { id: id(5), type: 'brochure', data: { heading: 'Get the brochure', text: 'Prices and plans.', file: '/uploads/brochure.pdf', image: '/uploads/cover.jpg', buttonLabel: 'Download' } },
+  { id: id(6), type: 'countdown', data: { heading: 'Launch ends in', endsAt: '2027-03-01T18:00:00+04:00', endedText: 'Launch offer closed' } },
+  { id: id(7), type: 'text', data: { heading: 'Privacy', body: 'We keep your details safe.\n\nWe never sell them.' } },
+  { id: id(8), type: 'logos', data: { heading: 'Partners', items: [{ image: '/uploads/emaar.png', name: 'Emaar', link: 'https://www.emaar.com' }] } },
+  { id: id(9), type: 'team', data: { heading: 'Your advisors', agents: ['sara-khalil'] } },
+];
+
 const content = (extra: Record<string, unknown> = {}) => ({
   branding: { siteName: 'Marina Vista', primaryColor: '#0a2540', backgroundColor: '#ffffff', textColor: '#111111', font: 'playfair', phone: '+971501234567' },
   seo: { title: 'Marina Vista by ONEA', description: 'Waterfront homes from AED 1.2M' },
@@ -115,7 +128,7 @@ describe.skipIf(!dbUp)('landing pages', () => {
       // A field a section type doesn't have, an unknown type, a broken video link, a map off the globe.
       e = await bad([{ id: 'hero0001', type: 'hero', data: { heading: 'Hi', script: '<script>' } }]);
       expect(e.errors[0].field).toBe('content.sections.0.data.script');
-      expect((await bad([{ id: 'xxxx0001', type: 'testimonials', data: {} }])).errors[0].field).toBe('content.sections.0.type');
+      expect((await bad([{ id: 'xxxx0001', type: 'pricing_table', data: {} }])).errors[0].field).toBe('content.sections.0.type');
       expect((await bad([{ id: 'vid00001', type: 'video', data: { url: 'javascript:alert(1)' } }])).errors[0].field).toBe('content.sections.0.data.url');
       expect((await bad([{ id: 'map00001', type: 'map', data: { latitude: 120, longitude: 55 } }])).errors[0].field).toBe('content.sections.0.data.latitude');
       // A button link that isn't a web address.
@@ -124,6 +137,66 @@ describe.skipIf(!dbUp)('landing pages', () => {
       e = await bad(every(), { branding: { primaryColor: 'red', font: 'comic-sans' } });
       expect(e.errors.map((x) => x.field).sort()).toEqual(['content.branding.font', 'content.branding.primaryColor']);
       expect((await bad(every(), { enquiryEmail: 'not-an-email' })).errors[0].field).toBe('content.enquiryEmail');
+    });
+
+    it('saves every one of the 19 section types with styles and layout variants', async () => {
+      const p = await newPage();
+      const styled = [
+        { ...every()[0], navLabel: 'Home', style: { background: 'image', image: '/uploads/bg.jpg', spacing: 'roomy', align: 'center' }, data: { ...every()[0].data, layout: 'split', height: 'tall' } },
+        ...every().slice(1).map((s) => (s.type === 'gallery' ? { ...s, data: { ...s.data, layout: 'grid' } } : s)),
+        ...builder().map((s, i) => (i === 0 ? { ...s, navLabel: 'Reviews', style: { background: 'dark', spacing: 'compact' } } : s)),
+      ];
+      const branding = { ...content().branding, buttonShape: 'pill', headerButton: { label: 'Enquire', action: 'enquiry' } };
+      const r = await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ sections: styled, branding }) });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      const saved = r.body.draft;
+      expect(saved.sections).toHaveLength(19);
+      expect(saved.sections.map((s: any) => s.type).slice(10)).toEqual(['testimonials', 'cta', 'floor_plans', 'listings', 'brochure', 'countdown', 'text', 'logos', 'team']);
+      expect(saved.sections[0]).toMatchObject({ navLabel: 'Home', style: { background: 'image', image: '/uploads/bg.jpg', spacing: 'roomy', align: 'center' }, data: { layout: 'split', height: 'tall' } });
+      expect(saved.sections[3].data.layout).toBe('grid');
+      expect(saved.sections[10]).toMatchObject({ navLabel: 'Reviews', style: { background: 'dark', spacing: 'compact' } });
+      expect(saved.branding).toMatchObject({ buttonShape: 'pill', headerButton: { label: 'Enquire', action: 'enquiry' } });
+      // A finished page with all of them publishes.
+      expect((await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`)).status).toBe(200);
+    });
+
+    it('refuses bad styles and new-section fields', async () => {
+      const p = await newPage();
+      const field = async (sections: unknown[], extra: Record<string, unknown> = {}) => {
+        const r = await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ sections, ...extra }) });
+        expect(r.status, JSON.stringify(r.body)).toBe(400);
+        return (r.body.errors as { field: string }[]).map((e) => e.field);
+      };
+      const [testimonials, cta, , listings, brochure, countdown, , logos] = builder();
+      expect(await field([{ ...cta, style: { background: 'neon' } }])).toContain('content.sections.0.style.background');
+      expect(await field([{ ...cta, style: { background: 'image' } }])).toContain('content.sections.0.style.image');
+      expect(await field([{ ...cta, navLabel: 'x'.repeat(31) }])).toContain('content.sections.0.navLabel');
+      expect(await field([{ ...countdown, data: { endsAt: 'soon' } }])).toContain('content.sections.0.data.endsAt');
+      expect(await field([{ ...listings, data: { limit: 50 } }])).toContain('content.sections.0.data.limit');
+      expect(await field([{ ...brochure, data: { file: 'javascript:alert(1)' } }])).toContain('content.sections.0.data.file');
+      expect(await field([{ ...cta, data: { heading: 'Go', buttonAction: 'link', buttonLink: 'javascript:alert(1)' } }])).toContain('content.sections.0.data.buttonLink');
+      expect(await field([{ ...logos, data: { items: [{ image: '/uploads/a.png', name: 'A', link: 'ftp://x' }] } }])).toContain('content.sections.0.data.items.0.link');
+      expect(await field([{ ...testimonials, data: { items: [{ quote: '', name: 'A' }] } }])).toContain('content.sections.0.data.items.0.quote');
+      expect(await field([every()[0]], { branding: { ...content().branding, buttonShape: 'blob', headerButton: { label: '', action: 'teleport' } } })).toEqual(
+        expect.arrayContaining(['content.branding.buttonShape', 'content.branding.headerButton.label', 'content.branding.headerButton.action']),
+      );
+      // Unfinished new sections may be saved as drafts but not published.
+      const unfinished = [
+        { ...testimonials, data: { items: [] } }, { ...brochure, data: { file: '' } }, { ...countdown, data: { endsAt: '' } },
+        { ...logos, data: { items: [] } }, { id: 'team0001', type: 'team', data: { agents: [] } }, { id: 'plans001', type: 'floor_plans', data: { items: [] } },
+      ];
+      expect((await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ sections: unfinished }) })).status).toBe(200);
+      const refused = await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`);
+      expect(refused.status).toBe(400);
+      for (const name of ['Testimonials', 'Brochure', 'Countdown', 'Logos', 'Team', 'Floor plans']) expect(refused.body.message).toContain(name);
+    });
+
+    it('keeps pages from before the builder valid', async () => {
+      const p = await newPage();
+      const r = await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content() });
+      expect(r.status).toBe(200);
+      expect(r.body.draft).toEqual({ ...content(), sections: every() });
+      expect((await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`)).status).toBe(200);
     });
 
     it('publishes only a finished page, and keeps visitors on the live version until the next publish', async () => {

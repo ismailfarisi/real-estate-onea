@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import {
+  BUTTON_SHAPES,
   HERO_ACTIONS,
+  LANDING_ALIGNS,
+  LANDING_BACKGROUNDS,
+  LANDING_SPACINGS,
   HEX_COLOR_PATTERN,
   LANDING_FONTS,
   LANDING_LIMITS as L,
@@ -9,9 +13,12 @@ import {
   LIMITS,
   PURPOSES,
   SECTION_ID_PATTERN,
+  SLUG_PATTERN,
   type LandingContent,
   type LandingSectionType,
   type LandingFont,
+  type ButtonShape,
+  type HeroAction,
 } from '@re/shared';
 import { plainToInstance, Type } from 'class-transformer';
 import {
@@ -21,6 +28,7 @@ import {
   IsEmail,
   IsIn,
   IsInt,
+  IsISO8601,
   IsNumber,
   IsObject,
   IsOptional,
@@ -47,6 +55,13 @@ import { PaymentStepDto } from '../cms/project-data.js';
 const Color = () => Matches(new RegExp(`^${HEX_COLOR_PATTERN}$`), { message: '$property must be a colour like #1a1a1a' });
 const Heading = () => [IsOptional(), IsString(), MaxLength(L.heading)];
 const apply = (...ds: PropertyDecorator[]) => (t: object, k: string) => ds.forEach((d) => d(t, k));
+/** Where a button goes: a web address, a path on the landing domain, or a #section. */
+const ButtonLink = () => apply(
+  Matches(/^(https:\/\/[^\s<>"']+|\/[^\s<>"']*|#[a-z0-9-]+)$/, { message: '$property must be a web address starting with https://, a path starting with /, or #section' }),
+  MaxLength(LIMITS.url),
+);
+/** Needed when the button opens a link; checked whenever it's given. */
+const LinkWhenNeeded = () => ValidateIf((o: { buttonAction?: string; buttonLink?: string }) => o.buttonAction === 'link' || o.buttonLink !== undefined);
 
 class HeroDto {
   @IsString() @Length(1, L.heading) heading!: string;
@@ -55,11 +70,9 @@ class HeroDto {
   @IsOptional() @IsVideoUrl() video?: string;
   @IsOptional() @IsString() @MaxLength(L.buttonLabel) buttonLabel?: string;
   @IsOptional() @IsIn(HERO_ACTIONS) buttonAction?: string;
-  /** Needed when the button opens a link. */
-  @ValidateIf((o: HeroDto) => o.buttonAction === 'link' || o.buttonLink !== undefined)
-  @Matches(/^(https:\/\/[^\s<>"']+|\/[^\s<>"']*|#[a-z0-9-]+)$/, { message: 'buttonLink must be a web address starting with https://, a path starting with /, or #section' })
-  @MaxLength(LIMITS.url)
-  buttonLink?: string;
+  @LinkWhenNeeded() @ButtonLink() buttonLink?: string;
+  @IsOptional() @IsIn(['full', 'split']) layout?: string;
+  @IsOptional() @IsIn(['medium', 'tall']) height?: string;
 }
 
 class HighlightDto {
@@ -85,6 +98,7 @@ class GalleryImageDto {
 class GalleryDto {
   @apply(...Heading()) heading?: string;
   @IsArray() @ArrayMaxSize(L.galleryImages) @ValidateNested({ each: true }) @Type(() => GalleryImageDto) images!: GalleryImageDto[];
+  @IsOptional() @IsIn(['carousel', 'grid']) layout?: string;
 }
 
 class VideoDto {
@@ -136,10 +150,105 @@ class EnquiryDto {
   @IsOptional() @IsBoolean() showWhatsapp?: boolean;
 }
 
+class TestimonialDto {
+  @IsString() @Length(1, L.quote) quote!: string;
+  @IsString() @Length(1, LIMITS.personName) name!: string;
+  /** e.g. "Owner, Tower A". */
+  @IsOptional() @IsString() @MaxLength(80) detail?: string;
+  @IsOptional() @IsMediaUrl() photo?: string;
+}
+class TestimonialsDto {
+  @apply(...Heading()) heading?: string;
+  @IsArray() @ArrayMaxSize(L.testimonials) @ValidateNested({ each: true }) @Type(() => TestimonialDto) items!: TestimonialDto[];
+}
+
+class CtaDto {
+  @IsString() @Length(1, L.heading) heading!: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  @IsOptional() @IsString() @MaxLength(L.buttonLabel) buttonLabel?: string;
+  @IsOptional() @IsIn(HERO_ACTIONS) buttonAction?: string;
+  @LinkWhenNeeded() @ButtonLink() buttonLink?: string;
+}
+
+class FloorPlanDto {
+  /** e.g. "2 Bedroom". */
+  @IsString() @Length(1, 80) name!: string;
+  @IsOptional() @IsString() @MaxLength(40) size?: string;
+  @IsOptional() @IsString() @MaxLength(60) price?: string;
+  @IsOptional() @IsMediaUrl() image?: string;
+  @IsOptional() @IsString() @MaxLength(L.caption) details?: string;
+}
+class FloorPlansDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  @IsArray() @ArrayMaxSize(L.floorPlans) @ValidateNested({ each: true }) @Type(() => FloorPlanDto) items!: FloorPlanDto[];
+}
+
+class ListingsDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsIn(PURPOSES) purpose?: string;
+  @IsOptional() @IsSlug() @MaxLength(160) areaSlug?: string;
+  @IsOptional() @IsInt() @Min(L.listingsMin) @Max(L.listingsMax) limit?: number;
+}
+
+class BrochureDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  /** May stay empty while the page is a draft; publishing needs it. */
+  @IsString() @ValidateIf((o: BrochureDto) => o.file !== '') @IsMediaUrl() file!: string;
+  @IsOptional() @IsMediaUrl() image?: string;
+  @IsOptional() @IsString() @MaxLength(L.buttonLabel) buttonLabel?: string;
+}
+
+class CountdownDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  /** May stay empty while the page is a draft; publishing needs it. */
+  @IsString() @ValidateIf((o: CountdownDto) => o.endsAt !== '') @IsISO8601({ strict: true }, { message: 'endsAt must be a date and time like 2027-03-01T18:00:00+04:00' }) endsAt!: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) endedText?: string;
+}
+
+class TextDto {
+  @apply(...Heading()) heading?: string;
+  @IsString() @Length(1, L.body) body!: string;
+}
+
+class LogoDto {
+  @IsMediaUrl() image!: string;
+  @IsString() @Length(1, 80) name!: string;
+  @IsOptional() @Matches(/^https:\/\/[^\s<>"']+$/, { message: 'link must be a web address starting with https://' }) @MaxLength(LIMITS.url) link?: string;
+}
+class LogosDto {
+  @apply(...Heading()) heading?: string;
+  @IsArray() @ArrayMaxSize(L.logos) @ValidateNested({ each: true }) @Type(() => LogoDto) items!: LogoDto[];
+}
+
+class TeamDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  @IsArray() @ArrayMaxSize(L.team) @Matches(new RegExp(`^${SLUG_PATTERN}$`), { each: true, message: 'each advisor must be an advisor address like sara-khalil' }) @MaxLength(160, { each: true }) agents!: string[];
+}
+
 const SECTION_DTOS: Record<LandingSectionType, new () => object> = {
   hero: HeroDto, highlights: HighlightsDto, about: AboutDto, gallery: GalleryDto, video: VideoDto,
   payment_plan: PaymentPlanDto, amenities: AmenitiesDto, map: MapDto, faq: FaqDto, enquiry: EnquiryDto,
+  testimonials: TestimonialsDto, cta: CtaDto, floor_plans: FloorPlansDto, listings: ListingsDto, brochure: BrochureDto,
+  countdown: CountdownDto, text: TextDto, logos: LogosDto, team: TeamDto,
 };
+
+class HeaderButtonDto {
+  @IsString() @Length(1, L.buttonLabel) label!: string;
+  @IsIn(HERO_ACTIONS) action!: HeroAction;
+  @ValidateIf((o: HeaderButtonDto) => o.action === 'link' || o.link !== undefined) @ButtonLink() link?: string;
+}
+
+class SectionStyleDto {
+  @IsOptional() @IsIn(LANDING_BACKGROUNDS) background?: string;
+  /** Needed for an "image" background. */
+  @ValidateIf((o: SectionStyleDto) => o.background === 'image' || o.image !== undefined) @IsMediaUrl() image?: string;
+  @IsOptional() @IsIn(LANDING_SPACINGS) spacing?: string;
+  @IsOptional() @IsIn(LANDING_ALIGNS) align?: string;
+}
 
 class BrandingDto {
   @IsOptional() @IsString() @MaxLength(L.name) siteName?: string;
@@ -150,6 +259,8 @@ class BrandingDto {
   @IsOptional() @IsIn(LANDING_FONTS) font?: LandingFont;
   @IsOptional() @IsPhone() phone?: string;
   @IsOptional() @IsPhone() whatsapp?: string;
+  @IsOptional() @IsIn(BUTTON_SHAPES) buttonShape?: ButtonShape;
+  @IsOptional() @ValidateNested() @Type(() => HeaderButtonDto) headerButton?: HeaderButtonDto;
 }
 
 class SeoDto {
@@ -164,6 +275,8 @@ class SectionDto {
   @Matches(new RegExp(`^${SECTION_ID_PATTERN}$`), { message: 'id must be 6 to 24 lower-case letters and digits' }) id!: string;
   @IsIn(LANDING_SECTION_TYPES) type!: string;
   @IsOptional() @IsBoolean() hidden?: boolean;
+  @IsOptional() @IsString() @Length(1, L.navLabel) navLabel?: string;
+  @IsOptional() @ValidateNested() @Type(() => SectionStyleDto) style?: SectionStyleDto;
   /** Checked against the section type's own fields below. */
   @IsObject() data!: Record<string, unknown>;
 }
@@ -226,7 +339,11 @@ export async function checkLandingContent(raw: unknown, prefix = 'content'): Pro
       if (steps.length && total !== 100) problems.push({ field: `${at}.data.steps`, messages: [`the payment plan must add up to 100% (it adds up to ${total}%)`] });
     }
     fields.push(...problems);
-    sections.push({ id: s.id, type, ...(s.hidden ? { hidden: true } : {}), data: JSON.parse(JSON.stringify(data)) } as LandingContent['sections'][number]);
+    const style = s.style ? JSON.parse(JSON.stringify(s.style)) : undefined;
+    sections.push({
+      id: s.id, type, ...(s.hidden ? { hidden: true } : {}), ...(s.navLabel ? { navLabel: s.navLabel } : {}),
+      ...(style && Object.keys(style).length ? { style } : {}), data: JSON.parse(JSON.stringify(data)),
+    } as LandingContent['sections'][number]);
   }
   if (fields.length) fail(fields);
   const clean = <T extends object>(o: T) => JSON.parse(JSON.stringify(o)) as T;
@@ -253,6 +370,10 @@ export function publishProblems(c: LandingContent): FieldError[] {
     if (s.type === 'gallery' && !s.data.images.length) out.push({ field: `${at}.images`, messages: [`${name} needs at least one photo`] });
     if ((s.type === 'highlights' || s.type === 'amenities' || s.type === 'faq') && !s.data.items.length) out.push({ field: `${at}.items`, messages: [`${name} is empty`] });
     if (s.type === 'payment_plan' && !s.data.steps.length) out.push({ field: `${at}.steps`, messages: [`${name} has no steps`] });
+    if ((s.type === 'testimonials' || s.type === 'logos' || s.type === 'floor_plans') && !s.data.items.length) out.push({ field: `${at}.items`, messages: [`${name} is empty`] });
+    if (s.type === 'team' && !s.data.agents.length) out.push({ field: `${at}.agents`, messages: [`${name} has no advisors`] });
+    if (s.type === 'brochure' && !s.data.file) out.push({ field: `${at}.file`, messages: [`${name} needs a PDF`] });
+    if (s.type === 'countdown' && !s.data.endsAt) out.push({ field: `${at}.endsAt`, messages: [`${name} needs an end date and time`] });
   });
   return out;
 }

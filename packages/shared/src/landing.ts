@@ -5,7 +5,10 @@
  */
 
 /** The section library. Adding a type means adding its fields here, its check in the API and its look on the website. */
-export const LANDING_SECTION_TYPES = ['hero', 'highlights', 'about', 'gallery', 'video', 'payment_plan', 'amenities', 'map', 'faq', 'enquiry'] as const;
+export const LANDING_SECTION_TYPES = [
+  'hero', 'highlights', 'about', 'gallery', 'video', 'payment_plan', 'amenities', 'map', 'faq', 'enquiry',
+  'testimonials', 'cta', 'floor_plans', 'listings', 'brochure', 'countdown', 'text', 'logos', 'team',
+] as const;
 export type LandingSectionType = (typeof LANDING_SECTION_TYPES)[number];
 
 export const LANDING_SECTION_INFO: Record<LandingSectionType, { label: string; help: string }> = {
@@ -19,7 +22,29 @@ export const LANDING_SECTION_INFO: Record<LandingSectionType, { label: string; h
   map: { label: 'Location map', help: 'A map with a pin, the address, and nearby places with travel times.' },
   faq: { label: 'FAQ', help: 'Questions and answers that open one at a time.' },
   enquiry: { label: 'Enquiry form', help: 'A form for name, phone and email, with call and WhatsApp buttons. Enquiries become leads.' },
+  testimonials: { label: 'Testimonials', help: 'What buyers and owners say, with their name and an optional photo.' },
+  cta: { label: 'Call to action', help: 'A bold band with a headline and one button, to push people to act.' },
+  floor_plans: { label: 'Floor plans', help: 'Each unit type with its size, price and plan drawing.' },
+  listings: { label: 'Listings', help: 'Live listings from your CRM, picked by sale, rent or off-plan and area. Always up to date.' },
+  brochure: { label: 'Brochure download', help: 'A PDF people get after leaving their details. Each download becomes a lead.' },
+  countdown: { label: 'Countdown', help: 'A timer to a launch or the end of an offer.' },
+  text: { label: 'Text', help: 'A heading and paragraphs. Lines starting with "- " become a list.' },
+  logos: { label: 'Logos', help: 'Developer, partner or award logos in a row.' },
+  team: { label: 'Team', help: 'Advisors from your team, with their photo and languages.' },
 };
+
+/** How a section's background looks. "image" puts a photo behind it with a dark overlay. */
+export const LANDING_BACKGROUNDS = ['default', 'alt', 'primary', 'dark', 'image'] as const;
+export type LandingBackground = (typeof LANDING_BACKGROUNDS)[number];
+export const LANDING_SPACINGS = ['compact', 'normal', 'roomy'] as const;
+export type LandingSpacing = (typeof LANDING_SPACINGS)[number];
+export const LANDING_ALIGNS = ['left', 'center'] as const;
+export type LandingAlign = (typeof LANDING_ALIGNS)[number];
+export const BUTTON_SHAPES = ['square', 'rounded', 'pill'] as const;
+export type ButtonShape = (typeof BUTTON_SHAPES)[number];
+
+/** A section's look, the same choices for every type. Left out, the section uses its usual look. */
+export interface SectionStyle { background?: LandingBackground; image?: string; spacing?: LandingSpacing; align?: LandingAlign }
 
 /** Fonts a landing page can use. The website loads each one only when a page asks for it. */
 export const LANDING_FONTS = ['jakarta', 'inter', 'montserrat', 'playfair', 'cormorant', 'lora'] as const;
@@ -51,6 +76,14 @@ export const LANDING_LIMITS = {
   nearby: 10,
   domainsPerPage: 10,
   name: 160,
+  navLabel: 30,
+  testimonials: 12,
+  quote: 600,
+  floorPlans: 20,
+  logos: 24,
+  team: 12,
+  listingsMin: 3,
+  listingsMax: 12,
 } as const;
 
 export const HEX_COLOR_PATTERN = '#[0-9a-fA-F]{6}';
@@ -60,23 +93,51 @@ export const SECTION_ID_PATTERN = '[a-z0-9]{6,24}';
 export type HeroAction = 'enquiry' | 'whatsapp' | 'call' | 'link';
 export const HERO_ACTIONS: HeroAction[] = ['enquiry', 'whatsapp', 'call', 'link'];
 
-export interface HeroData { heading: string; subheading?: string; image?: string; video?: string; buttonLabel?: string; buttonAction?: HeroAction; buttonLink?: string }
+export interface HeroData {
+  heading: string; subheading?: string; image?: string; video?: string; buttonLabel?: string; buttonAction?: HeroAction; buttonLink?: string;
+  /** "split": text beside the photo instead of over it. */
+  layout?: 'full' | 'split';
+  height?: 'medium' | 'tall';
+}
 export interface HighlightsData { heading?: string; items: { value: string; label: string }[] }
 export interface AboutData { heading?: string; body: string; image?: string; imageSide?: 'left' | 'right' }
-export interface GalleryData { heading?: string; images: { url: string; caption?: string }[] }
+export interface GalleryData { heading?: string; images: { url: string; caption?: string }[]; layout?: 'carousel' | 'grid' }
 export interface VideoData { heading?: string; url: string; text?: string }
 export interface PaymentPlanData { heading?: string; text?: string; steps: { label: string; percent: number; milestone?: string }[] }
 export interface AmenitiesData { heading?: string; items: string[] }
 export interface MapData { heading?: string; latitude: number; longitude: number; zoom?: number; address?: string; nearby?: { place: string; time: string }[] }
 export interface FaqData { heading?: string; items: { question: string; answer: string }[] }
 export interface EnquiryData { heading?: string; text?: string; buttonLabel?: string; showCall?: boolean; showWhatsapp?: boolean }
+export interface TestimonialsData { heading?: string; items: { quote: string; name: string; detail?: string; photo?: string }[] }
+export interface CtaData { heading: string; text?: string; buttonLabel?: string; buttonAction?: HeroAction; buttonLink?: string }
+export interface FloorPlansData { heading?: string; text?: string; items: { name: string; size?: string; price?: string; image?: string; details?: string }[] }
+/** Live listings from the CRM. limit is how many show (3 to 12). */
+export interface ListingsData { heading?: string; purpose?: 'sale' | 'rent' | 'off_plan'; areaSlug?: string; limit?: number }
+/** file is the PDF; visitors only get it after sending their details. May be empty in a draft. */
+export interface BrochureData { heading?: string; text?: string; file: string; image?: string; buttonLabel?: string }
+/** endsAt is a date and time with its offset (2027-03-01T18:00:00+04:00). May be empty in a draft. */
+export interface CountdownData { heading?: string; text?: string; endsAt: string; endedText?: string }
+export interface TextData { heading?: string; body: string }
+export interface LogosData { heading?: string; items: { image: string; name: string; link?: string }[] }
+/** agents are the advisors' slugs, as on the main website's agent pages. */
+export interface TeamData { heading?: string; text?: string; agents: string[] }
 
 export interface LandingSectionDataMap {
   hero: HeroData; highlights: HighlightsData; about: AboutData; gallery: GalleryData; video: VideoData;
   payment_plan: PaymentPlanData; amenities: AmenitiesData; map: MapData; faq: FaqData; enquiry: EnquiryData;
+  testimonials: TestimonialsData; cta: CtaData; floor_plans: FloorPlansData; listings: ListingsData; brochure: BrochureData;
+  countdown: CountdownData; text: TextData; logos: LogosData; team: TeamData;
 }
 
-export type LandingSection = { [T in LandingSectionType]: { id: string; type: T; hidden?: boolean; data: LandingSectionDataMap[T] } }[LandingSectionType];
+export type LandingSection = {
+  [T in LandingSectionType]: {
+    id: string; type: T; hidden?: boolean;
+    /** Puts the section in the header menu under this label, linked to #s-<id>. */
+    navLabel?: string;
+    style?: SectionStyle;
+    data: LandingSectionDataMap[T];
+  };
+}[LandingSectionType];
 
 export interface LandingBranding {
   /** Shown in the page's header and as the browser tab's site name. */
@@ -91,6 +152,9 @@ export interface LandingBranding {
   /** Shown in the header and used by call and WhatsApp buttons; the brokerage's own are used when left out. */
   phone?: string;
   whatsapp?: string;
+  buttonShape?: ButtonShape;
+  /** A button at the right of the header. */
+  headerButton?: { label: string; action: HeroAction; link?: string };
 }
 
 export interface LandingSeo { title?: string; description?: string; image?: string; noindex?: boolean }
@@ -125,6 +189,15 @@ export function starterSection(type: LandingSectionType, id: string): LandingSec
     case 'map': return { id, type, data: { heading: 'Location', latitude: 25.2048, longitude: 55.2708, zoom: 14, nearby: [] } };
     case 'faq': return { id, type, data: { heading: 'Questions', items: [{ question: 'When is handover?', answer: 'Write the answer here.' }] } };
     case 'enquiry': return { id, type, data: { heading: 'Register your interest', text: 'Leave your details and an advisor will call you back.', buttonLabel: 'Send', showCall: true, showWhatsapp: true } };
+    case 'testimonials': return { id, type, data: { heading: 'What owners say', items: [{ quote: 'Write what a happy buyer said here.', name: 'Their name', detail: 'Owner' }] } };
+    case 'cta': return { id, type, style: { background: 'primary', align: 'center' }, data: { heading: 'Ready to see it for yourself?', text: 'Book a private viewing with an advisor.', buttonLabel: 'Book a viewing', buttonAction: 'enquiry' } };
+    case 'floor_plans': return { id, type, data: { heading: 'Floor plans', items: [{ name: '1 Bedroom', size: '750 sq ft', price: 'From AED 1.2M' }, { name: '2 Bedroom', size: '1,200 sq ft', price: 'From AED 1.9M' }] } };
+    case 'listings': return { id, type, data: { heading: 'Available now', limit: 6 } };
+    case 'brochure': return { id, type, data: { heading: 'Download the brochure', text: 'Prices, floor plans and the payment plan in one PDF.', file: '', buttonLabel: 'Get the brochure' } };
+    case 'countdown': return { id, type, style: { align: 'center' }, data: { heading: 'Launch offer ends in', endsAt: '', endedText: 'The launch offer has ended.' } };
+    case 'text': return { id, type, data: { heading: 'A heading', body: 'Write your text here. Leave an empty line between paragraphs.' } };
+    case 'logos': return { id, type, data: { heading: 'Our partners', items: [] } };
+    case 'team': return { id, type, data: { heading: 'Talk to an advisor', agents: [] } };
   }
 }
 
