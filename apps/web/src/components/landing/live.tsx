@@ -61,7 +61,8 @@ export function LiveLanding({ initial, brokerage, map, extras: first, token, adm
     if (!selected) return;
     const el = document.querySelector(`[data-lp-section="${selected}"]`);
     el?.setAttribute('data-lp-selected', '');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Scrolls this page only: scrollIntoView would scroll the editor around the frame too.
+    if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 64, behavior: 'smooth' });
   }, [selected, path]);
   // Content changes re-render the sections; keep the outline on the one being edited.
   useEffect(() => {

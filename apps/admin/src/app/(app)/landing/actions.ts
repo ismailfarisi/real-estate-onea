@@ -14,7 +14,7 @@ const done = (res: FormState, id?: string) => {
 export async function createLandingPage(_: FormState, fd: FormData): Promise<FormState> {
   let id = '';
   const res = await attempt(async () => {
-    const r = await api<{ id: string }>('/landing-pages', { method: 'POST', body: { name: str(fd, 'name'), copyFrom: str(fd, 'copyFrom') } });
+    const r = await api<{ id: string }>('/landing-pages', { method: 'POST', body: { name: str(fd, 'name'), copyFrom: str(fd, 'copyFrom'), template: str(fd, 'template') } });
     id = r.id;
   });
   if (res.error) return res;
@@ -32,6 +32,12 @@ export async function saveLandingPage(_: FormState, fd: FormData): Promise<FormS
     return { error: 'The page couldn’t be read. Reload and try again.' };
   }
   return done(await attempt(() => api(`/landing-pages/${id}`, { method: 'PATCH', body: { name: payload.name, slug: payload.slug, content: payload.content } }), 'Saved. Visitors see the change once you publish.'), id);
+}
+
+/** A fresh 30-minute token for the editor's live preview. */
+export async function landingPreviewToken(id: string): Promise<{ token: string } | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  return api<{ token: string }>(`/landing-pages/${id}/preview-token`, { method: 'POST' }).catch(() => null);
 }
 
 export async function landingPageAction(_: FormState, fd: FormData): Promise<FormState> {

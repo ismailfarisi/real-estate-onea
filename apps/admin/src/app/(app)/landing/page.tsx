@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LANDING_TEMPLATES } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { Empty, Field, PageHead, Status } from '@/components/ui';
 import { api } from '@/lib/api';
@@ -47,10 +48,20 @@ export default async function LandingPages() {
           <h3>New landing page</h3>
           <ActionForm action={createLandingPage}>
             <Field label="Name" hint="For you and your team, e.g. the project's name. Visitors see the title you set under SEO."><input name="name" required minLength={2} maxLength={160} /></Field>
+            <fieldset className="lp-templates">
+              <legend>Start from</legend>
+              {LANDING_TEMPLATES.map((t) => (
+                <label key={t.id} className="lp-template">
+                  <input type="radio" name="template" value={t.id} defaultChecked={t.id === 'off_plan_launch'} />
+                  <b>{t.name}</b>
+                  <span>{t.description}</span>
+                </label>
+              ))}
+            </fieldset>
             {pages.length ? (
-              <Field label="Start from" name="copyFrom">
+              <Field label="Or copy a page" name="copyFrom" hint="A copy takes the place of the template.">
                 <select name="copyFrom" defaultValue="">
-                  <option value="">The usual sections</option>
+                  <option value="">Don’t copy</option>
                   {pages.map((p) => <option key={p.id} value={p.id}>A copy of {p.name}</option>)}
                 </select>
               </Field>
