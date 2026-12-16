@@ -67,3 +67,10 @@ ssh_ "cd ~/onea && C='docker compose -f deploy/docker-compose.prod.yml -f deploy
   && RELEASE=$RELEASE \$C up -d --no-build --remove-orphans --wait --wait-timeout 180 \
   && (docker images --format '{{.Repository}}:{{.Tag}}' | grep '^onea-' | grep -v -e ':$RELEASE\$' -e ':latest\$' | xargs -r docker rmi >/dev/null || true) \
   && docker image prune -f >/dev/null && \$C ps --format '{{.Service}}: {{.Status}}'"
+
+# "up -d" leaves cloudflared running when only its mounted config changed, so it would keep the old
+# ingress rules. Restart it whenever the config differs from the one it last started with.
+TUNNEL_SUM=$(sha256sum deploy/aws/cloudflared.yml | cut -d' ' -f1)
+ssh_ "cd ~/onea && if [ \"\$(cat deploy/aws/.cloudflared.applied 2>/dev/null)\" != $TUNNEL_SUM ]; then \
+  docker compose -f deploy/docker-compose.prod.yml -f deploy/aws/docker-compose.aws.yml --env-file deploy/.env restart cloudflared \
+  && echo $TUNNEL_SUM > deploy/aws/.cloudflared.applied && echo 'Restarted the tunnel for its new settings'; fi"
