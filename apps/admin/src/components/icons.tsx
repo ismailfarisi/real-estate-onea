@@ -10,6 +10,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   deals: <><path d="M4 12.5 9 17.5 20 6.5" /></>,
   people: <><circle cx="9" cy="8.5" r="3" /><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5" /><path d="M15.5 5.8a3 3 0 0 1 0 5.4M17 14.8c1.9.5 3.1 1.9 3.5 4.2" /></>,
   content: <><path d="M5 4.5h10l4 4v11H5z" /><path d="M15 4.5v4h4M8.5 12.5h7M8.5 16h5" /></>,
+  landing: <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 8.5h17M7 12h6M7 15.5h4M15.5 12h1.5v3.5h-1.5z" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,
   search: <><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 4 4" /></>,

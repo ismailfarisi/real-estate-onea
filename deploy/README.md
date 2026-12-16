@@ -91,6 +91,40 @@ Set `ALERT_WEBHOOK_URL` to a Slack incoming webhook or a Discord webhook. These 
 - the site not answering, from outside the server: set the repository variable `UPTIME_URLS`
   and the secret `ALERT_WEBHOOK_URL` on GitHub (see `.github/workflows/uptime.yml`).
 
+## Landing page domains
+
+Landing pages (admin → Landing pages) are one-page sites, each shown on its own domains or
+subdomains. The website decides by the address a visitor asked for: a domain added under Landing
+pages → Domains shows its page; every other address shows the main website. The admin panel shows
+the DNS record each domain needs and a Check button that confirms the domain reaches this server
+over HTTPS (it fetches `https://<domain>/.well-known/re-landing-check`).
+
+Pick one of these, then set the matching values in `deploy/.env` and redeploy.
+
+**A. The domains are in the same Cloudflare account as the tunnel (simplest on the AWS server).**
+Set `LANDING_CNAME_TARGET=624537ac-8c2e-448e-9b36-f80110bcd674.cfargotunnel.com` (the `onea-prod`
+tunnel). For each domain, add the CNAME record the admin panel shows, with the proxy on (orange
+cloud): Cloudflare gives it HTTPS and the tunnel's last rule sends it to the website. A wildcard
+(`*.example.com`) works the same way, and then any subdomain under it works with no DNS change.
+
+**B. The domains are elsewhere (another Cloudflare account, GoDaddy, Route 53…): Cloudflare for SaaS.**
+In the `switeaz.com` zone: route `landing.switeaz.com` to the tunnel
+(`cloudflared tunnel route dns onea-prod landing.switeaz.com`), turn on SSL/TLS → Custom Hostnames,
+and set `landing.switeaz.com` as the fallback origin. Create an API token with
+"SSL and Certificates: Edit" on that zone. Then set `LANDING_CNAME_TARGET=landing.switeaz.com`,
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID`. Adding a domain in the admin panel registers it with
+Cloudflare, which issues its certificate once the domain has its CNAME (and, if Cloudflare asks,
+the TXT record the panel shows). The first 100 custom hostnames are free. Wildcards need option A.
+
+**C. Without Cloudflare (Caddy on its own server).** Set `LANDING_CNAME_TARGET` to a host name that
+points at the server, or `LANDING_IP` to its IP. Caddy fetches each landing domain's certificate on
+its first visit, and only for domains added in the admin panel (it asks
+`/public/landing-ask`). A wildcard needs a DNS-challenge certificate, which this setup doesn't do.
+
+A domain at its root (`example.com`) needs a provider that can put a CNAME there (Cloudflare does),
+or `LANDING_IP` for an A record. Enquiry emails need `EMAIL_PROVIDER`, `EMAIL_API_KEY` and
+`EMAIL_FROM`; without them enquiries still arrive as leads.
+
 ## Portal lead emails
 
 `email-worker.js` is a Cloudflare Email Worker that passes Property Finder, Bayut and Dubizzle lead

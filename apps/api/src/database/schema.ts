@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { LeadAttribution, NotificationPrefs } from '@re/shared';
+import type { DnsRecord, DomainStatus, LandingContent, LeadAttribution, NotificationPrefs } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -372,6 +372,60 @@ export const contentEntries = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('content_tenant_type_slug').on(t.tenantId, t.type, t.slug)],
+);
+
+// ─── Landing pages ──────────────────────────────────────────────────────────
+
+/**
+ * One-page sites built from the section library, each served on its own domains. The editor saves
+ * to draft; publishing copies draft to published, which is what visitors see, so half-finished edits
+ * never go live.
+ */
+export const landingPages = pgTable(
+  'landing_pages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 160 }).notNull(),
+    slug: varchar('slug', { length: 160 }).notNull(),
+    status: contentStatusEnum('status').notNull().default('draft'),
+    draft: jsonb('draft').$type<LandingContent>().notNull(),
+    published: jsonb('published').$type<LandingContent>(),
+    publishedAt: timestamp('published_at', { withTimezone: true }),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('landing_pages_tenant_slug').on(t.tenantId, t.slug)],
+);
+
+/**
+ * Domains and subdomains that open a landing page. A host name belongs to one page in the whole
+ * deployment. A wildcard (*.example.com, no page) means its subdomains are already pointed here, so
+ * a new subdomain under it works with no DNS change.
+ */
+export const landingDomains = pgTable(
+  'landing_domains',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    landingPageId: uuid('landing_page_id').references(() => landingPages.id, { onDelete: 'cascade' }),
+    hostname: varchar('hostname', { length: 253 }).notNull().unique(),
+    wildcard: boolean('wildcard').notNull().default(false),
+    /** The address a page's other domains send visitors to. One per page. */
+    primary: boolean('is_primary').notNull().default(false),
+    status: varchar('status', { length: 20 }).$type<DomainStatus>().notNull().default('pending'),
+    /** manual (DNS set by hand, checked over HTTPS) or cloudflare (Cloudflare for SaaS custom hostname). */
+    provider: varchar('provider', { length: 20 }).notNull().default('manual'),
+    providerId: varchar('provider_id', { length: 100 }),
+    records: jsonb('records').$type<DnsRecord[]>().notNull().default([]),
+    /** What https://<host>/.well-known/re-landing-check must answer, proving the domain reaches this server. */
+    checkToken: varchar('check_token', { length: 64 }).notNull(),
+    lastError: text('last_error'),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('landing_domains_tenant').on(t.tenantId), index('landing_domains_page').on(t.landingPageId)],
 );
 
 // ─── Audit ──────────────────────────────────────────────────────────────────

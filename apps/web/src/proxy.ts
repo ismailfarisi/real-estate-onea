@@ -1,4 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { isLandingHost, mainHosts, requestHost } from './lib/landing-hosts';
+
+/** Addresses the main site serves that aren't pages: on a landing domain they show "not found". */
+const NOT_PAGES = /^\/(?:api\/|md(?:\/|$)|llms\.txt$|openapi\.json$|robots\.txt$|sitemap\.xml$|\.well-known\/(?:api-catalog|agent-skills))/;
 
 /**
  * Markdown for AI agents, at the same addresses as the pages:
@@ -7,8 +11,18 @@ import { NextResponse, type NextRequest } from 'next/server';
  * Every page also carries Link headers (RFC 8288) pointing agents at llms.txt, the API catalog and
  * the page's markdown copy.
  */
-export function proxy(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
+  const host = requestHost(req.headers);
+
+  // A landing page's domain: everything is answered by that page (see app/(landing)).
+  if (!mainHosts().has(host) && (await isLandingHost(host))) {
+    const own = pathname === '/' ? '' : pathname === '/robots.txt' ? '/lp-robots' : pathname === '/sitemap.xml' ? '/lp-sitemap' : `/missing${pathname}`;
+    return NextResponse.rewrite(new URL(`/lp/${encodeURIComponent(host)}${own}${search}`, req.url));
+  }
+  // Landing pages are reached through their own domains only.
+  if (pathname === '/lp' || pathname.startsWith('/lp/')) return NextResponse.rewrite(new URL('/not-found', req.url));
+  if (NOT_PAGES.test(pathname)) return NextResponse.next();
 
   if (pathname.endsWith('.md')) {
     const page = pathname.slice(0, -3);
@@ -51,6 +65,18 @@ export function wantsMarkdown(accept: string | null) {
 }
 
 export const config = {
-  // Pages only: not Next's own files, the site's API routes, the markdown handler itself or files like robots.txt.
-  matcher: ['/((?!_next/|api/|md/|md$|\\.well-known/|favicon|icon|placeholder/|.*\\.(?:svg|png|jpe?g|webp|avif|gif|ico|css|js|txt|xml|json|map|woff2?)$).*)'],
+  // Pages, plus the few files a landing domain answers differently: not Next's own files, images, or the
+  // domain check address (app/.well-known/re-landing-check), which every domain answers the same way.
+  matcher: [
+    '/((?!_next/|api/|md/|md$|\\.well-known/|favicon|icon|placeholder/|.*\\.(?:svg|png|jpe?g|webp|avif|gif|ico|css|js|txt|xml|json|map|woff2?)$).*)',
+    '/api/:path*',
+    '/md/:path*',
+    '/md',
+    '/llms.txt',
+    '/openapi.json',
+    '/robots.txt',
+    '/sitemap.xml',
+    '/.well-known/api-catalog',
+    '/.well-known/agent-skills/:path*',
+  ],
 };

@@ -10,4 +10,7 @@ ingress:
     service: http://admin:3001
   - hostname: onea-api.switeaz.com
     service: http://api:4000
-  - service: http_status:404
+  # Landing page domains. Any other hostname routed to this tunnel (a landing page's domain, its
+  # wildcard, or a Cloudflare for SaaS custom hostname whose fallback origin is landing.switeaz.com)
+  # goes to the website, which shows the page connected to that domain or a not found page.
+  - service: http://web:3000

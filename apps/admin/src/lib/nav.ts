@@ -6,7 +6,7 @@
 import type { Permission } from '@re/shared';
 
 export type IconName =
-  | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'settings'
+  | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'landing' | 'settings'
   | 'plus' | 'search' | 'menu' | 'more' | 'collapse' | 'eye' | 'eye-off';
 
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number };
@@ -30,6 +30,7 @@ const GROUPS: { label: string; items: (Omit<NavItem, 'badge'> & { needs?: Permis
     items: [
       { href: '/people', label: 'People & teams', icon: 'people', needs: 'users.read' },
       { href: '/content', label: 'Website content', icon: 'content', needs: 'cms.manage' },
+      { href: '/landing', label: 'Landing pages', icon: 'landing', needs: 'cms.manage' },
       { href: '/settings', label: 'Settings', icon: 'settings', needs: 'settings.manage' },
     ],
   },

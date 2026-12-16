@@ -13,6 +13,7 @@ import { DatabaseModule, InjectDb, type Db } from './database/database.module.js
 import { AssignmentModule } from './modules/assignment/assignment.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
+import { LandingModule } from './modules/landing/landing.module.js';
 import { DealsModule } from './modules/deals/deals.module.js';
 import { JobsModule } from './modules/jobs/jobs.module.js';
 import { MediaModule } from './modules/media/media.module.js';
@@ -61,6 +62,7 @@ class HealthController {
     ListingsModule,
     DealsModule,
     CmsModule,
+    LandingModule,
     MediaModule,
     ReportsModule,
     PublicModule,

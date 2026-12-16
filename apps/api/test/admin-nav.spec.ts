@@ -24,7 +24,7 @@ describe('admin navigation', () => {
     const groups = navFor(owner, 3);
     expect(groups.map((g) => g.label)).toEqual(['Work', 'Brokerage']);
     expect(hrefs(groups[0].items)).toEqual(['/', '/notifications', '/leads', '/pool', '/listings', '/deals']);
-    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/settings']);
+    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing', '/settings']);
     expect(groups[0].items.find((i) => i.href === '/notifications')?.badge).toBe(3);
   });
 
@@ -39,6 +39,7 @@ describe('admin navigation', () => {
   it('shows marketing only what marketing may open', () => {
     const groups = navFor(marketing, 0);
     expect(hrefs(groups[0].items)).toEqual(['/notifications', '/listings']);
+    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing']);
     expect(hrefs(tabsFor(groups))).toEqual(['/notifications']);
     expect(newMenuFor(marketing)).toEqual([]);
   });

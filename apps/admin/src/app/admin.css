@@ -342,3 +342,48 @@ tr.picked { background: var(--brand-soft); }
 @media (prefers-reduced-motion: reduce) {
   .side, .shell[data-drawer='open'] .side, .drawer-backdrop { transition: none; }
 }
+
+/* Landing pages */
+.inline { display: inline; }
+.small { font-size: var(--text-xs); }
+.warn { color: oklch(0.45 0.1 70); }
+.lp-steps { display: grid; gap: var(--space-xs); padding-left: 1.2em; font-size: var(--text-sm); color: var(--ink-2); }
+.lp-domains { display: grid; gap: var(--space-md); }
+.lp-domains .panel + .panel { margin-top: 0; }
+.lp-domain-head { display: flex; justify-content: space-between; gap: var(--space-md); align-items: flex-start; flex-wrap: wrap; }
+.lp-domain-head b { font-size: var(--text-md, 1rem); word-break: break-all; }
+.lp-domain-head .chip { margin-left: var(--space-2xs); }
+.lp-value { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--text-xs); word-break: break-all; user-select: all; }
+.lp-move { display: flex; gap: var(--space-xs); align-items: center; }
+.lp-move select { max-width: 200px; }
+.lp-pagebar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); flex-wrap: wrap; }
+.lp-pagebar .chip { margin-right: var(--space-2xs); }
+.lp-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: var(--space-xl); align-items: start; }
+@media (max-width: 1100px) { .lp-layout { grid-template-columns: 1fr; } }
+.lp-side { position: sticky; top: var(--space-lg); }
+.lp-side .lp-domains { margin-bottom: var(--space-md); }
+.lp-side .lp-domains .panel { padding: var(--space-sm); border-style: dashed; }
+.lp-editor { display: grid; gap: var(--space-lg); }
+.lp-editor .panel + .panel { margin-top: 0; }
+.lp-savebar { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--space-sm) var(--space-md); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); font-size: var(--text-sm); }
+.lp-savebar.bottom { position: static; }
+.lp-sections { list-style: none; display: grid; gap: var(--space-sm); padding: 0; margin: 0 0 var(--space-md); }
+.lp-section { border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.lp-section.hidden { opacity: 0.65; border-style: dashed; }
+.lp-section.has-error { border-color: var(--danger); }
+.lp-section-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-sm); padding: var(--space-xs) var(--space-sm); }
+.lp-section-title { flex: 1; min-width: 0; display: flex; gap: var(--space-sm); align-items: baseline; background: none; border: 0; padding: var(--space-xs) 0; text-align: left; cursor: pointer; font: inherit; font-size: var(--text-sm); }
+.lp-section-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-section-body { padding: var(--space-md); border-top: 1px solid var(--line); background: var(--surface-sunk); border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.lp-rows { display: grid; gap: var(--space-sm); justify-items: start; }
+.lp-row { width: 100%; display: flex; gap: var(--space-sm); align-items: flex-end; padding: var(--space-sm); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.lp-row-fields { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-sm); }
+.lp-row-fields .wide { grid-column: 1 / -1; }
+.lp-row-tools { display: flex; gap: 2px; }
+.lp-upload { display: flex; gap: var(--space-xs); align-items: center; }
+.lp-upload input:not([type='file']) { flex: 1; min-width: 0; }
+.lp-thumb { width: 120px; height: 72px; object-fit: cover; border-radius: var(--radius-sm, 4px); border: 1px solid var(--line); margin-top: var(--space-2xs); }
+.lp-add { display: flex; gap: var(--space-sm); align-items: center; }
+.lp-add select { max-width: 240px; }
+.lp-color { display: flex; gap: var(--space-xs); align-items: center; }
+.lp-color input[type='color'] { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); cursor: pointer; }

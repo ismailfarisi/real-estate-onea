@@ -96,4 +96,24 @@ export const config = {
       leadPath: process.env.PF_LEAD_PATH ?? '/leads/{id}',
     };
   },
+  /**
+   * Landing page domains. LANDING_CNAME_TARGET is the host name every landing domain points at with a
+   * CNAME record (for example landing.switeaz.com, routed to the website). LANDING_IP is the server's
+   * public address, for a bare domain (example.com) whose DNS can't take a CNAME. With
+   * CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID set, each domain is also registered as a Cloudflare
+   * for SaaS custom hostname, so Cloudflare issues its certificate; without them domains are checked
+   * by visiting them over HTTPS.
+   */
+  get landing() {
+    const ip = process.env.LANDING_IP ?? '';
+    if (ip && !/^(\d{1,3}\.){3}\d{1,3}$/.test(ip)) throw new Error('LANDING_IP must be an IPv4 address like 203.0.113.10');
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN ?? '';
+    const zoneId = process.env.CLOUDFLARE_ZONE_ID ?? '';
+    if (!!apiToken !== !!zoneId) throw new Error('Set both CLOUDFLARE_API_TOKEN and CLOUDFLARE_ZONE_ID, or neither');
+    return {
+      cnameTarget: (process.env.LANDING_CNAME_TARGET ?? '').trim().toLowerCase().replace(/\.$/, ''),
+      ip,
+      cloudflare: apiToken ? { apiToken, zoneId, apiUrl: (process.env.CLOUDFLARE_API_URL ?? 'https://api.cloudflare.com/client/v4').replace(/\/+$/, '') } : null,
+    };
+  },
 };
