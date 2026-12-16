@@ -327,7 +327,7 @@ export function LandingEditor({ id, name: initialName, slug: initialSlug, conten
       <section className="panel">
         <h3>Branding</h3>
         <div className="form cols">
-          <Text label="Site name" value={b.siteName} onChange={setB('siteName')} max={120} wide={false} error={err('branding.siteName')} hint="Shown in the header when there’s no logo." />
+          <Text label="Site name" value={b.siteName} onChange={setB('siteName')} max={120} wide={false} error={err('branding.siteName')} hint="Shown in the header when there’s no logo. Left empty, the brokerage’s name is used." />
           <label className="field"><span>Font</span>
             <select value={b.font ?? 'jakarta'} onChange={(e) => setB('font')(e.target.value)}>
               {LANDING_FONTS.map((f) => <option key={f} value={f}>{LANDING_FONT_LABELS[f]}</option>)}
@@ -341,8 +341,8 @@ export function LandingEditor({ id, name: initialName, slug: initialSlug, conten
               {err(`branding.${k}`) ? <small className="field-error">{err(`branding.${k}`)}</small> : null}
             </label>
           ))}
-          <Text label="Phone" value={b.phone} onChange={setB('phone')} max={30} wide={false} error={err('branding.phone')} placeholder="+971 50 123 4567" />
-          <Text label="WhatsApp" value={b.whatsapp} onChange={setB('whatsapp')} max={30} wide={false} error={err('branding.whatsapp')} placeholder="+971 50 123 4567" />
+          <Text label="Phone" value={b.phone} onChange={setB('phone')} max={30} wide={false} error={err('branding.phone')} hint="Left empty, the brokerage’s number is used." />
+          <Text label="WhatsApp" value={b.whatsapp} onChange={setB('whatsapp')} max={30} wide={false} error={err('branding.whatsapp')} hint="Left empty, the brokerage’s WhatsApp is used." />
         </div>
       </section>
 

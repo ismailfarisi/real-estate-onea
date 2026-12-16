@@ -22,9 +22,9 @@ export function FieldError({ name }: { name: string }) {
 }
 type Action = (state: FormState, formData: FormData) => Promise<FormState>;
 
-/** A form bound to a server action, with the API's answer shown under it. */
+/** A form bound to a server action, with the API's answer shown under it (and hidden while it is sent again, so an old answer never sits beside "Working…"). */
 export function ActionForm({ action, children, className = 'form', confirm }: { action: Action; children: ReactNode; className?: string; confirm?: string }) {
-  const [state, formAction] = useActionState(action, {});
+  const [state, formAction, pending] = useActionState(action, {});
   return (
     <form
       action={formAction}
@@ -33,13 +33,13 @@ export function ActionForm({ action, children, className = 'form', confirm }: { 
         if (confirm && !window.confirm(confirm)) e.preventDefault();
       }}
     >
-      <FieldErrors.Provider value={state.fields ?? {}}>{children}</FieldErrors.Provider>
-      {state.error ? (
+      <FieldErrors.Provider value={(!pending && state.fields) || {}}>{children}</FieldErrors.Provider>
+      {state.error && !pending ? (
         <p className="notice error wide" role="alert">
           {state.error}
         </p>
       ) : null}
-      {state.ok ? (
+      {state.ok && !pending ? (
         <p className="notice ok wide" role="status">
           {state.ok}
         </p>

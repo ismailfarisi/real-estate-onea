@@ -30,7 +30,8 @@
 .lp .btn.outline:hover { background: var(--ink); color: var(--paper); }
 .lp .btn svg { width: 18px; height: 18px; }
 
-.lp-preview-bar { margin: 0; max-width: none; padding: 10px 16px; background: #fff3c4; color: #3d3200; text-align: center; font-size: var(--text-sm); }
+/* .lp .lp-preview-bar: outranks ".lp p", which caps paragraphs at 68ch. */
+.lp .lp-preview-bar { margin: 0; max-width: none; padding: 10px 16px; background: #fff3c4; color: #3d3200; text-align: center; font-size: var(--text-sm); }
 
 .lp-top { position: sticky; top: 0; z-index: 20; background: color-mix(in oklab, var(--paper) 92%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
 .lp-top .lp-wrap { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); min-height: 64px; }
