@@ -24,7 +24,7 @@ describe('admin navigation', () => {
     const groups = navFor(owner, 3);
     expect(groups.map((g) => g.label)).toEqual(['Work', 'Brokerage']);
     expect(hrefs(groups[0].items)).toEqual(['/', '/notifications', '/leads', '/pool', '/listings', '/deals']);
-    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing', '/settings']);
+    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing', '/settings', '/activity']);
     expect(groups[0].items.find((i) => i.href === '/notifications')?.badge).toBe(3);
   });
 

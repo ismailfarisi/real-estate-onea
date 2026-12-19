@@ -10,6 +10,16 @@ export type OutboxRow = typeof outbox.$inferSelect;
 /** Sends one message. Throw to retry later; throw PermanentError when retrying can't help. */
 export type Sender = (row: OutboxRow) => Promise<void>;
 
+/**
+ * Messages marked `sensitive` (password reset and invitation links) are blanked once they are sent or
+ * given up on, so the database never keeps a working link longer than it has to.
+ */
+function redacted(row: OutboxRow): { payload?: Record<string, unknown> } {
+  const p = row.payload as Record<string, unknown> | null;
+  if (!p || p.sensitive !== true) return {};
+  return { payload: { to: p.to, subject: p.subject, redacted: true } };
+}
+
 /** A failure that retrying won't fix, such as a missing key or a refused request. */
 export class PermanentError extends Error {}
 
@@ -81,7 +91,7 @@ export class OutboxService {
         const sender = this.senders.get(row.channel);
         if (!sender) throw new PermanentError(`No way to send ${row.channel} messages is set up`);
         await sender(row);
-        await this.db.update(outbox).set({ status: 'sent', sentAt: new Date(), lastError: null }).where(eq(outbox.id, id));
+        await this.db.update(outbox).set({ status: 'sent', sentAt: new Date(), lastError: null, ...redacted(row) }).where(eq(outbox.id, id));
         sent++;
       } catch (err) {
         const message = scrub((err as Error).message ?? String(err));
@@ -89,7 +99,7 @@ export class OutboxService {
         const wait = BACKOFF_MINUTES[Math.min(row.attempts - 1, BACKOFF_MINUTES.length - 1)];
         await this.db
           .update(outbox)
-          .set(final ? { status: 'failed', lastError: message } : { lastError: message, nextAttemptAt: new Date(now.getTime() + wait * 60_000) })
+          .set(final ? { status: 'failed', lastError: message, ...redacted(row) } : { lastError: message, nextAttemptAt: new Date(now.getTime() + wait * 60_000) })
           .where(eq(outbox.id, id));
         if (final) {
           failed++;

@@ -96,6 +96,15 @@ export const users = pgTable(
     /** Which alerts go out by email (and later WhatsApp); in-app alerts are always on. */
     notificationPrefs: jsonb('notification_prefs').$type<NotificationPrefs>().notNull().default({}),
     tokenVersion: integer('token_version').notNull().default(0),
+    /** Wrong passwords in a row; reset by a good sign-in. Enough of them lock the account for a while. */
+    failedLogins: integer('failed_logins').notNull().default(0),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+    /** Set when an admin chose the password: the person must pick their own before doing anything else. */
+    mustChangePassword: boolean('must_change_password').notNull().default(false),
+    /** An admin stopped this person signing in (without terminating them or moving their work). */
+    signInBlocked: boolean('sign_in_blocked').notNull().default(false),
+    passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -103,6 +112,47 @@ export const users = pgTable(
     uniqueIndex('users_tenant_email').on(t.tenantId, t.email),
     index('users_tenant_team').on(t.tenantId, t.teamId),
   ],
+);
+
+/**
+ * One row per sign-in (browser or device). The sign-in token names its row, so signing out, "sign out
+ * everywhere" and an admin's lock-out take effect at once rather than when the token runs out.
+ */
+export const userSessions = pgTable(
+  'user_sessions',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    ip: varchar('ip', { length: 64 }),
+    userAgent: varchar('user_agent', { length: 300 }),
+  },
+  (t) => [index('user_sessions_user').on(t.userId, t.createdAt)],
+);
+
+/**
+ * Single-use links for "forgot password" and for inviting someone to set their first password.
+ * Only a SHA-256 of the token is kept, so a copy of the database can't be used to take over accounts.
+ */
+export const passwordTokens = pgTable(
+  'password_tokens',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+    /** reset (forgot password, or an admin sent a reset link) or invite (first password). */
+    purpose: varchar('purpose', { length: 12 }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    usedAt: timestamp('used_at', { withTimezone: true }),
+    requestedIp: varchar('requested_ip', { length: 64 }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('password_tokens_hash').on(t.tokenHash), index('password_tokens_user').on(t.userId)],
 );
 
 export const areas = pgTable(

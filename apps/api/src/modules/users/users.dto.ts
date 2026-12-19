@@ -4,7 +4,7 @@ import { LIMITS, ROLES, type Role } from '@re/shared';
 import { IsAfter, IsPhone, LowerCase } from '../../common/validation.js';
 
 /** At least 10 characters with a letter and a digit. */
-const Password = () => (target: object, key: string) => {
+export const Password = () => (target: object, key: string) => {
   IsString()(target, key);
   Length(LIMITS.password.min, LIMITS.password.max, { message: `password must be ${LIMITS.password.min} to ${LIMITS.password.max} characters` })(target, key);
   Matches(/(?=.*[A-Za-z])(?=.*\d)/, { message: 'password must contain at least one letter and one digit' })(target, key);
@@ -16,7 +16,10 @@ export class CreateUserDto {
   @IsEmail() @MaxLength(LIMITS.email) @LowerCase() email: string;
   @IsString() @Length(1, LIMITS.personName) name: string;
   @IsIn(ROLES) role: Role;
-  @Password() password: string;
+  /** Leave out to email them an invitation link where they choose their own. */
+  @IsOptional() @Password() password?: string;
+  /** When a password is given: make them choose their own at first sign-in (default true). */
+  @IsOptional() @IsBoolean() mustChangePassword?: boolean;
   @IsOptional() @IsPhone() phone?: string;
   @IsOptional() @IsUUID() teamId?: string;
   @IsOptional() @Brn() brn?: string;
@@ -30,6 +33,12 @@ export class UpdateUserDto {
   @ValidateIf((_, v) => v !== null && v !== undefined) @IsUUID() teamId?: string | null;
   @IsOptional() @Brn() brn?: string;
   @IsOptional() @Password() password?: string;
+  /** With a new password: make them choose their own at next sign-in (default true). */
+  @IsOptional() @IsBoolean() mustChangePassword?: boolean;
+}
+
+export class BlockDto {
+  @IsBoolean() blocked: boolean;
 }
 
 export class ProfileDto {

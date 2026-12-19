@@ -1,4 +1,7 @@
-import { Controller, Get, Module } from '@nestjs/common';
+import { BeforeApplicationShutdown, Controller, Get, Module, ServiceUnavailableException } from '@nestjs/common';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ScheduleModule } from '@nestjs/schedule';
@@ -11,7 +14,9 @@ import { SiteAwareThrottlerGuard } from './common/http.js';
 import { config } from './config.js';
 import { DatabaseModule, InjectDb, type Db } from './database/database.module.js';
 import { AssignmentModule } from './modules/assignment/assignment.module.js';
+import { AccountsModule } from './modules/auth/accounts.service.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { LandingModule } from './modules/landing/landing.module.js';
 import { DealsModule } from './modules/deals/deals.module.js';
@@ -29,9 +34,32 @@ import { ReportsModule } from './modules/reports/reports.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
+/** Migrations shipped with this build (drizzle/meta/_journal.json), or null when the file isn't there. */
+function shippedMigrations(): number | null {
+  try {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const journal = JSON.parse(readFileSync(join(here, '../drizzle/meta/_journal.json'), 'utf8')) as { entries: unknown[] };
+    return journal.entries.length;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * /health: the API and its database answer (used by the deploy check and uptime monitor).
+ * /health/live: the process is up, without touching the database (for a container restart policy).
+ * /health/ready: safe to send traffic: database answers, every migration in this build is applied,
+ * and the server isn't shutting down.
+ */
 @Controller('health')
-class HealthController {
+class HealthController implements BeforeApplicationShutdown {
+  private readonly expected = shippedMigrations();
+  private shuttingDown = false;
   constructor(@InjectDb() private readonly db: Db) {}
+
+  beforeApplicationShutdown() {
+    this.shuttingDown = true;
+  }
 
   @Public()
   @SkipThrottle()
@@ -39,6 +67,33 @@ class HealthController {
   async health() {
     await this.db.execute(sql`select 1`);
     return { ok: true, time: new Date().toISOString() };
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get('live')
+  live() {
+    return { ok: true, uptimeSeconds: Math.round(process.uptime()) };
+  }
+
+  @Public()
+  @SkipThrottle()
+  @Get('ready')
+  async ready() {
+    if (this.shuttingDown) throw new ServiceUnavailableException({ ok: false, reason: 'shutting down' });
+    try {
+      await this.db.execute(sql`select 1`);
+    } catch {
+      throw new ServiceUnavailableException({ ok: false, reason: 'database not answering' });
+    }
+    if (this.expected !== null) {
+      const applied = await this.db
+        .execute<{ n: number }>(sql`select count(*)::int as n from drizzle.__drizzle_migrations`)
+        .then((r) => r.rows[0]?.n ?? 0)
+        .catch(() => 0);
+      if (applied < this.expected) throw new ServiceUnavailableException({ ok: false, reason: `database migrations pending (${applied} of ${this.expected} applied)` });
+    }
+    return { ok: true, version: process.env.APP_VERSION ?? null };
   }
 }
 
@@ -55,7 +110,9 @@ class HealthController {
     NotificationsModule,
     TrackingModule,
     AssignmentModule,
+    AccountsModule,
     AuthModule,
+    AuditModule,
     UsersModule,
     LeadsModule,
     PoolModule,

@@ -1,8 +1,9 @@
+import { Throttle } from '@nestjs/throttler';
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
 import type { Actor } from '../../common/actor.js';
 import { CurrentActor, RequirePermission } from '../../common/decorators.js';
 import { AgentLifecycleService } from './agent-lifecycle.service.js';
-import { AreaDto, CreateUserDto, LeaveDto, ListUsersQuery, ProfileDto, TeamDto, TerminateDto, UpdateUserDto } from './users.dto.js';
+import { AreaDto, BlockDto, CreateUserDto, LeaveDto, ListUsersQuery, ProfileDto, TeamDto, TerminateDto, UpdateUserDto } from './users.dto.js';
 import { UsersService } from './users.service.js';
 
 @Controller('users')
@@ -47,6 +48,43 @@ export class UsersController {
   @RequirePermission('cms.manage')
   profile(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ProfileDto) {
     return this.users.updateProfile(actor, id, dto);
+  }
+
+  @Post(':id/invite')
+  @HttpCode(200)
+  @RequirePermission('users.manage')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  invite(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.invite(actor, id);
+  }
+
+  @Post(':id/send-reset')
+  @HttpCode(200)
+  @RequirePermission('users.manage')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  sendReset(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.sendReset(actor, id);
+  }
+
+  @Post(':id/sign-out-everywhere')
+  @HttpCode(200)
+  @RequirePermission('users.manage')
+  signOutEverywhere(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.signOutEverywhere(actor, id);
+  }
+
+  @Post(':id/block')
+  @HttpCode(200)
+  @RequirePermission('users.manage')
+  block(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: BlockDto) {
+    return this.users.setBlocked(actor, id, dto.blocked);
+  }
+
+  @Post(':id/unlock')
+  @HttpCode(200)
+  @RequirePermission('users.manage')
+  unlock(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.users.unlock(actor, id);
   }
 
   @Post(':id/terminate')

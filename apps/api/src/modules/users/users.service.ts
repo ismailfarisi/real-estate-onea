@@ -5,6 +5,7 @@ import { and, asc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm
 import { AccessService } from '../../common/access.service.js';
 import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
+import { AccountsService } from '../auth/accounts.service.js';
 import { slugify } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, leads, listings, teams, users } from '../../database/schema.js';
@@ -15,6 +16,8 @@ export const publicUserColumns = {
   status: users.status, leaveStartsAt: users.leaveStartsAt, leaveEndsAt: users.leaveEndsAt, terminatedAt: users.terminatedAt,
   brn: users.brn, languages: users.languages, photoUrl: users.photoUrl, bio: users.bio, publicProfile: users.publicProfile, slug: users.slug,
   lastAssignedAt: users.lastAssignedAt, createdAt: users.createdAt,
+  lastLoginAt: users.lastLoginAt, passwordChangedAt: users.passwordChangedAt, mustChangePassword: users.mustChangePassword,
+  signInBlocked: users.signInBlocked, lockedUntil: users.lockedUntil,
 };
 
 @Injectable()
@@ -23,6 +26,7 @@ export class UsersService {
     @InjectDb() private readonly db: Db,
     private readonly access: AccessService,
     private readonly audit: AuditService,
+    private readonly accounts: AccountsService,
   ) {}
 
   async list(actor: Actor, q: ListUsersQuery) {
@@ -57,29 +61,104 @@ export class UsersService {
     const [exists] = await this.db.select({ id: users.id }).from(users).where(and(eq(users.tenantId, actor.tenantId), eq(users.email, email)));
     if (exists) throw new ConflictException('Someone with that email already exists');
     if (dto.teamId) await this.assertTeam(actor.tenantId, dto.teamId);
+    const invite = !dto.password;
     const [u] = await this.db
       .insert(users)
-      .values({ tenantId: actor.tenantId, email, name: dto.name, role: dto.role, phone: dto.phone, teamId: dto.teamId, brn: dto.brn, passwordHash: await bcrypt.hash(dto.password, 12), slug: slugify(dto.name) })
+      .values({
+        tenantId: actor.tenantId, email, name: dto.name, role: dto.role, phone: dto.phone, teamId: dto.teamId, brn: dto.brn, slug: slugify(dto.name),
+        passwordHash: dto.password ? await bcrypt.hash(dto.password, 12) : await this.accounts.unusablePasswordHash(),
+        mustChangePassword: dto.password ? (dto.mustChangePassword ?? true) : false,
+      })
       .returning(publicUserColumns);
-    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.created', entity: 'user', entityId: u.id, data: { role: u.role } });
-    return u;
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.created', entity: 'user', entityId: u.id, data: { role: u.role, invited: invite } });
+    if (invite) {
+      await this.accounts.sendLink(await this.loadRaw(actor.tenantId, u.id), 'invite', { byAdmin: actor.name });
+      await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.invited', entity: 'user', entityId: u.id });
+    }
+    return { ...u, invited: invite };
   }
 
   async update(actor: Actor, id: string, dto: UpdateUserDto) {
     const target = await this.loadRaw(actor.tenantId, id);
-    if (target.role === 'owner' && actor.role !== 'owner') throw new ForbiddenException('Only the owner can change the owner');
+    this.guardTarget(actor, target);
     if (dto.role) this.guardOwnerRole(actor, dto.role);
     if (dto.teamId) await this.assertTeam(actor.tenantId, dto.teamId);
-    const { password, ...rest } = dto;
+    const { password, mustChangePassword, ...rest } = dto;
     const changes: Partial<typeof users.$inferInsert> = { ...rest, updatedAt: new Date() };
-    if (password) {
-      changes.passwordHash = await bcrypt.hash(password, 12);
-      changes.tokenVersion = target.tokenVersion + 1;
-    }
     if (dto.role && dto.role !== target.role) changes.tokenVersion = target.tokenVersion + 1;
-    const [u] = await this.db.update(users).set(changes).where(eq(users.id, id)).returning(publicUserColumns);
+    const u = await this.db.transaction(async (tx) => {
+      const [row] = await tx.update(users).set(changes).where(eq(users.id, id)).returning(publicUserColumns);
+      // Changing someone else's password signs them out everywhere; they choose their own next time.
+      if (password) await this.accounts.setPassword(target, password, { mustChange: id !== actor.id && (mustChangePassword ?? true) }, tx);
+      return row;
+    });
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.updated', entity: 'user', entityId: id, data: { fields: Object.keys(rest), passwordChanged: !!password } });
-    return u;
+    if (password) await this.accounts.notifyPasswordChanged(target, 'set_by_admin');
+    return password ? this.get(actor, id) : u;
+  }
+
+  // ─── Access (People page) ──────────────────────────────────────────────
+
+  /** Emails an invitation link (again) so they can choose their own password. */
+  async invite(actor: Actor, id: string) {
+    const target = await this.loadForAccess(actor, id);
+    if (target.lastLoginAt) throw new BadRequestException(`${target.name} has already signed in. Send a password reset link instead.`);
+    await this.accounts.sendLink(target, 'invite', { byAdmin: actor.name });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.invited', entity: 'user', entityId: id });
+    return { ok: true, sentTo: target.email };
+  }
+
+  /** Emails them a link to choose a new password. Their current password keeps working until they do. */
+  async sendReset(actor: Actor, id: string) {
+    const target = await this.loadForAccess(actor, id);
+    await this.accounts.sendLink(target, 'reset', { byAdmin: actor.name });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.reset_link_sent', entity: 'user', entityId: id });
+    return { ok: true, sentTo: target.email };
+  }
+
+  async signOutEverywhere(actor: Actor, id: string) {
+    const target = await this.loadRaw(actor.tenantId, id);
+    this.guardTarget(actor, target);
+    const ended = await this.accounts.signOutEverywhere(id);
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.signed_out_everywhere', entity: 'user', entityId: id, data: { ended } });
+    return { ok: true, ended };
+  }
+
+  /** Stops (or lets again) someone signing in, without terminating them or moving their work. */
+  async setBlocked(actor: Actor, id: string, blocked: boolean) {
+    const target = await this.loadRaw(actor.tenantId, id);
+    this.guardTarget(actor, target);
+    if (id === actor.id) throw new BadRequestException("You can't block your own sign-in");
+    await this.db.transaction(async (tx) => {
+      await tx.update(users).set({ signInBlocked: blocked, updatedAt: new Date() }).where(eq(users.id, id));
+      if (blocked) await this.accounts.signOutEverywhere(id, tx);
+    });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: blocked ? 'user.sign_in_blocked' : 'user.sign_in_unblocked', entity: 'user', entityId: id });
+    return this.get(actor, id);
+  }
+
+  /** Lifts a lock-out after too many wrong passwords. */
+  async unlock(actor: Actor, id: string) {
+    const target = await this.loadRaw(actor.tenantId, id);
+    this.guardTarget(actor, target);
+    await this.db.update(users).set({ failedLogins: 0, lockedUntil: null }).where(eq(users.id, id));
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'user.unlocked', entity: 'user', entityId: id });
+    return this.get(actor, id);
+  }
+
+  private async loadForAccess(actor: Actor, id: string) {
+    const target = await this.loadRaw(actor.tenantId, id);
+    this.guardTarget(actor, target);
+    if (target.status === 'terminated') throw new BadRequestException(`${target.name} no longer works here, so they can't sign in`);
+    if (target.signInBlocked) throw new BadRequestException(`${target.name}'s sign-in is blocked. Unblock it first.`);
+    if ((await this.accounts.recentLinks(id, 'reset')) + (await this.accounts.recentLinks(id, 'invite')) >= 5) {
+      throw new BadRequestException('Several links went to them in the last hour. Ask them to check their inbox and spam folder first.');
+    }
+    return target;
+  }
+
+  private guardTarget(actor: Actor, target: { role: string }) {
+    if (target.role === 'owner' && actor.role !== 'owner') throw new ForbiddenException('Only the owner can change the owner');
   }
 
   async updateProfile(actor: Actor, id: string, dto: ProfileDto) {

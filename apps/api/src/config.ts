@@ -17,6 +17,24 @@ export const config = {
   get jwtExpiresIn() {
     return process.env.JWT_EXPIRES_IN ?? '12h';
   },
+  /**
+   * Sign-in protection: after LOGIN_MAX_FAILURES wrong passwords in a row an account is locked for
+   * LOGIN_LOCK_MINUTES (a password reset unlocks it straight away). Reset links last
+   * PASSWORD_RESET_MINUTES; invitation links last INVITE_HOURS.
+   */
+  get accounts() {
+    const n = (name: string, fallback: number, min: number, max: number) => {
+      const v = Number(process.env[name] ?? fallback);
+      if (!Number.isFinite(v) || v < min || v > max) throw new Error(`${name} must be a number from ${min} to ${max}`);
+      return v;
+    };
+    return {
+      maxFailures: n('LOGIN_MAX_FAILURES', 8, 3, 50),
+      lockMinutes: n('LOGIN_LOCK_MINUTES', 15, 1, 24 * 60),
+      resetMinutes: n('PASSWORD_RESET_MINUTES', 30, 5, 24 * 60),
+      inviteHours: n('INVITE_HOURS', 72, 1, 24 * 14),
+    };
+  },
   get port() {
     return Number(process.env.API_PORT ?? process.env.PORT ?? 4000);
   },
