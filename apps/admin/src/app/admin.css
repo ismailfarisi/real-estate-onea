@@ -33,7 +33,8 @@ body { background: var(--paper); font-variant-numeric: tabular-nums; }
 .nav-badge { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: var(--text-xs); line-height: 20px; text-align: center; font-weight: 600; }
 
 .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-xs); padding-top: var(--space-sm); border-top: 1px solid var(--line); }
-.side-user { display: flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-xs); font-size: var(--text-sm); min-width: 0; }
+.side-user { display: flex; align-items: center; gap: var(--space-sm); padding: 0 var(--space-xs); font-size: var(--text-sm); min-width: 0; color: inherit; text-decoration: none; border-radius: var(--radius-md); }
+.side-user:hover { background: var(--surface-sunk); }
 .side-user-text { display: flex; flex-direction: column; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-user-text small, .menu-who small { color: var(--ink-3); font-size: var(--text-xs); }
 .side-signout { padding: 0 var(--space-xs); }

@@ -6,9 +6,9 @@ import { api } from '@/lib/api';
 import { getAgents, getAreas, getTeams } from '@/lib/data';
 import { day } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { createUser, deleteArea, deleteTeam, endLeave, moveAllLeads, saveArea, saveProfile, saveTeam, startLeave, terminateUser, updateUser } from './actions';
+import { blockUser, createUser, deleteArea, inviteUser, sendResetLink, signOutUser, unlockUser,  deleteTeam, endLeave, moveAllLeads, saveArea, saveProfile, saveTeam, startLeave, terminateUser, updateUser } from './actions';
 
-interface User { id: string; name: string; email: string; phone: string | null; role: (typeof ROLES)[number]; teamId: string | null; status: string; leaveStartsAt: string | null; leaveEndsAt: string | null; terminatedAt: string | null; brn: string | null; bio: string | null; photoUrl: string | null; languages: string[] | null; publicProfile: boolean }
+interface User { id: string; name: string; email: string; phone: string | null; role: (typeof ROLES)[number]; teamId: string | null; status: string; leaveStartsAt: string | null; leaveEndsAt: string | null; terminatedAt: string | null; brn: string | null; bio: string | null; photoUrl: string | null; languages: string[] | null; publicProfile: boolean; lastLoginAt: string | null; signInBlocked: boolean; mustChangePassword: boolean; lockedUntil: string | null }
 
 export const metadata = { title: 'People & teams' };
 
@@ -45,6 +45,14 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   <Status value={u.status} />
                   {u.status === 'on_leave' || u.leaveStartsAt ? <span className="sub">{day(u.leaveStartsAt)} to {day(u.leaveEndsAt)}</span> : null}
                   {u.terminatedAt ? <span className="sub">since {day(u.terminatedAt)}</span> : null}
+                  {u.status !== 'terminated' ? (
+                    <>
+                      <span className="sub">{u.lastLoginAt ? `Last signed in ${day(u.lastLoginAt)}` : 'Hasn’t signed in yet'}</span>
+                      {u.signInBlocked ? <span className="sub" style={{ color: 'var(--danger)' }}>Sign-in blocked</span> : null}
+                      {u.lockedUntil && new Date(u.lockedUntil) > new Date() ? <span className="sub" style={{ color: 'var(--danger)' }}>Locked after wrong passwords</span> : null}
+                      {u.mustChangePassword ? <span className="sub">Will choose a new password at next sign-in</span> : null}
+                    </>
+                  ) : null}
                   {assign && u.status === 'on_leave' ? (
                     <details className="disclose">
                       <summary>Move their leads</summary>
@@ -75,11 +83,45 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                             <Field label="Role"><select name="role" defaultValue={u.role}>{ROLES.filter((r) => r !== 'owner').map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select></Field>
                             <Field label="Team"><select name="teamId" defaultValue={u.teamId ?? 'none'}><option value="none">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
                             <Field label="BRN"><input name="brn" defaultValue={u.brn ?? ''} pattern="[A-Za-z0-9\-]{3,40}" title="3 to 40 letters or digits" /></Field>
-                            <Field label="New password" hint="Leave empty to keep theirs. At least 10 characters, with a letter and a digit.">
+                            <Field label="New password" hint="Leave empty to keep theirs. Better: email them a reset link under Sign-in below.">
                               <PasswordInput label="New password" name="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" autoComplete="new-password" />
                             </Field>
+                            <label className="check wide"><input type="checkbox" name="mustChangePassword" defaultChecked /> With a new password, ask them to choose their own when they next sign in</label>
                             <div className="wide"><Submit small variant="plain">Save</Submit></div>
                           </ActionForm>
+                          <section className="form" aria-label={`Sign-in for ${u.name}`}>
+                            <strong style={{ fontSize: 'var(--text-sm)' }}>Sign-in</strong>
+                            <div className="actions">
+                              {!u.lastLoginAt && !u.signInBlocked ? (
+                                <ActionForm action={inviteUser} className="actions">
+                                  <input type="hidden" name="id" value={u.id} />
+                                  <Submit small variant="plain">Resend invitation</Submit>
+                                </ActionForm>
+                              ) : null}
+                              {!u.signInBlocked ? (
+                                <ActionForm action={sendResetLink} className="actions">
+                                  <input type="hidden" name="id" value={u.id} />
+                                  <Submit small variant="plain">Email a reset link</Submit>
+                                </ActionForm>
+                              ) : null}
+                              <ActionForm action={signOutUser} className="actions" confirm={`Sign ${u.name} out on every device now?`}>
+                                <input type="hidden" name="id" value={u.id} />
+                                <Submit small variant="plain">Sign out everywhere</Submit>
+                              </ActionForm>
+                              {u.lockedUntil && new Date(u.lockedUntil) > new Date() ? (
+                                <ActionForm action={unlockUser} className="actions">
+                                  <input type="hidden" name="id" value={u.id} />
+                                  <Submit small variant="plain">Unlock</Submit>
+                                </ActionForm>
+                              ) : null}
+                              <ActionForm action={blockUser} className="actions" confirm={u.signInBlocked ? undefined : `Stop ${u.name} signing in? Their leads and listings stay with them.`}>
+                                <input type="hidden" name="id" value={u.id} />
+                                <input type="hidden" name="blocked" value={u.signInBlocked ? '0' : '1'} />
+                                <Submit small variant={u.signInBlocked ? 'plain' : 'danger'}>{u.signInBlocked ? 'Let them sign in again' : 'Block sign-in'}</Submit>
+                              </ActionForm>
+                            </div>
+                            <span className="sub">Blocking stops sign-in without moving their work, for a lost phone or a suspension. To let someone go, use End access below.</span>
+                          </section>
                           {u.status === 'on_leave' ? (
                             <ActionForm action={endLeave}>
                               <input type="hidden" name="id" value={u.id} />
@@ -142,7 +184,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
               <Field label="Team"><select name="teamId" defaultValue=""><option value="">No team</option>{teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Field>
               <Field label="Phone"><input name="phone" inputMode="tel" pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
               <Field label="BRN" hint="Broker registration number, for agents."><input name="brn" pattern="[A-Za-z0-9\-]{3,40}" title="3 to 40 letters or digits" /></Field>
-              <Field label="First password" hint="At least 10 characters, with a letter and a digit."><PasswordInput label="First password" name="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" required autoComplete="new-password" /></Field>
+              <Field label="First password" hint="Leave empty and we’ll email them an invitation to choose their own (best). If you set one, they choose their own at first sign-in."><PasswordInput label="First password" name="password" minLength={LIMITS.password.min} maxLength={LIMITS.password.max} pattern="(?=.*[A-Za-z])(?=.*\d).*" autoComplete="new-password" /></Field>
               <div className="wide"><Submit>Create account</Submit></div>
             </ActionForm>
           </details>

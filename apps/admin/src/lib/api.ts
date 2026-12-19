@@ -64,21 +64,42 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   });
   if (res.status === 401) redirect('/login?expired=1');
   const body = parse(await res.text());
+  // Someone whose password was chosen by an admin picks their own before anything else.
+  if (res.status === 403 && body && typeof body === 'object' && (body as { code?: unknown }).code === 'password_change_required') redirect('/account?required=1');
   if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.status), fieldsFrom(body));
   return body as T;
 }
 
-/** Sign in without a token. Used by the login action only. */
-export async function login(tenant: string, email: string, password: string, forwardedFor?: string) {
-  const res = await fetch(new URL('/auth/login', API_URL), {
-    method: 'POST',
-    // The person's own address, so the sign-in limit counts each person, not this server.
-    headers: { 'content-type': 'application/json', ...(forwardedFor ? { 'x-forwarded-for': forwardedFor } : {}) },
+/** Calls a route that needs no sign-in (sign-in, forgot and reset password). Never redirects. */
+export async function publicApi<T = unknown>(path: string, init: { method?: string; body?: unknown; query?: Record<string, string>; forwardedFor?: string; userAgent?: string } = {}): Promise<T> {
+  const url = new URL(path, API_URL);
+  for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v);
+  const res = await fetch(url, {
+    method: init.method ?? 'GET',
+    // The person's own address and browser, so limits count each person and their sign-ins list says which device.
+    headers: {
+      ...(init.body !== undefined ? { 'content-type': 'application/json' } : {}),
+      ...(init.forwardedFor ? { 'x-forwarded-for': init.forwardedFor } : {}),
+      ...(init.userAgent ? { 'user-agent': init.userAgent.slice(0, 300) } : {}),
+    },
     signal: AbortSignal.timeout(TIMEOUT_MS),
-    body: JSON.stringify({ tenant, email, password }),
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     cache: 'no-store',
   });
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.status));
-  return body as { token: string; user: { tenantName: string } };
+  const body = parse(await res.text());
+  if (!res.ok) throw new ApiError(res.status, messageFrom(body, res.status), fieldsFrom(body));
+  return body as T;
 }
+
+export interface LoginResult {
+  token: string;
+  user: { tenantName: string; mustChangePassword: boolean };
+}
+
+/** Sign in without a token. Used by the login action only. */
+export function login(tenant: string, email: string, password: string, client: { forwardedFor?: string; userAgent?: string } = {}) {
+  return publicApi<LoginResult>('/auth/login', { method: 'POST', body: { tenant, email, password }, ...client });
+}
+
+/** The cookie the panel keeps the sign-in token in (server only, never readable by page scripts). */
+export const tokenCookie = { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge: 60 * 60 * 12 };

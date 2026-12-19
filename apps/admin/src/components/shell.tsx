@@ -129,13 +129,13 @@ export function Shell({ org, user, groups, tabs, newItems, unread, collapsed: co
           ))}
         </nav>
         <div className="side-foot">
-          <div className="side-user">
+          <Link className="side-user" href="/account" title="Your account and password">
             <span className="avatar" aria-hidden="true">{initials(user.name)}</span>
             <span className="side-user-text">
               {user.name}
               <small>{user.role}</small>
             </span>
-          </div>
+          </Link>
           <div className="side-signout">{signOut}</div>
           <button type="button" className="side-toggle" onClick={toggleCollapsed} aria-pressed={collapsed} title={collapsed ? 'Expand menu' : 'Collapse menu'}>
             <Icon name="collapse" />
@@ -179,6 +179,7 @@ export function Shell({ org, user, groups, tabs, newItems, unread, collapsed: co
                 {user.name}
                 <small>{user.role}</small>
               </div>
+              <Link href="/account" role="menuitem">Your account and password</Link>
               {signOut}
             </div>
           </details>
