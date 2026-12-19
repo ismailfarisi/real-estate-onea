@@ -208,7 +208,20 @@ Each brokerage turns on Meta, TikTok, Google Ads and Snapchat in Settings with i
 
 ## Running it in production
 
-Everything for a real server is in `deploy/`: one Docker Compose file with Postgres, the API, the website, the admin panel, Caddy for HTTPS, a migration step that runs before each release, and daily backups with a restore script. Errors in the API, website and admin panel are sent to a Slack or Discord webhook (`ALERT_WEBHOOK_URL`), and `.github/workflows/uptime.yml` checks the public addresses every 10 minutes. Start with `deploy/README.md`.
+Everything for a real server is in `deploy/`: one Docker Compose file with Postgres, the API, the website, the admin panel, Caddy for HTTPS, a migration step that runs before each release, and daily backups with a restore script. Errors in the API, website and admin panel are sent to a Slack or Discord webhook (`ALERT_WEBHOOK_URL`), and `.github/workflows/uptime.yml` checks the public addresses every 10 minutes. Start with `deploy/README.md`; `docs/runbook.md` covers accounts, outages, releases and secrets once it's live.
+
+### Accounts and sign-in
+
+- **Forgot password** on the sign-in page emails a single-use link (30 minutes); only a SHA-256 of each link is stored, and the email is blanked in the outbox once sent.
+- **Invitations**: add a person without a password and they get an email to choose their own (3 days). If an admin types a password instead, the person must choose their own at first sign-in; until then every other route answers 403 `password_change_required`.
+- **Your account** (top right menu): change password (needs the current one, signs out other devices), name and phone, and every place you're signed in with sign out per device or everywhere else.
+- **Sessions**: each sign-in is a `user_sessions` row named in its token, so signing out, ending a device, blocking someone or changing a password takes effect at once.
+- **Lock-out**: 8 wrong passwords in a row lock the account for 15 minutes (`LOGIN_MAX_FAILURES`, `LOGIN_LOCK_MINUTES`). A reset or an admin's Unlock lifts it.
+- **People & teams** (owner, admin): resend invitation, email a reset link, sign out everywhere, block or unblock sign-in, unlock. Only the owner can do these to the owner.
+- **Activity log** (owner, admin): sign-ins, wrong passwords, lock-outs, password changes and every recorded change, newest first.
+- **Recovery** when nobody can sign in and email isn't set up: `node dist/database/reset-password.js <brokerage> <email>` on the server prints a one-time link.
+
+The website has a privacy notice and terms (`/privacy`, `/terms`) with starting wording until the brokerage publishes Website content pages with those slugs.
 
 ## Not built yet
 
@@ -216,5 +229,5 @@ Everything for a real server is in `deploy/`: one Docker Compose file with Postg
 - Pulling leads from the portals ourselves (Property Finder's lead API, email parsing); today they are posted to the inbound address.
 - WhatsApp Business and call-tracking integrations (the settings switches exist).
 - Agent alerts by WhatsApp or push (in-app and email are built).
-- An audit log screen (every change is already recorded in `audit_logs`).
-- Two-factor sign-in for owners and admins, password reset by email, and a secret token on portal feed addresses.
+- Two-factor sign-in for owners and admins, changing a staff email address (needs re-verification), and a secret token on portal feed addresses.
+- A Content-Security-Policy header for the website and admin panel.

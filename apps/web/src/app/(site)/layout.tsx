@@ -121,7 +121,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
             <div className="legal">
               <span>© {new Date().getFullYear()} {name}{p.reraOrn ? ` · RERA ORN ${p.reraOrn}` : ''}</span>
-              <span><Link href="/sitemap.xml" style={{ display: 'inline' }}>Sitemap</Link> <CookieChoice /></span>
+              <span><Link href="/privacy" style={{ display: 'inline' }}>Privacy</Link> <Link href="/terms" style={{ display: 'inline' }}>Terms</Link> <Link href="/sitemap.xml" style={{ display: 'inline' }}>Sitemap</Link> <CookieChoice /></span>
             </div>
           </div>
         </footer>

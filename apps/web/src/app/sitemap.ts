@@ -10,6 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const out: MetadataRoute.Sitemap = ['/', '/buy', '/rent', '/off-plan', '/projects', '/sell', '/areas', '/agents', '/about', '/contact', '/blog'].map((p) => ({
     url: abs(p), changeFrequency: 'daily', priority: p === '/' ? 1 : 0.8,
   }));
+  for (const p of ['/privacy', '/terms']) out.push({ url: abs(p), changeFrequency: 'yearly', priority: 0.1 });
   const seen = new Set<string>();
   const add = (path: string, lastModified?: string) => {
     if (seen.has(path)) return;

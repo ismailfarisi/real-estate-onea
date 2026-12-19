@@ -9,6 +9,8 @@ name: onea
 
 x-api-env: &api-env
   NODE_ENV: production
+  # The release (git commit) this build is, shown by /health/ready
+  APP_VERSION: ${RELEASE:-}
   DATABASE_URL: postgres://${POSTGRES_USER:-onea}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-realestate}
   JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
   JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
@@ -31,6 +33,11 @@ x-api-env: &api-env
   EMAIL_API_KEY: ${EMAIL_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-}
   ADMIN_URL: https://${ADMIN_DOMAIN}
+  # Sign-in protection and password links (defaults shown). Reset and invitation emails need EMAIL_PROVIDER.
+  LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-8}
+  LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
+  PASSWORD_RESET_MINUTES: ${PASSWORD_RESET_MINUTES:-30}
+  INVITE_HOURS: ${INVITE_HOURS:-72}
   # Encrypts each brokerage's ad-platform and lead-source keys in the database
   SECRETS_KEY: ${SECRETS_KEY:?set SECRETS_KEY}
   META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v21.0}

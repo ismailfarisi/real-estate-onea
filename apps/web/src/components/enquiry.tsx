@@ -39,7 +39,7 @@ export function EnquiryForm({ listingId, area, purpose, source, prompt, cta }: {
       <label className="field"><span>Message</span><textarea name="message" placeholder={prompt ?? 'What are you looking for?'} maxLength={3000} rows={4} /></label>
       {state.error ? <p className="note err" role="alert">{state.error}</p> : null}
       <Submit label={cta ?? 'Send enquiry'} />
-      <small>We only use your details to reply to you.</small>
+      <small>We only use your details to reply to you. <a href="/privacy">Privacy notice</a></small>
     </form>
   );
 }
@@ -62,7 +62,7 @@ export function BrochureForm({ project }: { project: string }) {
       <ContactFields />
       {state.error ? <p className="note err" role="alert">{state.error}</p> : null}
       <Submit label="Get the brochure" busy="Preparing…" />
-      <small>We only use your details to send the brochure and follow up.</small>
+      <small>We only use your details to send the brochure and follow up. <a href="/privacy">Privacy notice</a></small>
     </form>
   );
 }

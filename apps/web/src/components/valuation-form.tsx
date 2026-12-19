@@ -97,7 +97,7 @@ export function ValuationForm({ areas }: { areas: Area[] }) {
         {step > 0 ? <button type="button" className="btn outline" onClick={() => setStep((s) => s - 1)}>Back</button> : <span />}
         {step < STEPS.length - 1 ? <button type="button" className="btn arrow" onClick={next}>Next</button> : <div style={{ minWidth: 220 }}><Submit label="Request valuation" /></div>}
       </div>
-      <small>We only use your details to arrange the valuation. It’s free and there’s no obligation.</small>
+      <small>We only use your details to arrange the valuation. It’s free and there’s no obligation. <a href="/privacy">Privacy notice</a></small>
     </form>
   );
 }
