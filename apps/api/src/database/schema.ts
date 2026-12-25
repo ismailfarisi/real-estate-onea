@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { InvestorStage, MarketFigureKind, PropertyType, ReportItem, ReportState, BatchState, Branding, ChangeKind, RowProblem, UnitRow, UnitState, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
+import type { CallEnd, CallState, ConsentWay, InvestorStage, MarketFigureKind, PropertyType, ReportItem, ReportState, BatchState, Branding, ChangeKind, RowProblem, UnitRow, UnitState, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -947,4 +947,56 @@ export const marketFigures = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index('market_figures_tenant').on(t.tenantId, t.kind)],
+);
+
+// ─── Voice calls ─────────────────────────────────────────────────────────
+
+/** One voice call. What was said is in its conversation, like any chat. */
+export const calls = pgTable(
+  'calls',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    direction: varchar('direction', { length: 10 }).$type<'web' | 'phone'>().notNull(),
+    state: varchar('state', { length: 20 }).$type<CallState>().notNull().default('starting'),
+    end: varchar('end_reason', { length: 20 }).$type<CallEnd>(),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    room: varchar('room', { length: 80 }).notNull(),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    /** Phone calls: what it is about, and whether they agreed to go on. */
+    about: varchar('about', { length: 160 }),
+    agreed: boolean('agreed').notNull().default(false),
+    asked: integer('asked').notNull().default(0),
+    /** The recording's own id, for a phone call. Website calls aren't recorded. */
+    recordingId: varchar('recording_id', { length: 120 }),
+    startedById: uuid('started_by_id').references(() => users.id, { onDelete: 'set null' }),
+    maxSeconds: integer('max_seconds').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    seconds: integer('seconds').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('calls_room').on(t.room), index('calls_tenant').on(t.tenantId, t.createdAt), index('calls_lead').on(t.leadId, t.createdAt)],
+);
+
+/** Someone's yes to being phoned: how they gave it, in what words, and who wrote it down. */
+export const callConsents = pgTable(
+  'call_consents',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    phone: varchar('phone', { length: 30 }).notNull(),
+    way: varchar('way', { length: 20 }).$type<ConsentWay>().notNull(),
+    words: varchar('words', { length: 500 }).notNull(),
+    givenAt: timestamp('given_at', { withTimezone: true }).notNull(),
+    recordedById: uuid('recorded_by_id').references(() => users.id, { onDelete: 'set null' }),
+    /** When someone last looked the number up in the Do Not Call Registry and it wasn't there. */
+    dncrCheckedAt: timestamp('dncr_checked_at', { withTimezone: true }),
+    dncrCheckedById: uuid('dncr_checked_by_id').references(() => users.id, { onDelete: 'set null' }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('call_consents_lead').on(t.leadId, t.createdAt)],
 );

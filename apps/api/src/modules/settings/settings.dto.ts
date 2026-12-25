@@ -83,6 +83,19 @@ class ViewingSettings {
   @IsOptional() @IsIn(['agent', 'instant']) confirm?: 'agent' | 'instant';
   @HoursList(24 * 7) reminderHours?: number[];
 }
+class PhoneSettings {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+  @IsOptional() @IsString() @MaxLength(80) approval?: string;
+  @IsOptional() @Matches(/^$|^\+971\d{8,9}$/, { message: 'number should be a UAE number like +97141234567' }) number?: string;
+  @IsOptional() @Clock() from?: string;
+  @IsOptional() @Clock() to?: string;
+}
+class VoiceSettings {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+  @IsOptional() @IsInt() @Min(1) @Max(30) maxMinutes?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(5000) dailyMinutes?: number;
+  @IsOptional() @ValidateNested() @Type(() => PhoneSettings) phone?: PhoneSettings;
+}
 class WhatsappSettings {
   @IsOptional() @IsBoolean() enabled?: boolean;
   @IsOptional() @Matches(/^$|^\d{8,20}$/, { message: 'phoneNumberId is the phone number ID from Meta: digits only' }) phoneNumberId?: string;
@@ -146,6 +159,7 @@ export class SettingsPatchDto {
   @IsOptional() @ValidateNested() @Type(() => IntegrationSettings) integrations?: IntegrationSettings;
   @IsOptional() @ValidateNested() @Type(() => NotificationSettings) notifications?: NotificationSettings;
   @IsOptional() @ValidateNested() @Type(() => AssistantSettings) assistant?: AssistantSettings;
+  @IsOptional() @ValidateNested() @Type(() => VoiceSettings) voice?: VoiceSettings;
   @IsOptional() @ValidateNested() @Type(() => InvestorSettings) investors?: InvestorSettings;
   @IsOptional() @ValidateNested() @Type(() => ViewingSettings) viewings?: ViewingSettings;
   @IsOptional() @ValidateNested() @Type(() => WhatsappSettings) whatsapp?: WhatsappSettings;

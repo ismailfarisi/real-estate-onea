@@ -186,10 +186,10 @@ export function understand(raw: string, vocab: Vocabulary): Understood {
     needs, contact,
     figures: /(yield|\broi\b|return on|rental (?:income|return)|how much (?:rent|would it rent)|service charge|رسوم الخدم|العايد|عايد|العائد|عائد)/.test(t),
     human: any(t, ['human', 'an agent', 'your agent', 'the agent', 'advisor', 'adviser', 'real person', 'someone call', 'call me', 'speak to', 'talk to', 'a person', 'مستشار', 'شخص حقيقي', 'موظف', 'اتصلوا بي', 'أتحدث مع', 'اتصل بي', 'وسيط']),
-    viewing: any(t, ['viewing', 'visit', 'see it', 'view it', 'see the', 'see one', 'to see', 'i see', 'tour', 'book', 'appointment', 'show me around', 'معاينة', 'زيارة', 'أزور', 'موعد', 'أشوف', 'حجز']),
+    viewing: any(t, ['viewing', 'visit', 'see it', 'view it', 'i view', 'to view', 'view the first', 'view the second', 'view this', 'view that', 'see the', 'see one', 'to see', 'i see', 'tour', 'book', 'appointment', 'show me around', 'معاينة', 'زيارة', 'أزور', 'موعد', 'أشوف', 'حجز']),
     cancel: any(t, ['cancel', 'إلغاء', 'ألغي', 'الغ']),
     move: any(t, ['reschedule', 'move it', 'another time', 'different time', 'change the time', 'postpone', 'تأجيل', 'تغيير الموعد', 'وقت آخر']),
-    stop: /^(stop|unsubscribe|توقف|الغاء الاشتراك|ايقاف)[.!]?$/.test(t) || any(t, ['stop messaging', "don't message", 'do not message', 'no more messages', 'لا تراسلوني']),
+    stop: asksToStop(t),
     who: /(are you|is this|am i (?:talking|speaking|chatting) (?:to|with)) (?:an? )?(?:real |actual )?(human|person|bot|robot|ai|machine|computer|automated)|هل انت (?:انسان|روبوت|شخص|بشر|الي)/.test(t),
     greeting: /^(hi|hello|hey|good (morning|afternoon|evening)|salam|assalam.*|السلام عليكم|مرحبا|اهلا|صباح الخير|مساء الخير)[\s!.,،]*$/u.test(t),
     ordinal: ordinal ? ORD[ordinal] : undefined,
@@ -252,4 +252,21 @@ export function missing(n: Needs): ('purpose' | 'area' | 'budget' | 'beds' | 'ti
   if (!n.timing) out.push('timing');
   if (!n.finance && n.purpose && n.purpose !== 'rent') out.push('finance');
   return out;
+}
+
+/** They want no more messages or calls. Code acts on this by itself, so it never hangs on what a model does. */
+export function asksToStop(text: string): boolean {
+  const t = plain(text);
+  return /^(please )?(stop|unsubscribe|توقف|الغاء الاشتراك|ايقاف)[.!]?$/.test(t)
+    || any(t, ['stop messaging', 'stop calling', 'stop contacting', "don't message", 'do not message', "don't call me again", 'do not call me again', "don't contact me", 'do not contact me', 'never call me', 'no more messages', 'no more calls', 'remove me from', 'take me off', 'remove my number', 'لا تراسلوني', 'لا تتصلوا بي', 'لا تتصل بي', 'احذفوا رقمي']);
+}
+
+/** The contact details in a message. A bare name counts too: "Sara Khan, 050 123 4567". */
+export function contactIn(text: string, vocab: Vocabulary, known?: string): { name?: string; phone?: string; email?: string } {
+  const contact = { ...understand(text, vocab).contact };
+  if (!contact.name && (contact.phone || contact.email) && !known) {
+    const guess = text.replace(contact.phone ?? ' ', ' ').replace(new RegExp((contact.email ?? '\u0000').replace(/[.+]/g, '\\$&'), 'i'), ' ').replace(/[^\p{L}\s'’-]/gu, ' ').trim().replace(/\s+/g, ' ');
+    if (/^\p{L}[\p{L}'’-]+(?: \p{L}[\p{L}'’-]*){0,3}$/u.test(guess)) contact.name = guess;
+  }
+  return contact;
 }

@@ -79,6 +79,12 @@ const MATRIX: Array<[method: string, path: string, body: unknown, allowed: Who[]
   ['GET', '/market-figures', undefined, EVERYONE],
   ['POST', '/market-figures', {}, MANAGERS],
   ['DELETE', `/market-figures/${X}`, undefined, MANAGERS],
+  // Voice calls
+  ['GET', '/calls', undefined, SALES],
+  ['GET', `/calls/leads/${X}`, undefined, SALES],
+  ['POST', `/calls/leads/${X}/consent`, {}, SALES],
+  ['PATCH', `/calls/leads/${X}/consent`, {}, SALES],
+  ['POST', `/calls/leads/${X}/dial`, {}, SALES],
   // Lead pool
   ['GET', '/pool', undefined, SALES],
   ['POST', `/pool/${X}/claim`, undefined, SALES],

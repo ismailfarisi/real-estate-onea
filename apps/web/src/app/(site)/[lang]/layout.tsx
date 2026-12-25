@@ -153,7 +153,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </footer>
         {wa ? <a className="wa-float" href={`https://wa.me/${wa}`} aria-label={t('Chat on WhatsApp')}><WhatsApp /></a> : null}
-        {site?.assistant?.chat ? <Assistant name={site.assistant.name} brokerage={name} /> : null}
+        {site?.assistant?.chat ? <Assistant name={site.assistant.name} brokerage={name} voice={site.assistant.voice} /> : null}
         <Tracking config={site?.tracking ?? null} />
         </LangProvider>
       </body>

@@ -84,6 +84,15 @@ export interface TenantSettings {
     /** Who gets a chat that has no agent yet. Empty: the owner and admins. */
     handoverUserId: string;
   };
+  /** Talking to the assistant. Calls from the website need no phone number; phoning people is a setting of its own. */
+  voice: {
+    enabled: boolean;
+    /** The longest one call can be. */
+    maxMinutes: number;
+    /** All calls together, a day. Then the button goes away until tomorrow. */
+    dailyMinutes: number;
+    phone: { enabled: boolean; approval: string; number: string; from: string; to: string };
+  };
   /** Investor profiles, reports and alerts. */
   investors: { enabled: boolean };
   /** When viewings can be booked, Dubai time. */
@@ -131,6 +140,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   integrations: { whatsappTracking: false, callTracking: false },
   notifications: { email: true, followUpLeadMinutes: 15 },
   assistant: { enabled: false, searchBox: true, name: 'Property assistant', mode: 'approve', model: '', monthlyBudgetUsd: 50, maxMessages: 40, followUpHours: [24, 72], handoverUserId: '' },
+  voice: { enabled: false, maxMinutes: 10, dailyMinutes: 120, phone: { enabled: false, approval: '', number: '', from: '09:00', to: '18:00' } },
   investors: { enabled: false },
   viewings: { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '19:00', slotMinutes: 60, noticeHours: 4, confirm: 'agent', reminderHours: [24, 2] },
   whatsapp: { enabled: false, phoneNumberId: '' },

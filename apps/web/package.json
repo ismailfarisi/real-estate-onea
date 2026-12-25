@@ -12,6 +12,7 @@
   "dependencies": {
     "@re/shared": "workspace:*",
     "@re/ui": "workspace:*",
+    "livekit-client": "2.26.3",
     "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

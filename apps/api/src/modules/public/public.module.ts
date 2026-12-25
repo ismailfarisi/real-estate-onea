@@ -12,6 +12,7 @@ import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, contentEntries, listings, LISTING_TEXT, tenants, translations, users } from '../../database/schema.js';
 import { AssistantService } from '../assistant/assistant.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { VoiceService } from '../voice/voice.service.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { TranslationsModule } from '../translations/translations.module.js';
@@ -212,6 +213,7 @@ export class PublicService {
     private readonly translations: TranslationsService,
     private readonly assistant: AssistantService,
     private readonly inventory: InventoryService,
+    private readonly voice: VoiceService,
   ) {}
 
   /** The language to answer in: only one the brokerage's website is shown in, otherwise English. */
@@ -259,7 +261,7 @@ export class PublicService {
     ]);
     const settings = await this.settings.get(t.id);
     const helper = await this.assistant.on(t.id);
-    const base = { ...(helper.chat || helper.search ? { assistant: helper } : {}), name: t.name, profile: t.profile as Record<string, unknown>, branding: t.branding, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
+    const base = { ...(helper.chat || helper.search ? { assistant: { ...helper, ...(helper.chat && (await this.voice.webOn(t.id)) ? { voice: true } : {}) } } : {}), name: t.name, profile: t.profile as Record<string, unknown>, branding: t.branding, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
     if (!lang) return base;
     const [own, names, cards] = await Promise.all([this.translations.forRows(t.id, lang, 'tenant', [t]), this.translations.areaNames(t.id, lang), this.cards(t.id, lang, featured)]);
     const { name, notice, ...profile } = own.get(t.id)?.fields ?? {};

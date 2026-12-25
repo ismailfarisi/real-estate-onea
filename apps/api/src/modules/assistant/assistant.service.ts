@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
-import { type Branding, type FitReason, isPhone, type Lang, LIMITS, NEED_FINANCE, NEED_TIMINGS, NEED_USES, type Needs, PROPERTY_TYPES, type PropertyType, PURPOSES, resolveBranding, type TenantSettings } from '@re/shared';
+import { type Branding, type FitReason, isPhone, type Lang, LIMITS, NEED_FINANCE, NEED_TIMINGS, NEED_USES, type Needs, PROPERTY_TYPES, type PropertyType, PURPOSES, resolveBranding, type TenantSettings, VOICE_WORDS } from '@re/shared';
 import { isEmail } from 'class-validator';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { InjectDb, type Db } from '../../database/database.module.js';
@@ -20,7 +20,7 @@ import { check, factsOf, type Ground, type HomeFacts, type Problem } from './gro
 import { type Match, matchColumns, matchHomes } from './match.js';
 import { numbersIn } from './numbers.js';
 import { INVESTMENT_FIGURES, NOTE_NEEDS, TOOLS } from './tools.js';
-import { amounts, mergeNeeds, plain, understand } from './understand.js';
+import { amounts, asksToStop, contactIn, mergeNeeds, plain, understand } from './understand.js';
 import { aed, dayLabel, nameIn, needsText, say, timeLabel } from './words.js';
 
 const MAX_ROUNDS = 6;
@@ -179,7 +179,10 @@ export class AssistantService implements OnModuleInit {
     if (!stored) return null;
     await this.steps.cancel(this.db, 'chat', chat.id, ['chat.follow_up']);
     if (chat.state === 'closed') chat = await this.chats.patch(chat.id, { state: 'assistant' });
+    if (!chat.optedOut && asksToStop(text)) chat = await this.chats.patch(chat.id, { optedOut: true });
     const s = await this.settings.get(t.id);
+    // On a call nobody can check a reply first, so with approval on the assistant only takes a message.
+    if (chat.channel === 'voice' && (chat.state === 'staff' || s.assistant.mode === 'approve')) return this.takeMessage(await this.prepare(t, s, chat, now), text);
     if (chat.state === 'staff') {
       await this.alertOwner(chat, 'chat_handover', 'New message in a chat you have', text, `chat:${chat.id}:msg:${Math.floor(now.getTime() / 600_000)}`);
       return null;
@@ -198,6 +201,22 @@ export class AssistantService implements OnModuleInit {
     if (held) await this.alertOwner(turn.chat, 'chat_waiting', `Check a reply to ${turn.chat.contact.name ?? 'a website visitor'}`, `They wrote: "${text.slice(0, 200)}"`, `chat:${chat.id}:wait:${stored.id}`);
     await this.planFollowUps(turn);
     return reply;
+  }
+
+  /** A name and number for an advisor to call back, and nothing else. */
+  private async takeMessage(turn: Turn, text: string): Promise<Reply> {
+    const w = VOICE_WORDS[turn.lang];
+    const c = contactIn(text, turn.vocab, turn.chat.contact.name);
+    if (Object.keys(c).length) await this.noteContact(turn, c);
+    let said: string;
+    if (turn.chat.contact.phone || turn.chat.contact.email) {
+      const who = turn.chat.state === 'staff' ? null : await this.handOver(turn, `They left a message on a call: "${text.slice(0, 200)}"`);
+      const lead = turn.chat.leadId ? await this.leads.load(this.db, turn.tenant.id, turn.chat.leadId).catch(() => null) : null;
+      const [person] = lead?.assignedAgentId ? await this.db.select({ name: users.name }).from(users).where(eq(users.id, lead.assignedAgentId)) : [];
+      said = w.passed(who ?? person?.name ?? null);
+    } else said = w.askNumber;
+    await this.chats.post(turn.chat, { author: 'assistant', text: said, trace: { written: 'by rule', message: true } });
+    return { text: said, homes: [], choices: [], trace: { written: 'by rule', message: true }, byRule: true };
   }
 
   /** Loads all a reply can draw on: the chat, today's facts about each home it has shown, and the diary. */

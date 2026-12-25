@@ -69,7 +69,7 @@ export interface Entry { id: string; slug: string; title: string; excerpt: strin
 /** Homes for sale in a project, from the developer's own price list. */
 export interface ProjectUnits { total: number; checkedAt: string; items: { type: string | null; bedrooms: number | null; sizeSqft: number | null; price: number; floor: string | null; view: string | null; building: string | null }[] }
 export interface Area { name: string; slug: string; latitude: string | null; longitude: string | null }
-export interface Site { name: string; profile: Record<string, string>; branding?: Branding | null; banners: Entry[]; featured: Card[]; areas: Area[]; tracking?: PublicTracking | null; /** Only sent while the brokerage has it switched on. */ assistant?: { chat: boolean; search: boolean; name: string } }
+export interface Site { name: string; profile: Record<string, string>; branding?: Branding | null; banners: Entry[]; featured: Card[]; areas: Area[]; tracking?: PublicTracking | null; /** Only sent while the brokerage has it switched on. */ assistant?: { chat: boolean; search: boolean; name: string; voice?: boolean } }
 export interface AgentCard { name: string; slug: string; photoUrl: string | null; languages: string[]; brn: string | null; role: string }
 
 /**

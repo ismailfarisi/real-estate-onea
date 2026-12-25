@@ -22,6 +22,12 @@ export const ar: Dictionary = {
     'That was a lot of messages at once. Please wait a minute and try again.': 'أرسلت رسائل كثيرة في وقت قصير. يرجى الانتظار دقيقة ثم المحاولة مرة أخرى.', 'Please keep the message under 1,500 characters.': 'يرجى ألا تزيد الرسالة على 1500 حرف.',
     'This chat has ended. Send your message again to start a new one.': 'انتهت هذه المحادثة. أرسل رسالتك مرة أخرى لبدء محادثة جديدة.', 'We couldn’t send that. Please try again, or call us.': 'تعذّر إرسال رسالتك. حاول مرة أخرى أو اتصل بنا.',
     Advisor: 'مستشار', 'You wrote:': 'كتبت:', 'Assistant:': 'المساعد:', 'No longer on our site': 'لم يعد معروضًا على موقعنا', 'The price has changed since this message.': 'تغيّر السعر منذ هذه الرسالة.', 'Different:': 'مختلف:',
+    // Calls with the assistant
+    Talk: 'تحدّث', 'to the assistant': 'مع المساعد', 'You’ll speak with an automated assistant, not a person. We keep a written copy of what is said so our team can help. We don’t record the sound.': 'ستتحدث مع مساعد آلي وليس مع شخص. نحتفظ بنسخة مكتوبة مما يُقال ليتمكن فريقنا من مساعدتك، ولا نسجّل الصوت.',
+    'Your browser will ask to use your microphone.': 'سيطلب متصفحك الإذن باستخدام الميكروفون.', 'What is said on the call': 'ما يُقال في المكالمة', 'You said:': 'قلت:', 'Calling…': 'جارٍ الاتصال…', 'On the call': 'المكالمة جارية', 'The call has ended.': 'انتهت المكالمة.',
+    Mute: 'كتم الصوت', Unmute: 'إلغاء الكتم', 'End the call': 'إنهاء المكالمة', 'Write instead': 'الكتابة بدلًا من ذلك', 'Call again': 'اتصل مرة أخرى', 'Start the call': 'بدء المكالمة',
+    'We can’t hear you: this page isn’t allowed to use your microphone. You can allow it in your browser, or write to us instead.': 'لا يمكننا سماعك لأن هذه الصفحة غير مسموح لها باستخدام الميكروفون. يمكنك السماح بذلك من المتصفح أو الكتابة إلينا.',
+    'All our lines are busy. Please try again in a few minutes, or write to us instead.': 'جميع الخطوط مشغولة. حاول مرة أخرى بعد بضع دقائق أو اكتب إلينا.', 'The call didn’t go through. Please try again, or write to us instead.': 'لم تتم المكالمة. حاول مرة أخرى أو اكتب إلينا.',
     // Everywhere
     'Sending…': 'جارٍ الإرسال…', Send: 'إرسال', Close: 'إغلاق', Back: 'رجوع', Next: 'التالي', Update: 'تحديث', Any: 'الكل', Min: 'من', Max: 'إلى', Map: 'الخريطة', Studio: 'استوديو', 'Not sure': 'لست متأكدًا',
     'Try again': 'حاول مرة أخرى', 'Contact us': 'تواصل معنا', 'Reference {code}': 'الرمز المرجعي {code}',

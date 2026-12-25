@@ -46,6 +46,7 @@ export class InboxService {
   /** A person's own reply. The chat is theirs from then on, and held drafts are dropped. */
   async reply(actor: Actor, chatId: string, text: string) {
     const chat = await this.chats.forStaff(actor, chatId, 'leads.update');
+    if (chat.channel === 'voice') throw new BadRequestException('This was a call, so they can\'t read a reply here. Phone or email them instead');
     await this.take(actor, chatId, chat);
     const m = await this.chats.post(chat, { author: 'staff', authorId: actor.id, text: text.trim() });
     await this.also(actor, chat, m!);

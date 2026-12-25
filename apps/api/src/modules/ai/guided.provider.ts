@@ -1,5 +1,5 @@
 import type { Lang, Needs } from '@re/shared';
-import { mergeNeeds, missing, plain, understand } from '../assistant/understand.js';
+import { contactIn, mergeNeeds, missing, plain, understand } from '../assistant/understand.js';
 import { aed, say } from '../assistant/words.js';
 import { readTime } from '../viewings/times.js';
 import type { AiMessage, AiProvider, AiReply, AiRequest, GuidedContext } from './ai.types.js';
@@ -53,12 +53,7 @@ function decide(text: string, c: GuidedContext, done: Map<string, Result>): Deci
   // First write down what they told us.
   if (!done.size) {
     const calls: [string, Record<string, unknown>][] = [];
-    // A bare name after we asked for details: "Sara Khan, 050 123 4567".
-    const contact = { ...u.contact };
-    if (!contact.name && (contact.phone || contact.email) && !c.contact.name) {
-      const guess = text.replace(contact.phone ?? ' ', ' ').replace(new RegExp((contact.email ?? '\u0000').replace(/[.+]/g, '\\$&'), 'i'), ' ').replace(/[^\p{L}\s'’-]/gu, ' ').trim().replace(/\s+/g, ' ');
-      if (/^\p{L}[\p{L}'’-]+(?: \p{L}[\p{L}'’-]*){0,3}$/u.test(guess)) contact.name = guess;
-    }
+    const contact = contactIn(text, c.vocabulary, c.contact.name);
     if (Object.keys(u.needs).length) calls.push(['note_needs', { ...u.needs }]);
     if (Object.keys(contact).length) calls.push(['note_contact', contact]);
     if (calls.length) return { calls };

@@ -235,6 +235,17 @@ the chat to a named person. Staff see it under Chats, and can approve every repl
   (`apps/worker`), once each.
 - **Off by default:** nothing shows until `AI_PROVIDER` is set and the assistant is switched on.
 
+### Voice calls
+
+The assistant also takes calls from the website (`apps/voice`, `modules/voice`). The agent in the call only
+listens and speaks: each turn goes to the API, which answers with the chat's own rules, facts and booking
+steps, worded for the ear. With approval on, it only takes a message. Limits per call and per day are under
+Assistant. Phoning a lead is off by default and needs everything `callBlocks` (`packages/shared/src/voice.ts`)
+asks for. Setup is in `deploy/README.md`, Voice calls.
+
+To test a real call: start `livekit-server --dev`, then
+`LIVEKIT_TEST_URL=ws://127.0.0.1:7880 pnpm --filter @re/voice test`.
+
 ### Developers' price lists
 
 Under Inventory, each developer project has its own price list: someone uploads an Excel or CSV file, or a

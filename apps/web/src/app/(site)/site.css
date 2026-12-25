@@ -484,6 +484,16 @@ input:user-invalid, textarea:user-invalid { border-color: var(--danger); }
 .chat form .btn { min-height: 44px; }
 .chat > footer { display: flex; justify-content: space-between; gap: var(--space-sm); padding: 0 var(--space-md) var(--space-sm); font-size: var(--text-xs); color: var(--ink-3); }
 .chat > footer button { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.chat > header > div { margin-inline-end: auto; }
+.chat > header .icon-btn { flex: none; }
+.call { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.call-intro { flex: 1; overflow-y: auto; display: grid; align-content: center; gap: var(--space-sm); padding: var(--space-lg) var(--space-md); }
+.call-intro p { margin: 0; line-height: 1.55; }
+.call .note { margin: 0 var(--space-md) var(--space-sm); }
+.call-state { margin: 0; min-height: 1.5em; text-align: center; font-size: var(--text-sm); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.call-acts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-xs); padding: var(--space-sm) var(--space-md) var(--space-md); }
+.call-acts .btn { min-height: 48px; justify-content: center; }
+.call-acts svg { width: 18px; height: 18px; }
 @media (max-width: 560px) {
   .chat { inset: 0; width: auto; height: 100dvh; border: 0; border-radius: 0; padding-bottom: env(safe-area-inset-bottom); }
   .chat-open span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

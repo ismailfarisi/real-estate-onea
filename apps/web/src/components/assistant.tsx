@@ -7,7 +7,8 @@ import type { ChatHome, ChatMessage, ChatView } from '@/lib/assistant';
 import { beds, price, sqft } from '@/lib/format';
 import { useI18n } from '@/lib/i18n/client';
 import { reportLead, trackingForForm } from '@/lib/tracking';
-import { Chat, Close } from './icons';
+import { Call } from './call';
+import { Chat, Close, Phone } from './icons';
 import Link from './link';
 
 /** How often an open chat looks for new messages, and how often while a reply is with an advisor. */
@@ -19,9 +20,10 @@ export const OPEN_CHAT = 're-open-chat';
 type Problem = 'busy' | 'message' | 'ended' | 'down';
 
 /** The property assistant's button and window. It says it is automated before anything is typed. */
-export function Assistant({ name, brokerage }: { name: string; brokerage: string }) {
+export function Assistant({ name, brokerage, voice = false }: { name: string; brokerage: string; /** Calls are switched on. */ voice?: boolean }) {
   const { t, lang } = useI18n();
   const [open, setOpen] = useState(false);
+  const [calling, setCalling] = useState(false);
   const [ready, setReady] = useState(false);
   const [chat, setChat] = useState<ChatView | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -65,7 +67,7 @@ export function Assistant({ name, brokerage }: { name: string; brokerage: string
   useEffect(() => { if (open) box.current?.focus(); }, [open, ready]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [last, pending, open, chat?.waiting]);
 
-  const close = () => { setOpen(false); button.current?.focus(); };
+  const close = () => { setOpen(false); setCalling(false); button.current?.focus(); };
 
   const send = async (text: string) => {
     const words = text.trim();
@@ -112,8 +114,10 @@ export function Assistant({ name, brokerage }: { name: string; brokerage: string
         <section className="chat" role="dialog" aria-labelledby={title} onKeyDown={(e) => { if (e.key === 'Escape') close(); }}>
           <header>
             <div><h2 id={title}>{name === 'Property assistant' ? t('Property assistant') : name}</h2><p>{t('Automated. An advisor can join at any time.')}</p></div>
+            {voice && !calling ? <button type="button" className="icon-btn" onClick={() => setCalling(true)}><Phone />{t('Talk')}<span className="visually-hidden"> {t('to the assistant')}</span></button> : null}
             <button type="button" className="icon-btn" onClick={close} aria-label={t('Close the chat')}><Close /></button>
           </header>
+          {calling ? <Call listing={listing} onClose={() => setCalling(false)} /> : <>
           <div className="chat-log" ref={log} role="log" aria-live="polite" aria-busy={!!pending} tabIndex={0}>
             {messages.length === 0 ? <p className="msg assistant">{t('I’m an automated assistant for {brokerage}. Tell me what you’re looking for, like “2 bedrooms in Dubai Marina under 2 million”.', { brokerage })}</p> : null}
             {messages.map((m) => <Message key={m.n} m={m} />)}
@@ -138,6 +142,7 @@ export function Assistant({ name, brokerage }: { name: string; brokerage: string
             <span>{t('Chats are saved so our team can help.')} <Link href="/privacy">{t('Privacy notice')}</Link></span>
             {messages.length ? <button type="button" className="text-link" onClick={() => void again()}>{t('Start again')}</button> : null}
           </footer>
+          </>}
         </section>
       ) : null}
     </>

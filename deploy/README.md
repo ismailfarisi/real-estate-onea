@@ -102,6 +102,45 @@ follow-up reminders, and sending emails and WhatsApp messages (the outbox).
 
 The code was tested against a real Temporal server. These container files have been checked but not started.
 
+## Voice calls (optional)
+
+Visitors can talk to the property assistant from the website. LiveKit carries the sound; our voice agent
+(`apps/voice`) turns speech into text, asks the API what to say, and speaks it. The answers come from the
+same assistant, rules and live listings as the chat.
+
+1. Make a LiveKit Cloud project and copy its address, key and secret into `deploy/.env` (`LIVEKIT_URL`,
+   `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`). The same key pays for the speech services.
+2. Set `VOICE_AGENT_SECRET` to a long random text: `openssl rand -base64 32`.
+3. Start it with the extra file:
+
+       docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.voice.yml --env-file deploy/.env up -d --build
+
+4. In the admin panel, open Assistant and switch on "Let visitors talk to the assistant". Set the longest
+   call and the most minutes in a day there: they are what caps the bill.
+
+- **Memory:** in a small test the agent used about 900 MB with one call going on (most of it the part that
+  notices when somebody speaks) and 100 to 200 MB for each further call. Allow 1.5 GB. The 1 GB AWS server
+  can't take it.
+- **Languages:** `VOICE_STT` and `VOICE_TTS` name the services; add `_EN` or `_AR` for one language only.
+  Pick services that list Arabic, and have an Arabic speaker listen before you switch it on.
+- **Running LiveKit yourself:** the LiveKit server is one program and is free, but callers' browsers must
+  reach it directly over UDP, which a Cloudflare Tunnel doesn't carry, and it has no speech services of
+  its own. LiveKit Cloud is the simpler start.
+- **What is kept:** the written conversation, under Chats. The sound of a website call isn't recorded.
+
+### Phoning leads
+
+Off until all of these are in place, and the API checks them again before every call: the switch, the
+approval number and the company's own UAE number under Assistant; an outbound SIP line in LiveKit
+(`LIVEKIT_SIP_TRUNK`); a private bucket for the recordings (`VOICE_RECORDING_BUCKET`, with the `S3_*`
+settings); the person's written-down consent; and a Do Not Call Registry check in the last 30 days. Calls
+go out only between 9 am and 6 pm, at most one a day and two a week to one person, and never after a no.
+The assistant says it is automated, who it calls for, why, and that the call is recorded, and asks before
+going on. See Cabinet Resolutions 56 and 57 of 2024, and ask your compliance adviser first.
+
+The website calls were tested through a real LiveKit server with stand-ins for the speech services. The
+phone line, the recording and these container files have not been run.
+
 ## Backups
 
 - Every day at `BACKUP_HOUR` (3 am Dubai time by default) the `backup` service saves the database

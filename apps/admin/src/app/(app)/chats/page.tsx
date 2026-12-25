@@ -23,6 +23,7 @@ export default async function ChatsPage({ searchParams }: { searchParams: Promis
       <PageHead title="Chats" intro="Conversations with the property assistant. Replies that wait for approval aren’t seen by the visitor until someone sends them." />
       <div className="actions" style={{ marginBottom: 'var(--space-md)' }}>
         {VIEWS.map(([v, text]) => <Link key={v} className={`chip${view === v ? ' brand' : ''}`} href={`/chats?view=${v}`}>{text}{v === 'waiting' ? ` (${list.waiting})` : ''}</Link>)}
+        <Link className="chip" href="/chats/calls">Calls</Link>
       </div>
       {list.items.length ? (
         <div className="table-wrap">

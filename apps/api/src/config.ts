@@ -122,6 +122,24 @@ export const config = {
     const address = process.env.TEMPORAL_ADDRESS ?? '';
     return address ? { address, namespace: process.env.TEMPORAL_NAMESPACE ?? 'default', taskQueue: process.env.TEMPORAL_TASK_QUEUE ?? 'real-estate' } : null;
   },
+  /** The same store, for recordings of phone calls: they go in a private bucket of their own. */
+  get s3Recording() {
+    const e = process.env;
+    return e.S3_ENDPOINT && e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY ? { endpoint: e.S3_ENDPOINT, region: e.S3_REGION ?? 'auto', accessKey: e.S3_ACCESS_KEY_ID, secret: e.S3_SECRET_ACCESS_KEY, forcePathStyle: true } : null;
+  },
+  /**
+   * LiveKit carries voice calls. All four are needed; without them there is no call button. The agent
+   * (apps/voice) and the API share VOICE_AGENT_SECRET. The phone parts are only for calls to people.
+   */
+  get voice() {
+    const url = process.env.LIVEKIT_URL ?? '';
+    const apiKey = process.env.LIVEKIT_API_KEY ?? '';
+    const apiSecret = process.env.LIVEKIT_API_SECRET ?? '';
+    const secret = process.env.VOICE_AGENT_SECRET ?? '';
+    if (!url || !apiKey || !apiSecret || !secret) return null;
+    if (secret.length < 24) throw new Error('VOICE_AGENT_SECRET must be at least 24 characters');
+    return { url, publicUrl: process.env.LIVEKIT_PUBLIC_URL || url, apiKey, apiSecret, secret, sipTrunk: process.env.LIVEKIT_SIP_TRUNK ?? '', recordingBucket: process.env.VOICE_RECORDING_BUCKET ?? '' };
+  },
   /** Address of the website, for links in messages to visitors. */
   get siteUrl() {
     return (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');

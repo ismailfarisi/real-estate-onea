@@ -6,6 +6,7 @@ import { api } from '@/lib/api';
 import { getAgents } from '@/lib/data';
 import { count, label } from '@/lib/format';
 import { requirePermission } from '@/lib/session';
+import { type CallsReport } from '../chats/words';
 import { saveAssistant } from './actions';
 
 export const metadata = { title: 'Assistant' };
@@ -21,7 +22,8 @@ const REASON: Record<string, string> = {
 
 export default async function AssistantPage() {
   await requirePermission('settings.manage');
-  const [s, r, agents] = await Promise.all([api<TenantSettings>('/settings'), api<Report>('/assistant/report'), getAgents()]);
+  const [s, r, agents, c] = await Promise.all([api<TenantSettings>('/settings'), api<Report>('/assistant/report'), getAgents(), api<CallsReport>('/calls')]);
+  const call = s.voice;
   const a = s.assistant;
   const v = s.viewings;
   return (
@@ -63,6 +65,26 @@ export default async function AssistantPage() {
             <Field label="A time picked in the chat"><select name="confirm" defaultValue={v.confirm}><option value="agent">Waits for the agent to confirm</option><option value="instant">Is booked at once if it’s free (only when replies go straight out)</option></select></Field>
             <Field label="Remind before a viewing (hours)" hint="Like 24, 2." name="viewings.reminderHours"><input name="reminderHours" defaultValue={v.reminderHours.join(', ')} /></Field>
           </div>
+        </section>
+        <section className="panel">
+          <h3>Calls</h3>
+          <p className="muted" style={{ fontSize: 'var(--text-sm)', marginBottom: 'var(--space-sm)' }}>{!c.ready ? 'Not set up on this server yet: it needs the LiveKit keys.' : c.web ? `Visitors can call from the website. ${count(c.usedMinutes)} of ${count(c.dailyMinutes)} minutes used today.` : 'Set up, and switched off.'} <Link href="/chats/calls">See the calls</Link></p>
+          <div className="form cols">
+            <label className="check wide"><input type="checkbox" name="voiceOn" defaultChecked={call.enabled} /> Let visitors talk to the assistant from the website</label>
+            <Field label="Longest call (minutes)" name="voice.maxMinutes"><input name="maxMinutes" type="number" min={1} max={30} defaultValue={call.maxMinutes} /></Field>
+            <Field label="Most minutes in a day" hint="After that the button says all lines are busy." name="voice.dailyMinutes"><input name="dailyMinutes" type="number" min={1} max={5000} defaultValue={call.dailyMinutes} /></Field>
+          </div>
+          <details style={{ marginTop: 'var(--space-md)' }}>
+            <summary>Phoning leads</summary>
+            <p className="muted" style={{ fontSize: 'var(--text-sm)', margin: 'var(--space-xs) 0 var(--space-sm)' }}>UAE rules allow marketing calls only with prior approval, from the company’s own UAE number, between 9 AM and 6 PM, to people who aren’t on the Do Not Call Registry, and recorded with notice. The assistant phones a lead only when their consent is written down and all of this is in place. Ask your compliance adviser before you switch it on.</p>
+            <div className="form cols">
+              <label className="check wide"><input type="checkbox" name="phoneOn" defaultChecked={call.phone.enabled} /> Let the team have the assistant phone a lead who agreed to it</label>
+              <Field label="Telemarketing approval number" name="voice.phone.approval"><input name="approval" defaultValue={call.phone.approval} maxLength={80} /></Field>
+              <Field label="The number it calls from" hint="A UAE number registered to the company." name="voice.phone.number"><input name="number" type="tel" defaultValue={call.phone.number} maxLength={20} /></Field>
+              <Field label="Not before (Dubai time)" name="voice.phone.from"><input name="phoneFrom" type="time" min="09:00" max="18:00" defaultValue={call.phone.from} /></Field>
+              <Field label="Not after" name="voice.phone.to"><input name="phoneTo" type="time" min="09:00" max="18:00" defaultValue={call.phone.to} /></Field>
+            </div>
+          </details>
         </section>
         <section className="panel">
           <h3>WhatsApp</h3>

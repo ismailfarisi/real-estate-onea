@@ -53,6 +53,8 @@ describe('reading what someone asks for', () => {
     expect(understand('book a viewing of the second one', vocab)).toMatchObject({ viewing: true, ordinal: 2 });
     expect(understand('please cancel my viewing', vocab).cancel).toBe(true);
     expect(understand('STOP', vocab).stop).toBe(true);
+    expect(['stop calling me', 'Please take me off your list', 'لا تتصلوا بي'].every((t) => understand(t, vocab).stop)).toBe(true);
+    expect(['the bus stop nearby', "don't call before ten", 'stop, go back to the first one'].some((t) => understand(t, vocab).stop)).toBe(false);
     expect(understand('Are you a real person?', vocab).who).toBe(true);
     expect(understand('tell me about DEMO-S-2026-00003', vocab).reference).toBe('DEMO-S-2026-00003');
   });

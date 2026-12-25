@@ -72,7 +72,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
               </li>
             ))}
           </ol>
-          {may ? (
+          {may && c.channel !== 'voice' ? (
             <section className="panel" style={{ marginTop: 'var(--space-lg)' }}>
               <h3>Write to them yourself</h3>
               <ActionForm action={sendReply} className="form">
