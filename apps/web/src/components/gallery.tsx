@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 import type { Pic } from '@/lib/images';
 
 /**
@@ -9,6 +10,7 @@ import type { Pic } from '@/lib/images';
  * Photos run left to right on an Arabic page too, so the arrows, swipes and counter keep agreeing.
  */
 export function Gallery({ images, title, extras, top, lang }: { images: Pic[]; title: string; extras?: React.ReactNode; top?: React.ReactNode; lang?: 'en' | 'ar' }) {
+  const { t, tn, dir } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
@@ -44,16 +46,16 @@ export function Gallery({ images, title, extras, top, lang }: { images: Pic[]; t
       <div className="gallery-wrap" dir="ltr">
         <div className="gallery">
           {list.slice(0, 5).map((p, k) => (
-            <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={`Open photo ${k + 1} of ${list.length}`}>
+            <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={t('Open photo {n} of {total}', { n: k + 1, total: list.length })}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.src} srcSet={p.srcSet} sizes={k === 0 ? '(max-width: 1080px) 100vw, 50vw' : '25vw'} alt={k === 0 ? title : ''} loading={k === 0 ? 'eager' : 'lazy'} />
             </button>
           ))}
         </div>
 
-        <div className="swipe" ref={strip} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={`${title}: photos`} tabIndex={0}>
+        <div className="swipe" ref={strip} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={t('{title}: photos', { title })} tabIndex={0}>
           {list.map((p, k) => (
-            <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={`Photo ${k + 1} of ${list.length}, open full screen`}>
+            <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={t('Photo {n} of {total}, open full screen', { n: k + 1, total: list.length })}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={p.src} srcSet={p.srcSet} sizes="100vw" alt={k === 0 ? title : ''} loading={k === 0 ? 'eager' : 'lazy'} fetchPriority={k === 0 ? 'high' : undefined} />
             </button>
@@ -62,14 +64,14 @@ export function Gallery({ images, title, extras, top, lang }: { images: Pic[]; t
         {list.length > 1 ? (
           <>
             <span className="swipe-count" aria-live="polite">{shown + 1} / {list.length}</span>
-            <button type="button" className="swipe-nav prev" onClick={() => step(-1)} aria-label="Previous photo">←</button>
-            <button type="button" className="swipe-nav next" onClick={() => step(1)} aria-label="Next photo">→</button>
+            <button type="button" className="swipe-nav prev" onClick={() => step(-1)} aria-label={t('Previous photo')}>←</button>
+            <button type="button" className="swipe-nav next" onClick={() => step(1)} aria-label={t('Next photo')}>→</button>
           </>
         ) : null}
 
         {top ? <div className="gallery-top">{top}</div> : null}
         <div className="tools">
-          <button type="button" className="btn small all-photos" onClick={() => open(0)}>{lang === 'ar' ? <bdi>{`الصور (${list.length})`}</bdi> : `${list.length} photo${list.length === 1 ? '' : 's'}`}</button>
+          <button type="button" className="btn small all-photos" dir={dir === 'rtl' ? dir : undefined} onClick={() => open(0)}>{lang === 'ar' ? <bdi>{`الصور (${list.length})`}</bdi> : tn(list.length, '{n} photo', '{n} photos')}</button>
           {extras}
         </div>
       </div>
@@ -78,7 +80,7 @@ export function Gallery({ images, title, extras, top, lang }: { images: Pic[]; t
         ref={dialog}
         className="lightbox"
         dir="ltr"
-        aria-label={`${title}: photos`}
+        aria-label={t('{title}: photos', { title })}
         onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
         onTouchEnd={(e) => {
           if (touch.current === null) return;
@@ -89,19 +91,19 @@ export function Gallery({ images, title, extras, top, lang }: { images: Pic[]; t
       >
         <div className="bar">
           <span>{i + 1} / {list.length}</span>
-          <button type="button" className="close" onClick={() => dialog.current?.close()}>{lang === 'ar' ? 'إغلاق' : 'Close'}</button>
+          <button type="button" className="close" onClick={() => dialog.current?.close()}>{lang === 'ar' ? 'إغلاق' : t('Close')}</button>
         </div>
         <div className="stage">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={list[i].src} srcSet={list[i].srcSet} sizes="100vw" alt={`${title}, photo ${i + 1}`} />
+          <img src={list[i].src} srcSet={list[i].srcSet} sizes="100vw" alt={t('{title}, photo {n}', { title, n: i + 1 })} />
         </div>
         {list.length > 1 ? (
           <>
-            <button type="button" className="nav prev" onClick={() => go(-1)} aria-label="Previous photo">←</button>
-            <button type="button" className="nav next" onClick={() => go(1)} aria-label="Next photo">→</button>
+            <button type="button" className="nav prev" onClick={() => go(-1)} aria-label={t('Previous photo')}>←</button>
+            <button type="button" className="nav next" onClick={() => go(1)} aria-label={t('Next photo')}>→</button>
             <div className="thumbs">
               {list.map((p, k) => (
-                <button key={p.src + k} type="button" aria-current={k === i} onClick={() => setI(k)} aria-label={`Photo ${k + 1}`}>
+                <button key={p.src + k} type="button" aria-current={k === i} onClick={() => setI(k)} aria-label={t('Photo {n}', { n: k + 1 })}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={p.src} srcSet={p.srcSet} sizes="80px" alt="" loading="lazy" />
                 </button>

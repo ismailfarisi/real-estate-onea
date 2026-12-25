@@ -1,4 +1,5 @@
-import { CORNERS, HEADLINE_STYLES, resolveBranding, SITE_FONT_LABELS, SITE_FONTS, SITE_THEMES, SITE_VOICES, textOn, THEME_DEFAULTS, WORDINGS, type Branding } from '@re/shared';
+import Link from 'next/link';
+import { CORNERS, EXTRA_LANGS, HEADLINE_STYLES, LANGS, resolveBranding, SITE_FONT_LABELS, SITE_FONTS, SITE_THEMES, SITE_VOICES, textOn, THEME_DEFAULTS, WORDINGS, type Branding } from '@re/shared';
 import { ActionForm, Submit } from '@/components/forms';
 import { MediaField } from '@/components/media-field';
 import { Field, PageHead } from '@/components/ui';
@@ -85,6 +86,12 @@ export default async function BrandingPage() {
             <Field label="Notice across the top" hint="One line on every page. Leave empty for none." wide><input name="notice" defaultValue={b.notice} maxLength={200} /></Field>
             <label className="check wide"><input type="checkbox" name="hideFromSearch" defaultChecked={b.hideFromSearch} /> Keep search engines and AI crawlers away (for a demo, or before the site opens)</label>
           </div>
+        </section>
+        <section className="panel">
+          <h3>Languages</h3>
+          <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>English is always there. Each language gets its own addresses, like /ar/buy, and a link in the header.</p>
+          {EXTRA_LANGS.map((l) => <label key={l} className="check"><input type="checkbox" name={`lang.${l}`} defaultChecked={now.languages.includes(l)} /> {LANGS[l].name}</label>)}
+          <p className="notice" style={{ fontSize: 'var(--text-sm)' }}>The website’s own Arabic wording (menus, buttons, forms) was written by software. Have an Arabic speaker read the site before you open it. Your listings, areas and pages are translated under <Link href="/content/translations">Other languages</Link>.</p>
         </section>
         <div><Submit>Save look and wording</Submit></div>
       </ActionForm>

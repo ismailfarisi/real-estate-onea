@@ -1,7 +1,8 @@
 import 'server-only';
 import type { CSSProperties } from 'react';
-import { contrastRatio, endStop, headline, resolveBranding, SITE_VOICES, textOn, THEME_DEFAULTS, type ResolvedBranding, type SiteVoice } from '@re/shared';
+import { contrastRatio, DEFAULT_LANG, endStop, headline, resolveBranding, SITE_VOICES, textOn, THEME_DEFAULTS, type ResolvedBranding, type SiteVoice } from '@re/shared';
 import { getSite, type Site } from './api';
+import { EN, type I18n } from './i18n/core';
 
 export interface Brand extends ResolvedBranding {
   site: Site | null;
@@ -9,20 +10,31 @@ export interface Brand extends ResolvedBranding {
   name: string;
   /** The headline copy in the chosen wording. */
   voice: SiteVoice;
-  /** A headline written in sentence case, shown in the site's headline style. */
+  /** A headline written in English in sentence case, shown in the page's language and the site's headline style. */
   h: (text: string) => string;
   /** The same for text that is already written as it should read (a project's name, a search heading). */
   stop: (text: string) => string;
 }
 
-export function brandOf(site: Site | null): Brand {
-  const b = resolveBranding(site?.branding);
+/** A headline word that means something else on a button ("Close" a deal, "Close" a window) has its own entry. */
+const word = (v: string, t: I18n['t']) => {
+  const own = t(`(headline) ${v}`);
+  return own.startsWith('(headline)') ? t(v) : own;
+};
+/** The voice in the page's language. */
+const translated = <T,>(v: T, t: I18n['t']): T =>
+  (typeof v === 'string' ? word(v, t) : Array.isArray(v) ? v.map((x) => translated(x, t)) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, translated(x, t)])) : v) as T;
+
+export function brandOf(site: Site | null, i: I18n = EN): Brand {
+  const resolved = resolveBranding(site?.branding);
+  // "Every Word Capitalised, With A Full Stop" is an English way to set a headline.
+  const b = i.lang === DEFAULT_LANG ? resolved : { ...resolved, headlines: 'plain' as const };
   return {
     ...b,
     site,
-    name: site?.name ?? 'Real estate',
-    voice: SITE_VOICES[b.wording],
-    h: (t) => headline(t, b.headlines),
+    name: site?.name ?? i.t('Real estate'),
+    voice: i.lang === DEFAULT_LANG ? SITE_VOICES[b.wording] : translated(SITE_VOICES[b.wording], i.t),
+    h: (t) => headline(i.t(t), b.headlines),
     stop: (t) => endStop(t, b.headlines),
   };
 }

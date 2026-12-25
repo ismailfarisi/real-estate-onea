@@ -14,7 +14,7 @@
  */
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { DEFAULT_STAGES } from '@re/shared';
+import { DEFAULT_STAGES, TRANSLATABLE_ENTITIES } from '@re/shared';
 import bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Actor } from '../common/actor.js';
 import { slugify } from '../common/util.js';
+import { demoArabic } from './demo-arabic.js';
 import { DEMO_BRANDS, type DemoBrandName } from './demo-brands.js';
 import { DB, type Db } from './database.module.js';
 import { runMigrations } from './migrate.js';
@@ -311,6 +312,13 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
       { tenantId, type: 'testimonial', slug: 'chloe', title: 'Chloe M.', body: 'Sara found us a flat within a week and handled everything with the landlord.', status: 'published', publishedAt: now },
       { tenantId, type: 'faq', slug: 'fees', title: 'What fees should I expect when renting?', body: 'Usually a 5% agency fee, a security deposit of 5% (unfurnished) and Ejari registration.', status: 'published', publishedAt: now },
     ]);
+
+    // ─── Arabic, for a brand that shows its website in it ──────
+    if ('languages' in look.branding && look.branding.languages.includes('ar')) {
+      const { TranslationsService } = await import('../modules/translations/translations.service.js');
+      const texts = app.get(TranslationsService);
+      for (const entity of TRANSLATABLE_ENTITIES) await texts.fillDemo(tenantId, 'ar', entity, (english) => demoArabic(entity, english));
+    }
 
     log(`\nSeeded brokerage "${slug}". Sign in to the admin panel with brokerage "${slug}" and:`);
     for (const u of [owner, admin, tlMarina, tlDowntown, coordinator, marketing, sara]) log(`  ${u.role.padEnd(20)} ${u.email}`);

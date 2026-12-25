@@ -1,5 +1,5 @@
 import 'server-only';
-import type { Branding } from '@re/shared';
+import { DEFAULT_LANG, type Branding, type Lang, type TranslationStatus } from '@re/shared';
 import type { PublicTracking } from './tracking';
 import { unstable_rethrow } from 'next/navigation';
 import { connection } from 'next/server';
@@ -45,10 +45,12 @@ export interface Card {
   id: string; slug: string; reference: string; title: string; purpose: 'sale' | 'rent' | 'off_plan'; propertyType: string; price: string | null; rentFrequency: string | null;
   bedrooms: number | null; bathrooms: number | null; sizeSqft: number | null; community: string | null; building: string | null; images: string[]; featured: boolean; areaName: string | null; areaSlug: string | null;
   latitude: string | null; longitude: string | null; areaLatitude: string | null; areaLongitude: string | null; videoUrl: string | null; floorPlanCount: number; approvedAt: string | null;
+  /** On a translated page: who made the translation; null when the text is still in English. */
+  translation?: TranslationStatus | null;
 }
 export interface Listing extends Omit<Card, 'floorPlanCount'> {
   description: string | null; amenities: string[]; floorPlans: string[]; tourUrl: string | null; permitNumber: string | null; furnished: string | null; completionStatus: string | null;
-  developer: string | null; handoverDate: string | null; updatedAt: string; agent: { name: string; slug: string | null; phone: string | null; email: string | null; photoUrl: string | null; brn: string | null; languages: string[] };
+  developer: string | null; handoverDate: string | null; updatedAt: string; descriptionTranslated?: boolean; agent: { name: string; slug: string | null; phone: string | null; email: string | null; photoUrl: string | null; brn: string | null; languages: string[] };
 }
 export interface SearchOptions { amenities: { name: string; count: number }[] }
 export interface SearchResult { items: Card[]; total: number; page: number; pageSize: number }
@@ -63,7 +65,7 @@ export interface ProjectData {
   paymentPlan?: { label: string; percent: number; milestone?: string }[]; unitTypes?: { type: string; bedrooms?: number; sizeFrom?: number; sizeTo?: number; priceFrom?: number }[];
   brochureUrl?: string; images?: string[]; floorPlans?: string[]; videoUrl?: string; amenities?: string[];
 }
-export interface Entry { id: string; slug: string; title: string; excerpt: string | null; body?: string | null; coverImage: string | null; data: Record<string, unknown>; publishedAt: string; seo?: { title?: string; description?: string } }
+export interface Entry { id: string; slug: string; title: string; excerpt: string | null; body?: string | null; coverImage: string | null; data: Record<string, unknown>; publishedAt: string; seo?: { title?: string; description?: string }; translation?: TranslationStatus | null }
 export interface Area { name: string; slug: string; latitude: string | null; longitude: string | null }
 export interface Site { name: string; profile: Record<string, string>; branding?: Branding | null; banners: Entry[]; featured: Card[]; areas: Area[]; tracking?: PublicTracking | null }
 export interface AgentCard { name: string; slug: string; photoUrl: string | null; languages: string[]; brn: string | null; role: string }
@@ -72,8 +74,8 @@ export interface AgentCard { name: string; slug: string; photoUrl: string | null
  * The brokerage's name, contacts and featured homes. Used by the layout on every page, so if the API
  * is down or slow the pages still render (with defaults) instead of the whole site failing.
  */
-export const getSite = () =>
-  pub<Site>('/site').catch((e: unknown) => {
+export const getSite = (lang?: Lang) =>
+  pub<Site>('/site', { lang: lang === DEFAULT_LANG ? undefined : lang }).catch((e: unknown) => {
     unstable_rethrow(e); // let Next see "render this on request" (above) instead of swallowing it
     console.error('Site details unavailable:', (e as Error).message);
     return null;

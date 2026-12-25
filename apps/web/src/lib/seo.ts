@@ -1,4 +1,5 @@
-import { PROPERTY_TYPES } from '@re/shared';
+import { DEFAULT_LANG, PROPERTY_TYPES } from '@re/shared';
+import { EN, type I18n } from './i18n/core';
 
 /** The website's public address, used for canonical links, the sitemap and structured data. */
 export const SITE_URL = (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
@@ -35,21 +36,24 @@ export function searchPath(k: SearchKey) {
   return `/${PURPOSE_PATH[k.purpose]}${k.type ? `/${typeSlug(k.type)}` : ''}${k.area ? `/${k.area}` : ''}`;
 }
 
-const PURPOSE_WORDS: Record<Purpose, string> = { sale: 'for Sale', rent: 'for Rent', off_plan: 'Off-Plan' };
+const LABELS: Record<Purpose, string> = { sale: '{what} for Sale', rent: '{what} for Rent', off_plan: 'Off-Plan {what}' };
 const title = (s: string) => s.replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 /** "Apartments for Sale in Dubai Marina" — the heading is shaped like the search. */
-export function searchHeading(k: SearchKey, areaName?: string) {
-  const what = k.type ? title(typeSlug(k.type)) : 'Properties';
-  return `${k.purpose === 'off_plan' ? `Off-Plan ${what}` : `${what} ${PURPOSE_WORDS[k.purpose]}`} in ${areaName ?? 'Dubai'}`;
+export function searchHeading(k: SearchKey, areaName?: string, i: I18n = EN) {
+  return i.t('{homes} in {place}', { homes: searchLabel(k, i), place: areaName ?? i.t('Dubai') });
 }
+/** The same without the place: "Apartments for Sale". */
+export const searchLabel = (k: SearchKey, i: I18n = EN) => i.t(LABELS[k.purpose], { what: i.t(k.type ? title(typeSlug(k.type)) : 'Properties') });
+/** A heading inside a sentence: "apartments for sale in Dubai Marina". Only English has capitals to take off. */
+export const midSentence = (heading: string, i: I18n = EN) => (i.lang === DEFAULT_LANG ? heading.toLowerCase().replace(/^./, (c) => c.toUpperCase()) : heading);
 
 /** Puts structured data (schema.org JSON-LD) in a page, escaped so no text in it can end the script tag. */
 export function jsonLd(data: unknown) {
   return { __html: JSON.stringify(data).replace(/</g, '\\u003c') };
 }
 
-export const breadcrumbLd = (items: { name: string; path: string }[]) => ({
+export const breadcrumbLd = (items: { name: string; path: string }[], i: I18n = EN) => ({
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
-  itemListElement: items.map((it, i) => ({ '@type': 'ListItem', position: i + 1, name: it.name, item: abs(it.path) })),
+  itemListElement: items.map((it, k) => ({ '@type': 'ListItem', position: k + 1, name: it.name, item: abs(i.href(it.path)) })),
 });

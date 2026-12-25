@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { BRAND_COLOR_KEYS } from '@re/shared';
+import { BRAND_COLOR_KEYS, EXTRA_LANGS } from '@re/shared';
 import { attempt, bool, lines, num, str, type FormState } from '@/lib/actions';
 
 export async function saveSite(_: FormState, fd: FormData): Promise<FormState> {
@@ -20,6 +20,7 @@ export async function saveBranding(_: FormState, fd: FormData): Promise<FormStat
     ...Object.fromEntries(['theme', 'corners', 'font', 'headingFont', 'logo', 'logoOnDark', 'icon', 'wording', 'headlines', 'notice'].map((k) => [k, str(fd, k)])),
     colors: Object.keys(colors).length ? colors : undefined,
     hideFromSearch: bool(fd, 'hideFromSearch') || undefined,
+    languages: EXTRA_LANGS.some((l) => bool(fd, `lang.${l}`)) ? EXTRA_LANGS.filter((l) => bool(fd, `lang.${l}`)) : undefined,
   });
   const res = await attempt(() => api('/cms/branding', { method: 'PUT', body: { branding } }), 'Saved. The website shows it within a minute.');
   revalidatePath('/content/branding');

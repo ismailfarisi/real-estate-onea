@@ -1,4 +1,5 @@
 import { contains } from '../../common/search.js';
+import { dropTranslations } from '../translations/translations.service.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { can, scopeFor } from '@re/shared';
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
@@ -169,6 +170,7 @@ export class ListingsService {
     ]);
     if (leadCount || dealCount) throw new BadRequestException('Leads or deals point to this listing, so archive it instead of deleting it');
     await this.db.transaction(async (tx) => {
+      await dropTranslations(tx, actor.tenantId, 'listing', id);
       await tx.delete(listings).where(and(eq(listings.id, id), eq(listings.tenantId, actor.tenantId)));
       await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'listing.deleted', entity: 'listing', entityId: id, data: { reference: listing.reference, title: listing.title } }, tx);
     });

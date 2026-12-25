@@ -1,6 +1,7 @@
 'use client';
 
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 import { BATH_CHOICES, BED_CHOICES, COMPLETION_TEXT, FURNISHING_TEXT, RENT_TEXT, SORTS, type Filters } from '@/lib/filters';
 
 export interface Option { value: string; label: string; count?: number }
@@ -20,7 +21,6 @@ interface Props {
   active: number;
 }
 
-const plural = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'property' : 'properties'}`;
 const val = (n?: number) => (n === undefined ? '' : String(n));
 
 /**
@@ -29,6 +29,8 @@ const val = (n?: number) => (n === undefined ? '' : String(n));
  * homes the filters find as they change, and the area list can be narrowed by typing.
  */
 export function SearchFilters(p: Props) {
+  const i = useI18n();
+  const { t } = i;
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
   const [more, setMore] = useState(false);
@@ -88,13 +90,13 @@ export function SearchFilters(p: Props) {
   const f = p.filters;
   const needle = areaFilter.trim().toLowerCase();
   // Without JavaScript the count can't follow the form, so the button just says Update.
-  const button = !ready ? 'Update' : count === null ? 'Show results' : `Show ${plural(count)}`;
+  const button = !ready ? t('Update') : count === null ? t('Show results') : i.tn(count, 'Show {n} property', 'Show {n} properties');
 
   return (
     <div className={`filter-wrap${ready ? ' js' : ''}${open ? ' open' : ''}${more ? ' more-open' : ''}`}>
       <div className="filter-phone">
         <button ref={opener} type="button" className="btn outline" aria-expanded={open} aria-controls={`${id}-form`} onClick={() => setOpen(true)}>
-          Filters{p.active ? ` (${p.active})` : ''}
+          {t('Filters')}{p.active ? ` (${p.active})` : ''}
         </button>
       </div>
 
@@ -102,57 +104,57 @@ export function SearchFilters(p: Props) {
         id={`${id}-form`}
         ref={form}
         className="filters"
-        action="/search"
+        action={i.href('/search')}
         method="get"
         role={open ? 'dialog' : 'search'}
         aria-modal={open || undefined}
-        aria-label={open ? 'Filters' : 'Filter results'}
+        aria-label={open ? t('Filters') : t('Filter results')}
         onChange={onEdit}
         onInput={onEdit}
       >
         <div className="sheet-head">
-          <h2 className="label">Filters</h2>
-          <button type="button" className="sheet-close" aria-label="Close filters" onClick={() => setOpen(false)}>×</button>
+          <h2 className="label">{t('Filters')}</h2>
+          <button type="button" className="sheet-close" aria-label={t('Close filters')} onClick={() => setOpen(false)}>×</button>
         </div>
         <input type="hidden" name="purpose" value={p.purposeSeg} />
         {p.view === 'map' ? <input type="hidden" name="view" value="map" /> : null}
 
         <div className="filters-main">
-          <label className="field kw"><span>Keyword</span><input type="search" name="q" defaultValue={f.q} placeholder="Building or community" maxLength={100} /></label>
+          <label className="field kw"><span>{t('Keyword')}</span><input type="search" name="q" defaultValue={f.q} placeholder={t('Building or community')} maxLength={100} /></label>
           <div className="field pair">
-            <span id={`${id}-beds`}>Bedrooms</span>
+            <span id={`${id}-beds`}>{t('Bedrooms')}</span>
             <div role="group" aria-labelledby={`${id}-beds`}>
-              <select name="minBeds" defaultValue={val(f.minBeds)} aria-label="Fewest bedrooms">
-                <option value="">Min</option>
-                {BED_CHOICES.map((b) => <option key={b} value={b}>{b === 0 ? 'Studio' : b}</option>)}
+              <select name="minBeds" defaultValue={val(f.minBeds)} aria-label={t('Fewest bedrooms')}>
+                <option value="">{t('Min')}</option>
+                {BED_CHOICES.map((b) => <option key={b} value={b}>{b === 0 ? t('Studio') : b}</option>)}
               </select>
-              <select name="maxBeds" defaultValue={val(f.maxBeds)} aria-label="Most bedrooms">
-                <option value="">Max</option>
-                {BED_CHOICES.map((b) => <option key={b} value={b}>{b === 0 ? 'Studio' : b}</option>)}
+              <select name="maxBeds" defaultValue={val(f.maxBeds)} aria-label={t('Most bedrooms')}>
+                <option value="">{t('Max')}</option>
+                {BED_CHOICES.map((b) => <option key={b} value={b}>{b === 0 ? t('Studio') : b}</option>)}
               </select>
             </div>
           </div>
           <div className="field pair">
-            <span id={`${id}-price`}>{p.purpose === 'rent' ? 'Rent (AED)' : 'Price (AED)'}</span>
+            <span id={`${id}-price`}>{p.purpose === 'rent' ? t('Rent (AED)') : t('Price (AED)')}</span>
             <div role="group" aria-labelledby={`${id}-price`}>
-              <input name="minPrice" inputMode="numeric" pattern="[0-9,\s]*" maxLength={14} defaultValue={val(f.minPrice)} placeholder="Min" aria-label="Lowest price in AED" />
-              <input name="maxPrice" inputMode="numeric" pattern="[0-9,\s]*" maxLength={14} defaultValue={val(f.maxPrice)} placeholder="Max" aria-label="Highest price in AED" />
+              <input name="minPrice" inputMode="numeric" pattern="[0-9,\s]*" maxLength={14} defaultValue={val(f.minPrice)} placeholder={t('Min')} aria-label={t('Lowest price in AED')} />
+              <input name="maxPrice" inputMode="numeric" pattern="[0-9,\s]*" maxLength={14} defaultValue={val(f.maxPrice)} placeholder={t('Max')} aria-label={t('Highest price in AED')} />
             </div>
           </div>
-          <label className="field"><span>Sort</span>
-            <select name="sort" defaultValue={f.sort ?? 'newest'}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+          <label className="field"><span>{t('Sort')}</span>
+            <select name="sort" defaultValue={f.sort ?? 'newest'}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select>
           </label>
           <button type="button" className="btn outline more-toggle" aria-expanded={more} aria-controls={`${id}-more`} onClick={() => setMore((m) => !m)}>
-            {more ? 'Fewer filters' : 'More filters'}
+            {more ? t('Fewer filters') : t('More filters')}
           </button>
-          <button className="btn desk-submit" type="submit">{counting ? 'Counting…' : button}</button>
+          <button className="btn desk-submit" type="submit">{counting ? t('Counting…') : button}</button>
         </div>
 
         <div className="filters-more" id={`${id}-more`}>
           <fieldset className="group areas">
-            <legend>Location</legend>
+            <legend>{t('Location')}</legend>
             {ready && p.areas.length > 8 ? (
-              <input type="search" className="area-find" placeholder="Find an area" aria-label="Find an area" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} />
+              <input type="search" className="area-find" placeholder={t('Find an area')} aria-label={t('Find an area')} value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)} />
             ) : null}
             <div className="checks scroll">
               {p.areas.map((a) => {
@@ -169,43 +171,43 @@ export function SearchFilters(p: Props) {
           </fieldset>
 
           <fieldset className="group">
-            <legend>Property type</legend>
+            <legend>{t('Property type')}</legend>
             <div className="checks">
-              {p.types.map((t) => (
-                <label key={t.value} className="check pill"><input type="checkbox" name="type" value={t.value} defaultChecked={f.types.includes(t.value)} /><span>{t.label}</span></label>
+              {p.types.map((o) => (
+                <label key={o.value} className="check pill"><input type="checkbox" name="type" value={o.value} defaultChecked={f.types.includes(o.value)} /><span>{o.label}</span></label>
               ))}
             </div>
           </fieldset>
 
           <div className="group row">
-            <label className="field"><span>Bathrooms</span>
-              <select name="minBaths" defaultValue={val(f.minBaths)}><option value="">Any</option>{BATH_CHOICES.map((b) => <option key={b} value={b}>{b}+</option>)}</select>
+            <label className="field"><span>{t('Bathrooms')}</span>
+              <select name="minBaths" defaultValue={val(f.minBaths)}><option value="">{t('Any')}</option>{BATH_CHOICES.map((b) => <option key={b} value={b}>{b}+</option>)}</select>
             </label>
             <div className="field pair">
-              <span id={`${id}-size`}>Size (sq ft)</span>
+              <span id={`${id}-size`}>{t('Size (sq ft)')}</span>
               <div role="group" aria-labelledby={`${id}-size`}>
-                <input name="minSize" inputMode="numeric" pattern="[0-9,\s]*" maxLength={9} defaultValue={val(f.minSize)} placeholder="Min" aria-label="Smallest size in sq ft" />
-                <input name="maxSize" inputMode="numeric" pattern="[0-9,\s]*" maxLength={9} defaultValue={val(f.maxSize)} placeholder="Max" aria-label="Biggest size in sq ft" />
+                <input name="minSize" inputMode="numeric" pattern="[0-9,\s]*" maxLength={9} defaultValue={val(f.minSize)} placeholder={t('Min')} aria-label={t('Smallest size in sq ft')} />
+                <input name="maxSize" inputMode="numeric" pattern="[0-9,\s]*" maxLength={9} defaultValue={val(f.maxSize)} placeholder={t('Max')} aria-label={t('Biggest size in sq ft')} />
               </div>
             </div>
             {p.purpose === 'sale' ? (
-              <label className="field"><span>Completion</span>
-                <select name="completion" defaultValue={f.completion ?? ''}><option value="">Any</option>{Object.entries(COMPLETION_TEXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              <label className="field"><span>{t('Completion')}</span>
+                <select name="completion" defaultValue={f.completion ?? ''}><option value="">{t('Any')}</option>{Object.entries(COMPLETION_TEXT).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select>
               </label>
             ) : null}
             {p.purpose === 'rent' ? (
-              <label className="field"><span>Rent paid</span>
-                <select name="rentFrequency" defaultValue={f.rentFrequency ?? ''}><option value="">Any</option>{Object.entries(RENT_TEXT).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              <label className="field"><span>{t('Rent paid')}</span>
+                <select name="rentFrequency" defaultValue={f.rentFrequency ?? ''}><option value="">{t('Any')}</option>{Object.entries(RENT_TEXT).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select>
               </label>
             ) : null}
           </div>
 
           {p.purpose !== 'off_plan' ? (
             <fieldset className="group">
-              <legend>Furnishing</legend>
+              <legend>{t('Furnishing')}</legend>
               <div className="checks">
                 {Object.entries(FURNISHING_TEXT).map(([k, v]) => (
-                  <label key={k} className="check pill"><input type="checkbox" name="furnished" value={k} defaultChecked={f.furnished.includes(k)} /><span>{v}</span></label>
+                  <label key={k} className="check pill"><input type="checkbox" name="furnished" value={k} defaultChecked={f.furnished.includes(k)} /><span>{t(v)}</span></label>
                 ))}
               </div>
             </fieldset>
@@ -213,7 +215,7 @@ export function SearchFilters(p: Props) {
 
           {p.amenities.length ? (
             <fieldset className="group">
-              <legend>Amenities</legend>
+              <legend>{t('Amenities')}</legend>
               <div className="checks">
                 {p.amenities.map((a) => (
                   <label key={a.value} className="check pill"><input type="checkbox" name="amenity" value={a.value} defaultChecked={f.amenities.some((x) => x.toLowerCase() === a.value.toLowerCase())} /><span>{a.label}</span></label>
@@ -221,12 +223,12 @@ export function SearchFilters(p: Props) {
               </div>
             </fieldset>
           ) : null}
-          <button className="btn nojs-submit" type="submit">Update</button>
+          <button className="btn nojs-submit" type="submit">{t('Update')}</button>
         </div>
 
         <div className="sheet-foot">
-          <a className="text-link" href={p.clearHref}>Clear all</a>
-          <button className="btn" type="submit" aria-live="polite">{counting ? 'Counting…' : button}</button>
+          <a className="text-link" href={i.href(p.clearHref)}>{t('Clear all')}</a>
+          <button className="btn" type="submit" aria-live="polite">{counting ? t('Counting…') : button}</button>
         </div>
       </form>
     </div>

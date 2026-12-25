@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { dropTranslations } from '../translations/translations.service.js';
 import { brandingProblems, CONTENT_TYPES, type Branding } from '@re/shared';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
@@ -103,6 +104,7 @@ export class CmsService {
   async remove(actor: Actor, id: string) {
     const gone = await this.db.delete(contentEntries).where(and(eq(contentEntries.id, id), eq(contentEntries.tenantId, actor.tenantId))).returning({ id: contentEntries.id });
     if (!gone.length) throw new NotFoundException();
+    await dropTranslations(this.db, actor.tenantId, 'content', id);
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'content.deleted', entity: 'content', entityId: id });
     return { ok: true };
   }
@@ -139,7 +141,7 @@ class BrandingDto {
   @IsSmallJson(4000, 3) branding: Branding;
 }
 
-const BRANDING_KEYS = ['theme', 'colors', 'font', 'headingFont', 'corners', 'headlines', 'logo', 'logoOnDark', 'icon', 'wording', 'notice', 'hideFromSearch'];
+const BRANDING_KEYS = ['theme', 'colors', 'font', 'headingFont', 'corners', 'headlines', 'logo', 'logoOnDark', 'icon', 'wording', 'notice', 'hideFromSearch', 'languages'];
 
 @Controller('cms')
 class CmsController {

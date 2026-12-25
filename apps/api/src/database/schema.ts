@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { Branding, DnsRecord, DomainStatus, LandingContent, LeadAttribution, NotificationPrefs } from '@re/shared';
+import type { Branding, DnsRecord, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -207,6 +207,8 @@ export const leads = pgTable(
     budgetMin: numeric('budget_min', { precision: 14, scale: 2 }),
     budgetMax: numeric('budget_max', { precision: 14, scale: 2 }),
     message: text('message'),
+    /** The language of the page they wrote from, when it isn't English ("ar"). */
+    language: varchar('language', { length: 5 }).$type<Lang>(),
     listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
     areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
     stageId: uuid('stage_id').notNull().references(() => leadStages.id),
@@ -424,6 +426,30 @@ export const contentEntries = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex('content_tenant_type_slug').on(t.tenantId, t.type, t.slug)],
+);
+
+/**
+ * Text in the website's other languages, kept beside the English it was written from. One row per item
+ * and language. source holds a fingerprint of the English each field was translated from: when the
+ * English changes, that field goes back to English until someone brings the translation up to date.
+ */
+export const translations = pgTable(
+  'translations',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    entity: varchar('entity', { length: 20 }).$type<TranslatableEntity>().notNull(),
+    entityId: uuid('entity_id').notNull(),
+    lang: varchar('lang', { length: 5 }).$type<Lang>().notNull(),
+    fields: jsonb('fields').$type<Record<string, string>>().notNull().default({}),
+    source: jsonb('source').$type<Record<string, string>>().notNull().default({}),
+    status: varchar('status', { length: 10 }).$type<TranslationStatus>().notNull().default('machine'),
+    checkedById: uuid('checked_by_id').references(() => users.id, { onDelete: 'set null' }),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('translations_item').on(t.tenantId, t.entity, t.entityId, t.lang)],
 );
 
 // ─── Landing pages ──────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ import { dbUp, useApi } from './helpers.js';
 describe('branding rules', () => {
   it('gives a brokerage with nothing saved the original look', () => {
     for (const empty of [undefined, null, {}]) {
-      expect(resolveBranding(empty)).toEqual({ theme: 'mono', colors: {}, font: 'jakarta', headingFont: 'jakarta', corners: 'square', headlines: 'statement', wording: 'advisory', hideFromSearch: false, logo: undefined, logoOnDark: undefined, icon: undefined, notice: undefined });
+      expect(resolveBranding(empty)).toEqual({ theme: 'mono', colors: {}, font: 'jakarta', headingFont: 'jakarta', corners: 'square', headlines: 'statement', wording: 'advisory', hideFromSearch: false, logo: undefined, logoOnDark: undefined, icon: undefined, notice: undefined, languages: [] });
     }
   });
 

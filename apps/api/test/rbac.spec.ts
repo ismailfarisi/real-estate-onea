@@ -85,6 +85,10 @@ const MATRIX: Array<[method: string, path: string, body: unknown, allowed: Who[]
   ['GET', '/cms/entries', undefined, ['owner', 'admin', 'mkt']],
   ['GET', `/cms/entries/${X}`, undefined, ['owner', 'admin', 'mkt']],
   ['POST', '/cms/entries', {}, ['owner', 'admin', 'mkt']],
+  ['GET', '/translations/ar/listing', undefined, ['owner', 'admin', 'mkt']],
+  ['GET', `/translations/ar/listing/${X}`, undefined, ['owner', 'admin', 'mkt']],
+  ['PUT', `/translations/ar/listing/${X}`, { fields: {} }, ['owner', 'admin', 'mkt']],
+  ['DELETE', `/translations/ar/listing/${X}`, undefined, ['owner', 'admin', 'mkt']],
   // Photos, floor plans, brochures and videos: anyone who makes listings or website content
   ['POST', '/media', {}, ['owner', 'admin', 'tl', 'sara', 'coord', 'mkt']],
   ['PATCH', `/cms/entries/${X}`, { slug: 'Not A Slug' }, ['owner', 'admin', 'mkt']],

@@ -2,6 +2,7 @@
 
 import Script from 'next/script';
 import { useEffect, useState } from 'react';
+import { useI18n } from '@/lib/i18n/client';
 import { consent, CONSENT_EVENT, marketingAllowed, rememberVisit, reportLead, setConsent, setTrackingConfig, trackingForForm, type PublicTracking } from '@/lib/tracking';
 
 /** Ad pixels, loaded only once marketing cookies are allowed. IDs are checked by the API's settings rules. */
@@ -32,6 +33,7 @@ const hasPixels = (c: PublicTracking) => !!(c.meta || c.tiktok || c.google || c.
 
 /** The cookie banner and the pixels. Sits once in the page layout. */
 export function Tracking({ config }: { config: PublicTracking | null }) {
+  const { t } = useI18n();
   const [, rerender] = useState(0);
   const [mounted, setMounted] = useState(false);
   setTrackingConfig(config);
@@ -50,11 +52,11 @@ export function Tracking({ config }: { config: PublicTracking | null }) {
     <>
       {marketingAllowed() ? <Pixels c={config} /> : null}
       {ask ? (
-        <div className="consent" role="dialog" aria-live="polite" aria-label="Cookies">
-          <p>We use cookies to run this site and, if you agree, to measure our adverts on Meta, TikTok, Google and Snapchat.</p>
+        <div className="consent" role="dialog" aria-live="polite" aria-label={t('Cookies')}>
+          <p>{t('We use cookies to run this site and, if you agree, to measure our adverts on Meta, TikTok, Google and Snapchat.')}</p>
           <div className="consent-actions">
-            <button type="button" className="btn" onClick={() => setConsent('all')}>Accept all</button>
-            <button type="button" className="btn outline" onClick={() => setConsent('necessary')}>Only necessary</button>
+            <button type="button" className="btn" onClick={() => setConsent('all')}>{t('Accept all')}</button>
+            <button type="button" className="btn outline" onClick={() => setConsent('necessary')}>{t('Only necessary')}</button>
           </div>
         </div>
       ) : null}
@@ -64,6 +66,7 @@ export function Tracking({ config }: { config: PublicTracking | null }) {
 
 /** Lets a visitor change their answer later (in the footer). */
 export function CookieChoice() {
+  const { t } = useI18n();
   const [, rerender] = useState(0);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -78,7 +81,7 @@ export function CookieChoice() {
         rerender((n) => n + 1);
       }}
     >
-      Cookie settings
+      {t('Cookie settings')}
     </button>
   );
 }

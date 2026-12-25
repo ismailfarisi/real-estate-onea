@@ -1,4 +1,5 @@
 import { COMPLETION_STATUSES, FURNISHING, PROPERTY_TYPES, RENT_FREQUENCIES, SEARCH_MAX_CHOICES } from '@re/shared';
+import { EN, type I18n } from './i18n/core';
 import { searchPath, typeSlug, type Purpose, type SearchKey } from './seo';
 
 /**
@@ -131,43 +132,43 @@ export function apiQuery(purpose: Purpose, f: Filters): Record<string, string | 
 }
 
 const n = (v: number) => v.toLocaleString('en-US');
-const bedText = (b: number) => (b === 0 ? 'Studio' : `${b}`);
-export function bedsText(min?: number, max?: number) {
+export function bedsText(min?: number, max?: number, i: I18n = EN) {
+  const bedText = (b: number) => (b === 0 ? i.t('Studio') : `${b}`);
   if (min !== undefined && max !== undefined) {
-    if (min === max) return min === 0 ? 'Studio' : `${min} bed${min === 1 ? '' : 's'}`;
-    return `${bedText(min)} to ${max} beds`;
+    if (min === max) return min === 0 ? i.t('Studio') : i.tn(min, '{n} bed', '{n} beds');
+    return i.t('{min} to {max} beds', { min: bedText(min), max });
   }
-  if (min !== undefined) return min === 0 ? 'Studio or more' : `${min}+ beds`;
-  if (max !== undefined) return max === 0 ? 'Studio' : `Up to ${max} beds`;
+  if (min !== undefined) return min === 0 ? i.t('Studio or more') : i.t('{n}+ beds', { n: min });
+  if (max !== undefined) return max === 0 ? i.t('Studio') : i.t('Up to {n} beds', { n: max });
   return undefined;
 }
-const rangeText = (unit: string, min?: number, max?: number, before = true) => {
-  const fmt = (v: number) => (before ? `${unit} ${n(v)}` : `${n(v)} ${unit}`);
-  if (min !== undefined && max !== undefined) return `${fmt(min)} to ${fmt(max)}`;
-  if (min !== undefined) return `From ${fmt(min)}`;
-  if (max !== undefined) return `Up to ${fmt(max)}`;
+const rangeText = (unit: 'AED {n}' | '{n} sq ft', min: number | undefined, max: number | undefined, i: I18n) => {
+  const fmt = (v: number) => i.t(unit, { n: n(v) });
+  if (min !== undefined && max !== undefined) return i.t('{min} to {max}', { min: fmt(min), max: fmt(max) });
+  if (min !== undefined) return i.t('From {price}', { price: fmt(min) });
+  if (max !== undefined) return i.t('Up to {price}', { price: fmt(max) });
   return undefined;
 };
 
 export interface Chip { label: string; href: string }
 
 /** One removable chip per filter value; each links to the same search without it. */
-export function chips(purpose: Purpose, f: Filters, areaName: (slug: string) => string, extra: Record<string, string | undefined> = {}): Chip[] {
+export function chips(purpose: Purpose, f: Filters, areaName: (slug: string) => string, extra: Record<string, string | undefined> = {}, i: I18n = EN): Chip[] {
   const out: Chip[] = [];
   const without = (change: Partial<Filters>) => filtersHref(purpose, { ...f, ...change }, extra);
   for (const a of f.areas) out.push({ label: areaName(a), href: without({ areas: f.areas.filter((x) => x !== a) }) });
-  for (const t of f.types) out.push({ label: typeSlug(t).replace(/^./, (c) => c.toUpperCase()), href: without({ types: f.types.filter((x) => x !== t) }) });
-  const beds = bedsText(f.minBeds, f.maxBeds);
+  for (const t of f.types) out.push({ label: i.t(typeSlug(t).replace(/^./, (c) => c.toUpperCase())), href: without({ types: f.types.filter((x) => x !== t) }) });
+  const beds = bedsText(f.minBeds, f.maxBeds, i);
   if (beds) out.push({ label: beds, href: without({ minBeds: undefined, maxBeds: undefined }) });
-  if (f.minBaths) out.push({ label: `${f.minBaths}+ baths`, href: without({ minBaths: undefined }) });
-  const price = rangeText('AED', f.minPrice, f.maxPrice);
+  if (f.minBaths) out.push({ label: i.t('{n}+ baths', { n: f.minBaths }), href: without({ minBaths: undefined }) });
+  const price = rangeText('AED {n}', f.minPrice, f.maxPrice, i);
   if (price) out.push({ label: price, href: without({ minPrice: undefined, maxPrice: undefined }) });
-  const size = rangeText('sq ft', f.minSize, f.maxSize, false);
+  const size = rangeText('{n} sq ft', f.minSize, f.maxSize, i);
   if (size) out.push({ label: size, href: without({ minSize: undefined, maxSize: undefined }) });
-  for (const x of f.furnished) out.push({ label: FURNISHING_TEXT[x] ?? x, href: without({ furnished: f.furnished.filter((y) => y !== x) }) });
-  if (f.completion) out.push({ label: COMPLETION_TEXT[f.completion], href: without({ completion: undefined }) });
-  if (f.rentFrequency) out.push({ label: `Paid ${f.rentFrequency}`, href: without({ rentFrequency: undefined }) });
-  for (const a of f.amenities) out.push({ label: a, href: without({ amenities: f.amenities.filter((x) => x !== a) }) });
+  for (const x of f.furnished) out.push({ label: i.t(FURNISHING_TEXT[x] ?? x), href: without({ furnished: f.furnished.filter((y) => y !== x) }) });
+  if (f.completion) out.push({ label: i.t(COMPLETION_TEXT[f.completion]), href: without({ completion: undefined }) });
+  if (f.rentFrequency) out.push({ label: i.t(`Paid ${f.rentFrequency}`), href: without({ rentFrequency: undefined }) });
+  for (const a of f.amenities) out.push({ label: i.t(a), href: without({ amenities: f.amenities.filter((x) => x !== a) }) });
   if (f.q) out.push({ label: `“${f.q}”`, href: without({ q: undefined }) });
   return out;
 }

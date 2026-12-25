@@ -4,6 +4,7 @@
  * and a brokerage with nothing stored gets the "mono" theme with the "advisory" wording.
  */
 import { isMediaUrl } from './validation.js';
+import { EXTRA_LANGS, isExtraLang, type Lang } from './languages.js';
 
 /** mono: black and white, square corners, spaced capitals. harbour: light header, colour, soft corners. */
 export const SITE_THEMES = ['mono', 'harbour'] as const;
@@ -157,6 +158,8 @@ export interface Branding {
   notice?: string;
   /** Ask search engines and AI crawlers to stay away (a demo or a site that isn't open yet). */
   hideFromSearch?: boolean;
+  /** Languages the website is also shown in, besides English. */
+  languages?: Lang[];
 }
 
 export interface ResolvedBranding {
@@ -172,6 +175,8 @@ export interface ResolvedBranding {
   wording: Wording;
   notice?: string;
   hideFromSearch: boolean;
+  /** Besides English, in the order they're offered. */
+  languages: Lang[];
 }
 
 /** What each theme uses when the brokerage hasn't chosen otherwise. */
@@ -200,6 +205,7 @@ export function resolveBranding(b: Branding | null | undefined): ResolvedBrandin
     wording: pick(WORDINGS, s.wording) ?? d.wording,
     notice: s.notice?.trim() || undefined,
     hideFromSearch: s.hideFromSearch === true,
+    languages: EXTRA_LANGS.filter((l) => Array.isArray(s.languages) && s.languages.includes(l)),
   };
 }
 const pick = <T extends string>(all: readonly T[], v: unknown) => (all.includes(v as T) ? (v as T) : undefined);
@@ -252,6 +258,7 @@ export function brandingProblems(b: Branding): Record<string, string> {
   }
   if (b.notice !== undefined && (typeof b.notice !== 'string' || b.notice.length > 200)) out.notice = 'Keep the notice under 200 characters';
   if (b.hideFromSearch !== undefined && typeof b.hideFromSearch !== 'boolean') out.hideFromSearch = 'Must be on or off';
+  if (b.languages !== undefined && (!Array.isArray(b.languages) || !b.languages.every(isExtraLang) || new Set(b.languages).size !== b.languages.length)) out.languages = `Choose from: ${EXTRA_LANGS.join(', ')}`;
   const c = b.colors ?? {};
   for (const [k, v] of Object.entries(c)) {
     if (!BRAND_COLOR_KEYS.includes(k as keyof BrandColors)) out[`colors.${k}`] = 'Unknown colour';

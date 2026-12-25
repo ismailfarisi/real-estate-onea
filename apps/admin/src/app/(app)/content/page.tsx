@@ -22,6 +22,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHead title="Website content" intro="Everything on the public website: pages, articles, area guides, off-plan projects, banners and the brokerage’s details. Agent profiles come from People.">
+        <Link className="btn" href="/content/translations">Other languages</Link>
         <Link className="btn" href="/content/branding">Look and wording</Link>
         <a className="btn" href={web} target="_blank" rel="noreferrer">Open the website</a>
       </PageHead>

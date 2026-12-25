@@ -164,6 +164,15 @@ Everything that makes the website one brokerage's own is a setting, edited in th
 
 A brokerage with nothing saved gets the `mono` look. Name, contact details, tagline and promise are under Website content; emails, portal feeds, page titles, structured data, `llms.txt` and the markdown pages all take the name from there. `branding.spec.ts` fails if a client's name appears anywhere in the product's code.
 
+### The website in other languages
+
+English is the language a brokerage writes in. Arabic can be switched on per brokerage under **Look and wording → Languages**; until then nothing changes. Arabic pages live under `/ar` with a right-to-left layout, `hreflang` links, their own sitemap entries and a language link in the header.
+
+- **The site's own words** are written in English in the code and wrapped in `t('…')`. `apps/web/src/lib/i18n/ar.ts` maps each to Arabic, with the plural forms Arabic needs. `languages.spec.ts` fails when a text has no Arabic. **This Arabic was written by software: have an Arabic speaker read it, then set `REVIEWED` in that file.**
+- **Content** (brokerage details, areas, listings, pages, projects, advisors) has separate fields per language, in the `translations` table, edited under **Website content → Other languages**. Each is marked "needs a speaker's check" until someone who speaks the language ticks it, and long texts say so on the website. If the English changes, that field goes back to English until its translation is brought up to date.
+- **To add a language:** add it to `LANGS` in `packages/shared/src/languages.ts`, copy `ar.ts`, and list the new file in `dictionaries.ts`. Stylesheets already use start and end instead of left and right.
+- Landing pages keep their own language setting. The standard privacy notice and terms stay in English: legal text isn't translated by software.
+
 The page patterns (search bar on the hero, list/map switch, card actions, gallery viewer, payment-plan steps, valuation stepper) are the common best practice across the leading Dubai brokerage sites, adapted rather than copied: no other brokerage's logos, images or text are used. The About page shows text a brokerage still has to supply as dashed "Placeholder" boxes.
 
 The admin panel keeps the original Impeccable design:

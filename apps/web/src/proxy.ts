@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { DEFAULT_LANG, splitLocale } from '@re/shared';
 import { adminOrigin } from './lib/admin-origin';
 import { isLandingHost, mainHosts, requestHost } from './lib/landing-hosts';
 
@@ -23,7 +24,7 @@ export async function proxy(req: NextRequest) {
     return NextResponse.rewrite(new URL(`/lp/${encodeURIComponent(host)}${own}${search}`, req.url));
   }
   // Landing pages are reached through their own domains only.
-  if (pathname === '/lp' || pathname.startsWith('/lp/')) return NextResponse.rewrite(new URL('/not-found', req.url));
+  if (pathname === '/lp' || pathname.startsWith('/lp/')) return NextResponse.rewrite(new URL(`/${DEFAULT_LANG}/not-found`, req.url));
   // The editor's live preview may be framed by the admin panel, and by nothing else.
   if (pathname === '/landing-preview/live') {
     const res = NextResponse.next();
@@ -31,6 +32,11 @@ export async function proxy(req: NextRequest) {
     return res;
   }
   if (NOT_PAGES.test(pathname)) return NextResponse.next();
+
+  // Pages are kept by language (app/(site)/[lang]). English addresses don't say so; the others start with their code (/ar/buy).
+  const { lang, path } = splitLocale(pathname);
+  if (lang !== DEFAULT_LANG) return NextResponse.next();
+  if (path !== pathname) return NextResponse.redirect(new URL(`${path}${search}`, req.url), 308);
 
   if (pathname.endsWith('.md')) {
     const page = pathname.slice(0, -3);
@@ -40,7 +46,7 @@ export async function proxy(req: NextRequest) {
     return NextResponse.rewrite(new URL(`/md${pathname === '/' ? '' : pathname}${search}`, req.url));
   }
 
-  const res = NextResponse.next();
+  const res = NextResponse.rewrite(new URL(`/${DEFAULT_LANG}${pathname === '/' ? '' : pathname}${search}`, req.url));
   const md = pathname === '/' ? '/index.md' : `${pathname}.md`;
   res.headers.set(
     'link',

@@ -34,6 +34,7 @@ export const DEMO_BRANDS = {
       theme: 'harbour',
       notice: 'Demonstration site: the company, people, homes and prices are invented.',
       hideFromSearch: true,
+      languages: ['ar'],
     },
     hero: { title: 'Find a home that fits your life in Dubai', excerpt: 'Search homes to buy and rent, compare new projects, and book a viewing with someone who knows the area.' },
     about: {

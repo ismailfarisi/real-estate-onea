@@ -32,6 +32,7 @@ import { PoolModule } from './modules/pool/pool.module.js';
 import { PublicModule } from './modules/public/public.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
+import { TranslationsModule } from './modules/translations/translations.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 /** Migrations shipped with this build (drizzle/meta/_journal.json), or null when the file isn't there. */
@@ -119,6 +120,7 @@ class HealthController implements BeforeApplicationShutdown {
     ListingsModule,
     DealsModule,
     CmsModule,
+    TranslationsModule,
     LandingModule,
     MediaModule,
     ReportsModule,

@@ -6,12 +6,12 @@ import { ApiError, api } from '@/lib/api';
 import { getAgents, getAreas, getStages } from '@/lib/data';
 import { due, label, money, when, sourceLabel } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { PURPOSES } from '@re/shared';
+import { PURPOSES, LANGS, type Lang } from '@re/shared';
 import { assignLead, changeStage, clearFollowUp, deleteLead, logActivity, releaseLead, returnLeadToPool, setFollowUp, updateLead } from '../actions';
 import { followUpChip } from '../types';
 
 interface Lead {
-  id: string; name: string; email: string | null; phone: string | null; source: string; sourceDetail: string | null; purpose: string | null;
+  id: string; name: string; email: string | null; phone: string | null; source: string; sourceDetail: string | null; language: Lang | null; purpose: string | null;
   attribution: Record<string, string | boolean | undefined>;
   budgetMin: string | null; budgetMax: string | null; message: string | null; listingId: string | null; areaId: string | null; tags: string[] | null; stageId: string; assignedAgentId: string | null;
   assignmentReason: string | null; claimedFromPoolAt: string | null; firstContactedAt: string | null; responseDueAt: string | null; escalationCount: number;
@@ -119,6 +119,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <dt>Looking to</dt><dd>{label(lead.purpose)}</dd>
               <dt>Budget</dt><dd>{lead.budgetMax ? `${lead.budgetMin ? `${money(lead.budgetMin)} to ` : 'Up to '}${money(lead.budgetMax)}` : '—'}</dd>
               <dt>Source</dt><dd>{sourceLabel(lead.source)}{lead.sourceDetail ? <span className="sub">{lead.sourceDetail}</span> : null}</dd>
+              {lead.language ? (<><dt>Wrote in</dt><dd>{LANGS[lead.language]?.name ?? lead.language}</dd></>) : null}
               <dt>Came in</dt><dd>{when(lead.createdAt)}</dd>
               <dt>Agent</dt><dd>{lead.agent?.name ?? 'In the pool'}{lead.assignmentReason ? <span className="sub">because {REASONS[lead.assignmentReason] ?? label(lead.assignmentReason)}</span> : null}</dd>
               {campaign(lead.attribution).map(([k, v]) => (<span key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd className="clip">{v}</dd></span>))}
