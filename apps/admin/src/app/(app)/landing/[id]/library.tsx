@@ -6,8 +6,8 @@ import { LANDING_SECTION_INFO, type LandingSectionType } from '@re/shared';
 /** The section types, grouped by what they're for. */
 const GROUPS: [string, LandingSectionType[]][] = [
   ['Open the page', ['hero', 'highlights', 'countdown']],
-  ['Show the project', ['about', 'gallery', 'video', 'floor_plans', 'payment_plan', 'amenities', 'map']],
-  ['Build trust', ['testimonials', 'logos', 'team', 'listings']],
+  ['Show the project', ['about', 'units', 'payment_plan', 'gallery', 'video', 'floor_plans', 'amenities', 'map']],
+  ['Build trust', ['features', 'developer', 'testimonials', 'logos', 'team', 'listings']],
   ['Get leads', ['enquiry', 'brochure', 'cta']],
   ['More', ['faq', 'text']],
 ];

@@ -6,8 +6,9 @@ import type { Pic } from '@/lib/images';
 /**
  * Photos. On larger screens: five in a grid. On phones: one full-width photo at a time that you swipe
  * through, with a counter. Any photo opens a full-screen viewer (arrow keys, swipe, thumbnails).
+ * Photos run left to right on an Arabic page too, so the arrows, swipes and counter keep agreeing.
  */
-export function Gallery({ images, title, extras, top }: { images: Pic[]; title: string; extras?: React.ReactNode; top?: React.ReactNode }) {
+export function Gallery({ images, title, extras, top, lang }: { images: Pic[]; title: string; extras?: React.ReactNode; top?: React.ReactNode; lang?: 'en' | 'ar' }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const [i, setI] = useState(0);
@@ -40,7 +41,7 @@ export function Gallery({ images, title, extras, top }: { images: Pic[]; title: 
 
   return (
     <>
-      <div className="gallery-wrap">
+      <div className="gallery-wrap" dir="ltr">
         <div className="gallery">
           {list.slice(0, 5).map((p, k) => (
             <button key={p.src + k} type="button" onClick={() => open(k)} aria-label={`Open photo ${k + 1} of ${list.length}`}>
@@ -68,7 +69,7 @@ export function Gallery({ images, title, extras, top }: { images: Pic[]; title: 
 
         {top ? <div className="gallery-top">{top}</div> : null}
         <div className="tools">
-          <button type="button" className="btn small all-photos" onClick={() => open(0)}>{list.length} photos</button>
+          <button type="button" className="btn small all-photos" onClick={() => open(0)}>{lang === 'ar' ? <bdi>{`الصور (${list.length})`}</bdi> : `${list.length} photo${list.length === 1 ? '' : 's'}`}</button>
           {extras}
         </div>
       </div>
@@ -76,6 +77,7 @@ export function Gallery({ images, title, extras, top }: { images: Pic[]; title: 
       <dialog
         ref={dialog}
         className="lightbox"
+        dir="ltr"
         aria-label={`${title}: photos`}
         onTouchStart={(e) => (touch.current = e.touches[0].clientX)}
         onTouchEnd={(e) => {
@@ -87,7 +89,7 @@ export function Gallery({ images, title, extras, top }: { images: Pic[]; title: 
       >
         <div className="bar">
           <span>{i + 1} / {list.length}</span>
-          <button type="button" className="close" onClick={() => dialog.current?.close()}>Close</button>
+          <button type="button" className="close" onClick={() => dialog.current?.close()}>{lang === 'ar' ? 'إغلاق' : 'Close'}</button>
         </div>
         <div className="stage">
           {/* eslint-disable-next-line @next/next/no-img-element */}

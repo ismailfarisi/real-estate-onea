@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { landingTemplate, starterContent, type LandingContent } from '@re/shared';
+import { fillFromProject, landingTemplate, type ProjectSource, starterContent, type LandingContent } from '@re/shared';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { Actor } from '../../common/actor.js';
@@ -8,7 +8,7 @@ import { AuditService } from '../../common/audit.service.js';
 import { slugify } from '../../common/util.js';
 import { config } from '../../config.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
-import { landingDomains, landingPages } from '../../database/schema.js';
+import { contentEntries, landingDomains, landingPages } from '../../database/schema.js';
 import { checkLandingContent, failPublish, publishProblems } from './landing-content.js';
 import { LandingDomainsService } from './landing-domains.service.js';
 
@@ -66,9 +66,16 @@ export class LandingService {
     throw new ConflictException('Choose another name: too many pages already use this one');
   }
 
-  async create(actor: Actor, dto: { name: string; slug?: string; copyFrom?: string; template?: string }) {
+  async create(actor: Actor, dto: { name: string; slug?: string; copyFrom?: string; template?: string; projectId?: string }) {
     const template = dto.template ? landingTemplate(dto.template) : undefined;
     let draft: LandingContent = template ? await checkLandingContent(template.build(sectionId)) : starterContent(sectionId);
+    if (dto.projectId && !dto.copyFrom) {
+      const [project] = await this.db.select().from(contentEntries).where(and(eq(contentEntries.id, dto.projectId), eq(contentEntries.tenantId, actor.tenantId), eq(contentEntries.type, 'project')));
+      if (!project) throw new NotFoundException('No such project');
+      // A project's details fit the launch templates; any other choice starts from the usual one.
+      const base = landingTemplate(dto.template?.startsWith('off_plan') ? dto.template : 'off_plan_launch')!;
+      draft = await checkLandingContent(fillFromProject(base.build(sectionId), project as ProjectSource));
+    }
     if (dto.copyFrom) {
       const src = await this.get(actor.tenantId, dto.copyFrom);
       draft = structuredClone(src.draft);

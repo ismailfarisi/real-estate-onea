@@ -2,6 +2,7 @@
 
 import { headers } from 'next/headers';
 import { cleanTracking, isPhone, LIMITS, PROPERTY_TYPES } from '@re/shared';
+import { withDialCode } from '@/components/landing/dial-codes';
 import { TENANT } from '@/lib/api';
 
 export interface EnquiryState {
@@ -9,6 +10,8 @@ export interface EnquiryState {
   error?: string;
   /** A landing page's brochure, once the visitor has sent their details. */
   file?: string;
+  /** What was typed, given back with an error so the visitor doesn't type it again (forms reset after sending). */
+  sent?: Record<string, string>;
 }
 
 const API_URL = process.env.API_URL ?? 'http://localhost:4000';
@@ -45,29 +48,34 @@ export async function sendEnquiry(_: EnquiryState, fd: FormData): Promise<Enquir
 
 /** Sends a landing page's enquiry. The API files it as a lead and emails the page's own address. */
 export async function sendLandingEnquiry(_: EnquiryState, fd: FormData): Promise<EnquiryState> {
+  const typed = Object.fromEntries(['name', 'dial', 'phone', 'email', 'message', 'q0', 'q1', 'q2'].flatMap((k) => { const v = s(fd, k); return v ? [[k, v]] : []; }));
+  const refuse = (error: string): EnquiryState => ({ error, sent: typed });
   const name = s(fd, 'name');
-  const phone = s(fd, 'phone');
+  const phone = withDialCode(s(fd, 'phone'), s(fd, 'dial'));
   const email = s(fd, 'email');
   const problem = contactProblem(name, phone, email);
-  if (problem) return { error: problem };
-  if ((s(fd, 'message') ?? '').length > 3000) return { error: 'Please keep the message under 3,000 characters.' };
+  if (problem) return refuse(problem);
+  // The quick choices (unit type, budget…) go at the top of the lead's message.
+  const answers = [0, 1, 2].flatMap((i) => { const a = s(fd, `q${i}`); const q = s(fd, `q${i}label`); return a && q ? [`${q.slice(0, 60)}: ${a.slice(0, 60)}`] : []; });
+  const message = [answers.join('\n'), s(fd, 'message')].filter(Boolean).join('\n\n') || undefined;
+  if ((message ?? '').length > 3000) return refuse('Please keep the message under 3,000 characters.');
   const pageId = s(fd, 'pageId');
-  if (!pageId || !/^[0-9a-f-]{36}$/i.test(pageId)) return { error: 'Something went wrong sending that. Please call us instead.' };
+  if (!pageId || !/^[0-9a-f-]{36}$/i.test(pageId)) return refuse('Something went wrong sending that. Please call us instead.');
   // The section whose form was sent: a brochure section answers with its file.
   const sectionId = s(fd, 'sectionId');
   try {
     const res = await postWithTracking(
       '/landing/enquiries',
-      { pageId, sectionId: sectionId && /^[a-z0-9]{6,24}$/.test(sectionId) ? sectionId : undefined, name, phone, email, message: s(fd, 'message'), host: s(fd, 'host'), website: s(fd, 'website') },
+      { pageId, sectionId: sectionId && /^[a-z0-9]{6,24}$/.test(sectionId) ? sectionId : undefined, name, phone, email, message, host: s(fd, 'host'), website: s(fd, 'website') },
       await trackingOf(fd),
     );
-    if (res.status === 429) return { error: 'We’ve had a few messages from you already. Please try again in a minute.' };
-    if (res.status === 400) return { error: 'Please check your details and try again.' };
-    if (!res.ok) return { error: 'Something went wrong sending that. Please call us instead.' };
+    if (res.status === 429) return refuse('We’ve had a few messages from you already. Please try again in a minute.');
+    if (res.status === 400) return refuse('Please check your details and try again.');
+    if (!res.ok) return refuse('Something went wrong sending that. Please call us instead.');
     const body = (await res.json().catch(() => ({}))) as { file?: unknown };
     return typeof body.file === 'string' ? { ok: true, file: body.file } : { ok: true };
   } catch {
-    return { error: 'Something went wrong sending that. Please call us instead.' };
+    return refuse('Something went wrong sending that. Please call us instead.');
   }
 }
 

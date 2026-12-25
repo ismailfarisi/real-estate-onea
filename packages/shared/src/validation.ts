@@ -5,7 +5,7 @@
  */
 
 /** Digits with optional +, spaces, dashes and brackets; 7 to 15 digits in all. */
-export const PHONE_PATTERN = '\\+?[0-9 ()\\-]{7,24}';
+export const PHONE_PATTERN = '\\+?[0-9 \\(\\)\\-]{7,24}';
 export function isPhone(value: string): boolean {
   if (!new RegExp(`^${PHONE_PATTERN}$`).test(value)) return false;
   const digits = value.replace(/\D/g, '').length;

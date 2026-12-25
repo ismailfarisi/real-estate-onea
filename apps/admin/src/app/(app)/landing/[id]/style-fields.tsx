@@ -4,7 +4,7 @@ import { LANDING_LIMITS, type LandingSection, type SectionStyle } from '@re/shar
 import { Choice, Segmented, Text, Upload } from './fields';
 
 const BACKGROUNDS: [NonNullable<SectionStyle['background']>, string][] = [
-  ['default', 'Usual for this section'], ['alt', 'Tinted'], ['primary', 'Main colour'], ['dark', 'Dark'], ['image', 'Photo'],
+  ['default', 'Usual for this section'], ['plain', 'Page background'], ['alt', 'Tinted'], ['primary', 'Main colour'], ['dark', 'Dark'], ['image', 'Photo'],
 ];
 
 /** How a section looks and where the menu points to it: background, spacing, alignment and menu label. */

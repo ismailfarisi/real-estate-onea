@@ -14,7 +14,7 @@ const done = (res: FormState, id?: string) => {
 export async function createLandingPage(_: FormState, fd: FormData): Promise<FormState> {
   let id = '';
   const res = await attempt(async () => {
-    const r = await api<{ id: string }>('/landing-pages', { method: 'POST', body: { name: str(fd, 'name'), copyFrom: str(fd, 'copyFrom'), template: str(fd, 'template') } });
+    const r = await api<{ id: string }>('/landing-pages', { method: 'POST', body: { name: str(fd, 'name'), copyFrom: str(fd, 'copyFrom'), template: str(fd, 'template'), projectId: str(fd, 'projectId') } });
     id = r.id;
   });
   if (res.error) return res;
@@ -40,6 +40,16 @@ export async function landingPreviewToken(id: string): Promise<{ token: string }
   return api<{ token: string }>(`/landing-pages/${id}/preview-token`, { method: 'POST' }).catch(() => null);
 }
 
+/** Publishes the saved draft, or goes back to the live version, for the editor (which shows the answer itself). */
+export async function publishLandingPage(id: string): Promise<FormState> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: 'Unknown page' };
+  return done(await attempt(() => api(`/landing-pages/${id}/publish`, { method: 'POST' }), 'Published. The page is live on its domains within a minute.'), id);
+}
+export async function discardLandingPage(id: string): Promise<FormState> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: 'Unknown page' };
+  return done(await attempt(() => api(`/landing-pages/${id}/discard`, { method: 'POST' }), 'Changes thrown away.'), id);
+}
+
 export async function landingPageAction(_: FormState, fd: FormData): Promise<FormState> {
   const id = str(fd, 'id')!;
   const act = str(fd, 'act');
@@ -49,7 +59,7 @@ export async function landingPageAction(_: FormState, fd: FormData): Promise<For
     revalidatePath('/landing');
     redirect('/landing');
   }
-  const messages: Record<string, string> = { publish: 'Published. The page is live on its domains within a minute.', unpublish: 'Taken offline.', discard: 'Changes thrown away: the draft is the live version again.' };
+  const messages: Record<string, string> = { unpublish: 'Taken offline.' };
   if (!act || !messages[act]) return { error: 'Unknown action' };
   return done(await attempt(() => api(`/landing-pages/${id}/${act}`, { method: 'POST' }), messages[act]), id);
 }

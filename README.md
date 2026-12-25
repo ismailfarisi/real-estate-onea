@@ -131,6 +131,16 @@ Built to Cloudflare's agent readiness checks (isitagentready.com):
 
 Only behind Cloudflare: automatic Markdown for Agents, AI Crawl Control and managed robots.txt, pay per crawl, Web Bot Auth checks of signed agents, and DNS-AID. There is no MCP server card or OAuth discovery, since the site has no sign-in for agents.
 
+### Landing pages
+
+Campaign pages are built in the admin panel under Landing pages and published on their own domains.
+
+- **Start from a project.** Pick an off-plan project when creating a page and its photos, prices, unit types, payment plan, amenities and map are filled in. What the project doesn't have is left out, not invented.
+- **Advert details** (Settings): Trakheesi permit number and QR code, developer, project number, escrow account and ORN appear in the page's footer. They are typed in, not checked with the Dubai Land Department.
+- **Checklist before publishing** points out missing permit details, example text left in, an ended countdown and an untranslated Arabic page. It advises; it doesn't block.
+- **Arabic**: Pages → Add an Arabic version copies the page, laid out right to left. The copied text still has to be translated by a person.
+- **Trying a domain locally**: add `<name>.localtest.me` and open it on a production build (`next build`, `next start`). Under `next dev` pages on these names may not become interactive, so forms there fall back to a plain page load.
+
 ### Uploads
 
 `POST /media` (permission `media.upload`) takes one file: JPEG, PNG or WebP photos up to 10 MB, PDF documents up to 25 MB, MP4 video up to 200 MB. The API checks the file's own bytes, not just its name, so a renamed file is refused. Files are stored under `{brokerage}/{year}/{month}/{random}.{ext}`.

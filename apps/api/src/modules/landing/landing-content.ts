@@ -7,6 +7,8 @@ import {
   LANDING_SPACINGS,
   HEX_COLOR_PATTERN,
   LANDING_FONTS,
+  LANDING_ICONS,
+  LANDING_LANGUAGES,
   LANDING_PAGE_PATH_PATTERN,
   LANDING_RESERVED_PATHS,
   LANDING_LIMITS as L,
@@ -23,10 +25,12 @@ import {
   type LandingFont,
   type ButtonShape,
   type HeroAction,
+  type LandingLanguage,
 } from '@re/shared';
 import { plainToInstance, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsEmail,
@@ -68,6 +72,11 @@ const ButtonLink = () => apply(
 /** Needed when the button opens a link; checked whenever it's given. */
 const LinkWhenNeeded = () => ValidateIf((o: { buttonAction?: string; buttonLink?: string }) => o.buttonAction === 'link' || o.buttonLink !== undefined);
 
+class HighlightDto {
+  @IsString() @Length(1, L.highlightText) value!: string;
+  @IsString() @Length(1, L.highlightText) label!: string;
+}
+
 class HeroDto {
   @IsString() @Length(1, L.heading) heading!: string;
   @IsOptional() @IsString() @MaxLength(L.subheading) subheading?: string;
@@ -76,14 +85,16 @@ class HeroDto {
   @IsOptional() @IsString() @MaxLength(L.buttonLabel) buttonLabel?: string;
   @IsOptional() @IsIn(HERO_ACTIONS) buttonAction?: string;
   @LinkWhenNeeded() @ButtonLink() buttonLink?: string;
-  @IsOptional() @IsIn(['full', 'split']) layout?: string;
+  @IsOptional() @IsIn(['full', 'split', 'form']) layout?: string;
   @IsOptional() @IsIn(['medium', 'tall']) height?: string;
+  @IsOptional() @IsString() @MaxLength(80) eyebrow?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(L.heroFacts) @ValidateNested({ each: true }) @Type(() => HighlightDto) facts?: HighlightDto[];
+  @IsOptional() @IsString() @MaxLength(L.buttonLabel) button2Label?: string;
+  @IsOptional() @IsIn(HERO_ACTIONS) button2Action?: string;
+  @ValidateIf((o: HeroDto) => o.button2Action === 'link' || o.button2Link !== undefined) @ButtonLink() button2Link?: string;
+  @IsOptional() @IsString() @MaxLength(L.heading) formHeading?: string;
 }
 
-class HighlightDto {
-  @IsString() @Length(1, L.highlightText) value!: string;
-  @IsString() @Length(1, L.highlightText) label!: string;
-}
 class HighlightsDto {
   @apply(...Heading()) heading?: string;
   @IsArray() @ArrayMaxSize(L.highlights) @ValidateNested({ each: true }) @Type(() => HighlightDto) items!: HighlightDto[];
@@ -110,7 +121,7 @@ class VideoDto {
   @apply(...Heading()) heading?: string;
   /** May stay empty while the page is a draft; publishing needs it. */
   @IsString() @ValidateIf((o: VideoDto) => o.url !== '') @IsVideoUrl() url!: string;
-  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  @IsOptional() @IsString() @MaxLength(L.body) text?: string;
 }
 
 class PaymentPlanDto {
@@ -122,6 +133,7 @@ class PaymentPlanDto {
 class AmenitiesDto {
   @apply(...Heading()) heading?: string;
   @IsArray() @ArrayMaxSize(L.amenities) @IsString({ each: true }) @Length(1, L.amenity, { each: true }) items!: string[];
+  @IsOptional() @IsIn(['list', 'icons']) layout?: string;
 }
 
 class NearbyDto {
@@ -147,12 +159,19 @@ class FaqDto {
   @IsArray() @ArrayMaxSize(L.faq) @ValidateNested({ each: true }) @Type(() => FaqItemDto) items!: FaqItemDto[];
 }
 
+class QuestionDto {
+  /** e.g. "Budget". */
+  @IsString() @Length(1, L.option) label!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(L.questionOptions) @IsString({ each: true }) @Length(1, L.option, { each: true }) options!: string[];
+}
 class EnquiryDto {
   @apply(...Heading()) heading?: string;
   @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
   @IsOptional() @IsString() @MaxLength(L.buttonLabel) buttonLabel?: string;
   @IsOptional() @IsBoolean() showCall?: boolean;
   @IsOptional() @IsBoolean() showWhatsapp?: boolean;
+  @IsOptional() @IsArray() @ArrayMaxSize(L.questions) @ValidateNested({ each: true }) @Type(() => QuestionDto) questions?: QuestionDto[];
+  @IsOptional() @IsBoolean() hideMessage?: boolean;
 }
 
 class TestimonialDto {
@@ -234,11 +253,46 @@ class TeamDto {
   @IsArray() @ArrayMaxSize(L.team) @Matches(new RegExp(`^${SLUG_PATTERN}$`), { each: true, message: 'each advisor must be an advisor address like sara-khalil' }) @MaxLength(160, { each: true }) agents!: string[];
 }
 
+class UnitDto {
+  @IsString() @Length(1, 80) name!: string;
+  @IsOptional() @IsString() @MaxLength(60) size?: string;
+  @IsOptional() @IsString() @MaxLength(60) price?: string;
+  /** e.g. "Last 3 units". */
+  @IsOptional() @IsString() @MaxLength(60) note?: string;
+}
+class UnitsDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  @IsArray() @ArrayMaxSize(L.units) @ValidateNested({ each: true }) @Type(() => UnitDto) items!: UnitDto[];
+  @IsOptional() @IsString() @MaxLength(L.buttonLabel) buttonLabel?: string;
+}
+
+class FeatureDto {
+  @IsString() @Length(1, 80) title!: string;
+  @IsOptional() @IsString() @MaxLength(L.featureText) text?: string;
+  @IsOptional() @IsIn(LANDING_ICONS) icon?: string;
+  @IsOptional() @IsMediaUrl() image?: string;
+}
+class FeaturesDto {
+  @apply(...Heading()) heading?: string;
+  @IsOptional() @IsString() @MaxLength(L.subheading) text?: string;
+  @IsArray() @ArrayMaxSize(L.features) @ValidateNested({ each: true }) @Type(() => FeatureDto) items!: FeatureDto[];
+}
+
+class DeveloperDto {
+  @apply(...Heading()) heading?: string;
+  @IsString() @Length(1, 160) name!: string;
+  @IsOptional() @IsMediaUrl() logo?: string;
+  @IsOptional() @IsString() @MaxLength(L.body) body?: string;
+  @IsOptional() @IsMediaUrl() image?: string;
+  @IsOptional() @IsArray() @ArrayMaxSize(L.stats) @ValidateNested({ each: true }) @Type(() => HighlightDto) stats?: HighlightDto[];
+}
+
 const SECTION_DTOS: Record<LandingSectionType, new () => object> = {
   hero: HeroDto, highlights: HighlightsDto, about: AboutDto, gallery: GalleryDto, video: VideoDto,
   payment_plan: PaymentPlanDto, amenities: AmenitiesDto, map: MapDto, faq: FaqDto, enquiry: EnquiryDto,
   testimonials: TestimonialsDto, cta: CtaDto, floor_plans: FloorPlansDto, listings: ListingsDto, brochure: BrochureDto,
-  countdown: CountdownDto, text: TextDto, logos: LogosDto, team: TeamDto,
+  countdown: CountdownDto, text: TextDto, logos: LogosDto, team: TeamDto, units: UnitsDto, features: FeaturesDto, developer: DeveloperDto,
 };
 
 class HeaderButtonDto {
@@ -262,10 +316,24 @@ class BrandingDto {
   @IsOptional() @Color() backgroundColor?: string;
   @IsOptional() @Color() textColor?: string;
   @IsOptional() @IsIn(LANDING_FONTS) font?: LandingFont;
+  @IsOptional() @IsIn(LANDING_FONTS) bodyFont?: LandingFont;
+  @IsOptional() @IsBoolean() mobileBar?: boolean;
+  @IsOptional() @IsString() @MaxLength(L.whatsappText) whatsappText?: string;
   @IsOptional() @IsPhone() phone?: string;
   @IsOptional() @IsPhone() whatsapp?: string;
   @IsOptional() @IsIn(BUTTON_SHAPES) buttonShape?: ButtonShape;
   @IsOptional() @ValidateNested() @Type(() => HeaderButtonDto) headerButton?: HeaderButtonDto;
+}
+
+/** What a property advert has to show; see LandingLegal. */
+class LegalDto {
+  @IsOptional() @IsString() @MaxLength(L.legalId) permitNumber?: string;
+  @IsOptional() @IsMediaUrl() permitQr?: string;
+  @IsOptional() @IsString() @MaxLength(160) developer?: string;
+  @IsOptional() @IsString() @MaxLength(L.legalId) projectNumber?: string;
+  @IsOptional() @IsString() @MaxLength(120) escrowAccount?: string;
+  @IsOptional() @IsString() @MaxLength(L.legalId) orn?: string;
+  @IsOptional() @IsString() @MaxLength(L.disclaimer) disclaimer?: string;
 }
 
 class SeoDto {
@@ -304,6 +372,7 @@ class SubPageDto {
   @Matches(new RegExp(`^${SECTION_ID_PATTERN}$`), { message: 'id must be 6 to 24 lower-case letters and digits' }) id!: string;
   @PagePath() @IsNotIn(LANDING_RESERVED_PATHS, { message: 'path is used by the website itself; choose another name' }) path!: string;
   @IsString() @Length(1, L.heading) title!: string;
+  @IsOptional() @IsIn(LANDING_LANGUAGES) language?: LandingLanguage;
   @IsOptional() @ValidateNested() @Type(() => SeoDto) seo?: SeoDto;
   @IsArray() @ArrayMaxSize(L.sections) @ValidateNested({ each: true }) @Type(() => SectionDto) sections!: SectionDto[];
 }
@@ -317,6 +386,8 @@ class AfterEnquiryDto {
 export class LandingContentDto {
   @ValidateNested() @Type(() => BrandingDto) branding!: BrandingDto;
   @ValidateNested() @Type(() => SeoDto) seo!: SeoDto;
+  @IsOptional() @IsIn(LANDING_LANGUAGES) language?: LandingLanguage;
+  @IsOptional() @ValidateNested() @Type(() => LegalDto) legal?: LegalDto;
   @IsOptional() @IsEmail() @MaxLength(LIMITS.email) @LowerCase() enquiryEmail?: string;
   @IsOptional() @ValidateNested() @Type(() => LeadRoutingDto) leads?: LeadRoutingDto;
   @IsOptional() @ValidateNested() @Type(() => PageTrackingDto) tracking?: PageTrackingDto;
@@ -366,13 +437,16 @@ export async function checkLandingContent(raw: unknown, prefix = 'content'): Pro
     if (paths.has(pg.path)) fields.push({ field: `${at}.path`, messages: ['two pages have the same path'] });
     paths.add(pg.path);
     const seo = pg.seo ? clean(pg.seo) : undefined;
-    pages.push({ id: pg.id, path: pg.path, title: pg.title, ...(seo && Object.keys(seo).length ? { seo } : {}), sections: await checkSections(pg.sections, `${at}.sections`, seen, fields) });
+    pages.push({ id: pg.id, path: pg.path, title: pg.title, ...(pg.language ? { language: pg.language } : {}), ...(seo && Object.keys(seo).length ? { seo } : {}), sections: await checkSections(pg.sections, `${at}.sections`, seen, fields) });
   }
   if (fields.length) fail(fields);
+  const legal = dto.legal ? clean(dto.legal) : undefined;
   const leads = dto.leads ? clean(dto.leads) : undefined;
   return {
     branding: clean(dto.branding),
     seo: clean(dto.seo),
+    ...(dto.language ? { language: dto.language } : {}),
+    ...(legal && Object.keys(legal).length ? { legal } : {}),
     ...(dto.enquiryEmail ? { enquiryEmail: dto.enquiryEmail } : {}),
     ...(leads && Object.keys(leads).length ? { leads: leads as LandingContent['leads'] } : {}),
     ...(dto.tracking?.off ? { tracking: { off: true } } : {}),
@@ -430,7 +504,7 @@ function sectionProblems(sections: LandingSection[], at: string, page: string, o
     if (s.type === 'gallery' && !s.data.images.length) out.push({ field: `${here}.images`, messages: [`${name} needs at least one photo`] });
     if ((s.type === 'highlights' || s.type === 'amenities' || s.type === 'faq') && !s.data.items.length) out.push({ field: `${here}.items`, messages: [`${name} is empty`] });
     if (s.type === 'payment_plan' && !s.data.steps.length) out.push({ field: `${here}.steps`, messages: [`${name} has no steps`] });
-    if ((s.type === 'testimonials' || s.type === 'logos' || s.type === 'floor_plans') && !s.data.items.length) out.push({ field: `${here}.items`, messages: [`${name} is empty`] });
+    if ((s.type === 'testimonials' || s.type === 'logos' || s.type === 'floor_plans' || s.type === 'units' || s.type === 'features') && !s.data.items.length) out.push({ field: `${here}.items`, messages: [`${name} is empty`] });
     if (s.type === 'team' && !s.data.agents.length) out.push({ field: `${here}.agents`, messages: [`${name} has no advisors`] });
     if (s.type === 'brochure' && !s.data.file) out.push({ field: `${here}.file`, messages: [`${name} needs a PDF`] });
     if (s.type === 'countdown' && !s.data.endsAt) out.push({ field: `${here}.endsAt`, messages: [`${name} needs an end date and time`] });

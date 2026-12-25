@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { LandingDomainsService } from '../src/modules/landing/landing-domains.service.js';
+import { fillFromProject, LANDING_TEMPLATES, landingChecklist, landingTemplate, PHONE_PATTERN, shortAed } from '@re/shared';
 import type { Net } from '../src/modules/landing/domain-provider.js';
 import { dbUp, NO_SUCH_ID, useApi } from './helpers.js';
 
@@ -139,7 +140,7 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect((await bad(every(), { enquiryEmail: 'not-an-email' })).errors[0].field).toBe('content.enquiryEmail');
     });
 
-    it('saves every one of the 19 section types with styles and layout variants', async () => {
+    it('saves the first 19 section types with styles and layout variants', async () => {
       const p = await newPage();
       const styled = [
         { ...every()[0], navLabel: 'Home', style: { background: 'image', image: '/uploads/bg.jpg', spacing: 'roomy', align: 'center' }, data: { ...every()[0].data, layout: 'split', height: 'tall' } },
@@ -246,6 +247,69 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect((await h.api('mkt', 'POST', '/landing-pages', { name: 'Nope', template: 'casino' })).status).toBe(400);
       // Without a template, the usual starter sections.
       expect((await newPage('No template')).draft.sections.map((s: any) => s.type)).toEqual(['hero', 'highlights', 'about', 'enquiry']);
+    });
+
+    it('keeps the advert details, language and new section types, also on an extra page', async () => {
+      const p = await newPage('UAE advert');
+      const legal = { permitNumber: '0123456789', permitQr: '/uploads/qr.png', developer: 'Emaar', projectNumber: '2045', escrowAccount: 'Example Bank 001', orn: '999', disclaimer: 'Images are for illustration.' };
+      const sections = (n: string) => [
+        { id: `hero${n}`, type: 'hero', data: { heading: 'Vista', layout: 'form', eyebrow: 'New launch', facts: [{ value: 'AED 1.2M', label: 'From' }], button2Label: 'Brochure', button2Action: 'brochure', formHeading: 'Get prices' } },
+        { id: `unit${n}`, type: 'units', data: { items: [{ name: '1 Bedroom', size: '700 sq ft', price: 'AED 1.2M', note: 'Last 3' }] } },
+        { id: `feat${n}`, type: 'features', style: { background: 'plain' }, data: { items: [{ title: 'Golden Visa', icon: 'visa', text: 'Ten years.' }] } },
+        { id: `devl${n}`, type: 'developer', data: { name: 'Emaar', stats: [{ value: '80+', label: 'Projects' }] } },
+        { id: `form${n}`, type: 'enquiry', data: { heading: 'Register', hideMessage: true, questions: [{ label: 'Budget', options: ['Under 1M', 'Over 1M'] }] } },
+      ];
+      const body = content({ sections: sections('home1'), legal, language: 'en', pages: [{ id: 'arabic01', path: 'ar', title: 'العربية', language: 'ar', sections: sections('arab1') }] });
+      const r = await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: body });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(r.body.draft.legal).toEqual(legal);
+      expect(r.body.draft.pages[0]).toMatchObject({ path: 'ar', language: 'ar' });
+      expect(r.body.draft.pages[0].sections[4].data.questions[0].options).toEqual(['Under 1M', 'Over 1M']);
+      expect((await h.api('mkt', 'POST', `/landing-pages/${p.id}/publish`)).status).toBe(200);
+      const fields = async (extra: Record<string, unknown>) => (await h.api('mkt', 'PATCH', `/landing-pages/${p.id}`, { content: content({ sections: sections('home1'), ...extra }) })).body.errors.map((e: any) => e.field);
+      expect(await fields({ legal: { permitQr: 'javascript:alert(1)' } })).toContain('content.legal.permitQr');
+      expect(await fields({ language: 'xx' })).toContain('content.language');
+      expect(await fields({ sections: [{ id: 'feature1', type: 'features', data: { items: [{ title: 'A', icon: 'skull' }] } }] })).toContain('content.sections.0.data.items.0.icon');
+    });
+
+    it('starts a page from an off-plan project, with nothing left of the template’s example figures', async () => {
+      const all = await h.api('mkt', 'GET', '/cms/entries?type=project');
+      const project = all.body.find((x: any) => x.slug === 'example-canal-residences');
+      const r = await h.api('mkt', 'POST', '/landing-pages', { name: 'From a project', template: 'off_plan_luxury', projectId: project.id });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      const c = r.body.draft;
+      const of = (type: string) => c.sections.find((s: any) => s.type === type);
+      expect(of('hero').data).toMatchObject({ heading: 'Canal Residences', image: '/demo/tower-render.jpg' });
+      expect(of('hero').data.facts.map((f: any) => f.value)).toEqual(['AED 1.25M', 'Q2 2028', '60/40', '1–3 BR']);
+      expect(of('units').data.items[1]).toEqual({ name: '2 Bedroom apartment', size: '1,100 – 1,300 sq ft', price: 'AED 1.89M' });
+      expect(of('payment_plan').data.steps).toHaveLength(3);
+      expect(of('map').data).toMatchObject({ latitude: 25.1861, nearby: [] });
+      expect(c.leads).toEqual({ purpose: 'off_plan', areaSlug: 'business-bay' });
+      expect(landingChecklist(c).filter((x) => /example text/.test(x.text))).toEqual([]);
+      expect((await h.api('mkt', 'POST', `/landing-pages/${r.body.id}/publish`)).status).toBe(200);
+      // Only a project will do, and only this brokerage's.
+      const other = await h.api('mkt', 'GET', '/cms/entries?type=blog');
+      expect((await h.api('mkt', 'POST', '/landing-pages', { name: 'Nope', projectId: other.body[0].id })).status).toBe(404);
+    });
+
+    it('lists what is worth fixing before publishing', () => {
+      let n = 0;
+      const c = landingTemplate('off_plan_launch')!.build(() => `section${n++}`);
+      const texts = landingChecklist(c).map((x) => x.text).join('\n');
+      for (const part of ['Trakheesi', 'escrow', 'Hero banner still has example', 'Payment plan still has example', 'photo to the hero', 'title and description']) expect(texts).toContain(part);
+      const countdown = { ...c, sections: [{ id: 'count001', type: 'countdown' as const, data: { endsAt: '2020-01-01T00:00:00Z' } }] };
+      expect(landingChecklist(countdown).map((x) => x.text).join()).toContain('already ended');
+      // Every section type can be added and passes the checklist without an error.
+      for (const t of LANDING_TEMPLATES) expect(() => landingChecklist(t.build(() => `section${n++}`))).not.toThrow();
+    });
+
+    it('drops what a sparse project doesn’t have instead of inventing it', () => {
+      let n = 0;
+      const c = fillFromProject(landingTemplate('off_plan_launch')!.build(() => `section${n++}`), { title: 'Bare Tower', data: {} });
+      const types = c.sections.map((s) => s.type);
+      for (const t of ['units', 'payment_plan', 'gallery', 'floor_plans', 'amenities', 'map', 'brochure', 'developer', 'about']) expect(types).not.toContain(t);
+      expect(JSON.stringify(c)).not.toMatch(/AED 1\.2M|Q4 2028|60\/40/);
+      expect(shortAed(850_000)).toBe('AED 850,000');
     });
 
     it('copies a page as a new draft', async () => {
@@ -591,5 +655,27 @@ describe.skipIf(!dbUp)('landing pages', () => {
       expect(await h.q(`select id from landing_domains where hostname = 'gone.web-demo.com'`)).toHaveLength(0);
       expect((await h.api('mkt', 'GET', `/landing-pages/${p.id}`)).status).toBe(404);
     });
+  });
+});
+
+// Loaded at run time, like the search filters' tests: the website is outside this project's rootDir.
+const { withDialCode } = (await import(new URL('../../web/src/components/landing/dial-codes.ts', import.meta.url).href)) as {
+  withDialCode: (phone: string | undefined, dial: string | undefined) => string | undefined;
+};
+
+describe('phone numbers', () => {
+  it('has a pattern browsers accept (they compile it with the v flag)', () => {
+    const p = new RegExp(`^(?:${PHONE_PATTERN})$`, 'v' as string);
+    for (const ok of ['+971 50 123 4567', '(050) 123-4567', '501234567']) expect(p.test(ok), ok).toBe(true);
+    expect(p.test('call me')).toBe(false);
+  });
+  it('puts the chosen country code in front, once', () => {
+    expect(withDialCode('050 123 4567', '+971')).toBe('+971 50 123 4567');
+    expect(withDialCode('50 123 4567', '+971')).toBe('+971 50 123 4567');
+    expect(withDialCode('971 50 123 4567', '+971')).toBe('+971 50 123 4567');
+    expect(withDialCode('+44 7911 123456', '+971')).toBe('+44 7911 123456');
+    expect(withDialCode('0044 7911 123456', '+971')).toBe('+44 7911 123456');
+    expect(withDialCode('02 1234 5678', '+39')).toBe('+39 02 1234 5678');
+    expect(withDialCode(undefined, '+971')).toBeUndefined();
   });
 });

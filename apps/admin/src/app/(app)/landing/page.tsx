@@ -13,7 +13,11 @@ export const metadata = { title: 'Landing pages' };
 
 export default async function LandingPages() {
   await requirePermission('cms.manage');
-  const [pages, session] = await Promise.all([api<PageRow[]>('/landing-pages'), getSession()]);
+  const [pages, session, projects] = await Promise.all([
+    api<PageRow[]>('/landing-pages'),
+    getSession(),
+    api<{ id: string; title: string; status: string }[]>('/cms/entries?type=project').catch(() => []),
+  ]);
   return (
     <>
       <PageHead title="Landing pages" intro="One-page sites for projects and campaigns, each on its own domain or subdomain, in its own branding. Enquiries come in as leads.">
@@ -48,6 +52,14 @@ export default async function LandingPages() {
           <h3>New landing page</h3>
           <ActionForm action={createLandingPage}>
             <Field label="Name" hint="For you and your team, e.g. the project's name. Visitors see the title you set under SEO."><input name="name" required minLength={2} maxLength={160} /></Field>
+            {projects.length ? (
+              <Field label="Fill in from a project" name="projectId" hint="Brings in the project’s photos, prices, payment plan, floor plans, location and brochure from Website content. Works with the two off-plan designs.">
+                <select name="projectId" defaultValue="">
+                  <option value="">Start with example text</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.title}{p.status === 'published' ? '' : ` (${p.status})`}</option>)}
+                </select>
+              </Field>
+            ) : null}
             <fieldset className="lp-templates">
               <legend>Start from</legend>
               {LANDING_TEMPLATES.map((t) => (
@@ -59,7 +71,7 @@ export default async function LandingPages() {
               ))}
             </fieldset>
             {pages.length ? (
-              <Field label="Or copy a page" name="copyFrom" hint="A copy takes the place of the template.">
+              <Field label="Or copy a page" name="copyFrom" hint="A copy takes the place of the template and the project.">
                 <select name="copyFrom" defaultValue="">
                   <option value="">Don’t copy</option>
                   {pages.map((p) => <option key={p.id} value={p.id}>A copy of {p.name}</option>)}
