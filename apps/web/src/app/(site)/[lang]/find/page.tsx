@@ -33,7 +33,7 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
   // The cards themselves come from the ordinary search, so they look and read the same everywhere.
   const cards = found?.homes.length ? ((await pub<SearchResult>('/listings', { slugs: found.homes.map((x) => x.slug).join(','), pageSize: 48 }))?.items ?? []) : [];
   const n = found?.needs;
-  const all = n && filtersHref(n.purpose ?? 'sale', { areas: n.areas ?? [], types: n.types ?? [], minBeds: n.minBeds, maxBeds: n.maxBeds, minPrice: n.budgetMin, maxPrice: n.budgetMax, furnished: [], amenities: n.mustHave ?? [] });
+  const all = n && filtersHref(n.purpose ?? (found?.assumed === 'rent' ? 'rent' : 'sale'), { areas: n.areas ?? [], types: n.types ?? [], minBeds: n.minBeds, maxBeds: n.maxBeds, minPrice: n.budgetMin, maxPrice: n.budgetMax, furnished: [], amenities: n.mustHave ?? [] });
   return (
     <main className="wrap">
       <section className="band tight">
@@ -48,6 +48,12 @@ export default async function FindPage({ searchParams }: { searchParams: Promise
               {found.exactTotal ? i.tn(found.exactTotal, '{n} home fits exactly.', '{n} homes fit exactly.') : found.homes.length ? t('Nothing fits exactly, so these are the closest.') : t('We have nothing close to that on the site at the moment.')}{' '}
               <Link className="text-link" href={all!}>{t('Change this with filters')}</Link>
             </p>
+            {found.assumed ? (
+              <p className="muted">
+                {found.assumed === 'buy' ? t('You didn’t say buy or rent, so we took your budget as a price to buy.') : t('You didn’t say buy or rent, so we took your budget as a year’s rent.')}{' '}
+                <Link className="text-link" href={`/find?q=${encodeURIComponent(`${found.assumed === 'buy' ? t('To rent') : t('To buy')}: ${q}`.slice(0, 300))}`}>{found.assumed === 'buy' ? t('Show homes to rent') : t('Show homes to buy')}</Link>
+              </p>
+            ) : null}
             <div className="cards">
               {found.homes.map((x, k) => {
                 const c = cards.find((y) => y.id === x.id);

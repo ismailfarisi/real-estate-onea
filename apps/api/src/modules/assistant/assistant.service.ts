@@ -13,6 +13,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { SettingsService } from '../settings/settings.service.js';
 import { StepsService, type StepRow } from '../steps/steps.service.js';
 import { TranslationsService } from '../translations/translations.service.js';
+import { pickTime, timeFromLabel } from '../viewings/pick.js';
 import { readTime, spread } from '../viewings/times.js';
 import { ViewingsService } from '../viewings/viewings.service.js';
 import { type Chat, type ChatMessage, ChatsService } from './chats.service.js';
@@ -21,7 +22,7 @@ import { type Match, matchColumns, matchHomes } from './match.js';
 import { numbersIn } from './numbers.js';
 import { INVESTMENT_FIGURES, NOTE_NEEDS, TOOLS } from './tools.js';
 import { amounts, asksToStop, contactIn, mergeNeeds, plain, understand } from './understand.js';
-import { aed, dayLabel, nameIn, needsText, say, timeLabel } from './words.js';
+import { aed, dayLabel, nameIn, needsText, say, timeLabel, withAssumed } from './words.js';
 
 const MAX_ROUNDS = 6;
 const HISTORY = 24;
@@ -144,9 +145,9 @@ export class AssistantService implements OnModuleInit {
     if (!Object.keys(needs).length) { needs = understand(text, vocab).needs; by = 'rules'; }
     const names = await this.chats.areaNames(t.id, lang);
     const understood = Object.keys(needs).length > 0;
-    const { homes, exactTotal } = understood ? await matchHomes(this.db, t.id, needs, { limit: 12 }) : { homes: [], exactTotal: 0 };
+    const { homes, exactTotal, assumed } = understood ? await matchHomes(this.db, t.id, needs, { limit: 12 }) : { homes: [], exactTotal: 0, assumed: null };
     return {
-      understood, by, needs, says: understood ? needsText(needs, lang, names) : null, exactTotal,
+      understood, by, needs, assumed, says: understood ? needsText(withAssumed(needs, assumed), lang, names) : null, exactTotal,
       homes: await this.chats.homes(t.id, homes.map((h) => ({ id: h.id, price: h.price === null ? null : String(h.price), why: h.why, but: h.but })), lang),
     };
   }
@@ -296,6 +297,8 @@ export class AssistantService implements OnModuleInit {
   }
 
   private finish(turn: Turn, text: string, model: string, held: { text: string; problems: Problem[] }[]): Reply {
+    // When only some of the times were put to them again, "the first one" means the first of those.
+    if (turn.offered && turn.choices.length && turn.choices.every((c) => turn.offered!.labels.includes(c))) turn.offered = { ...turn.offered, labels: turn.choices };
     const byRule = turn.handedOver && !turn.cards.length && turn.did.includes(text);
     return {
       text, homes: turn.cards, choices: turn.choices, byRule,
@@ -388,6 +391,7 @@ export class AssistantService implements OnModuleInit {
       `Now: ${timeLabel(turn.now, 'en')} ${turn.now.getFullYear()}, Dubai.`,
       `Written down so far: ${JSON.stringify(chat.needs)}. Contact: ${JSON.stringify({ name: !!chat.contact.name, phone: !!chat.contact.phone, email: !!chat.contact.email })}.`,
       turn.viewings.length ? `Their viewings: ${JSON.stringify(turn.viewings)}.` : '',
+      turn.offered ? `Viewing times you offered with your last message, in this order, for ${turn.offered.viewingId ? `moving viewing ${turn.offered.viewingId} of ` : ''}${turn.offered.reference}: ${JSON.stringify(turn.offered.labels)}. When they choose one in any words, call ${turn.offered.viewingId ? 'move_viewing' : 'book_viewing'} with it exactly as written here.` : '',
       current ? `They opened this from the page of ${current.reference}: ${JSON.stringify(brief(current))}.` : '',
       turn.shown.length ? `Homes shown so far, as they are today: ${JSON.stringify(turn.shown.map((r) => brief(turn.homes.get(r)!)))}.` : '',
     ].filter(Boolean).join('\n\n');
@@ -409,14 +413,14 @@ export class AssistantService implements OnModuleInit {
         return { written: needs, all: next, ...(refused.length ? { leftOut: refused } : {}) };
       }
       case 'search_homes': {
-        const { homes, exactTotal } = await matchHomes(this.db, turn.tenant.id, turn.chat.needs, { limit: turn.chat.channel === 'voice' ? 3 : 4 });
-        const what = needsText(turn.chat.needs, turn.lang, turn.areaNames);
+        const { homes, exactTotal, assumed } = await matchHomes(this.db, turn.tenant.id, turn.chat.needs, { limit: turn.chat.channel === 'voice' ? 3 : 4 });
+        const what = needsText(withAssumed(turn.chat.needs, assumed), turn.lang, turn.areaNames);
         const titled = await this.titled(turn, homes);
         for (const h of titled) turn.homes.set(h.reference, h);
         turn.cards = homes.map((h) => ({ id: h.id, price: h.price === null ? null : h.price.toFixed(2), why: h.why, but: h.but }));
         turn.shown = [...turn.shown.filter((r) => !homes.some((h) => h.reference === r)), ...homes.map((h) => h.reference)];
         turn.extraNumbers.push(exactTotal);
-        return { fitExactly: exactTotal, homes: titled.map(brief), say: homes.length ? (exactTotal ? p.found(what) : p.foundNear(what)) : p.foundNone(what), ...(homes.length ? {} : { note: 'Nothing fits. Offer to widen the search or pass it to an advisor.' }) };
+        return { fitExactly: exactTotal, ...(assumed ? { note: `They haven't said whether they want to buy or rent. These are homes to ${assumed}, going by the budget. Say so, and ask.` } : {}), homes: titled.map(brief), say: homes.length ? (exactTotal ? p.found(what) : p.foundNear(what)) : p.foundNone(what), ...(homes.length ? {} : { note: 'Nothing fits. Offer to widen the search or pass it to an advisor.' }) };
       }
       case 'home_details': {
         const h = await this.homeBy(turn, str('reference'));
@@ -444,7 +448,8 @@ export class AssistantService implements OnModuleInit {
         const agentId = await this.agentFor(turn, h);
         const day = str('day') ? new Date(str('day')!) : undefined;
         const free = await this.viewings.free(turn.tenant.id, agentId, turn.now, { from: day && !Number.isNaN(day.getTime()) ? day : undefined, except: moving?.id });
-        const offers = spread(free);
+        // A call reads out three, so "the last one" has to be the third.
+        const offers = spread(free, turn.chat.channel === 'voice' ? 3 : 6);
         if (!offers.length) {
           await this.handOver(turn, `They want to see ${h.reference} and no viewing time is free`);
           turn.did.push(p.noTimes);
@@ -533,12 +538,10 @@ export class AssistantService implements OnModuleInit {
   private timeOf(turn: Turn, time?: string): Date | null {
     if (!time) return null;
     if (/^\d{4}-\d{2}-\d{2}T/.test(time)) { const d = new Date(time); return Number.isNaN(d.getTime()) ? null : d; }
-    for (let i = 0; i < 100 * 96; i++) {
-      // Labels are whole quarter hours in the next hundred days, so the one shown is found by walking them.
-      const at = new Date(Math.ceil(turn.now.getTime() / 900_000) * 900_000 + i * 900_000);
-      if (timeLabel(at, turn.lang) === time) return at;
-    }
-    return readTime(time, turn.now).at ?? null;
+    // A model may pass on what they said, like "the first one", as well as what the button says.
+    const picked = turn.offered ? pickTime(time, turn.offered.labels, turn.now, turn.lang) : null;
+    if (picked && 'time' in picked && picked.time !== time) return this.timeOf(turn, picked.time);
+    return timeFromLabel(time, turn.now, [turn.lang, 'en', 'ar']) ?? readTime(time, turn.now).at ?? null;
   }
 
   private async taken(turn: Turn, e: unknown, reference: string, viewing?: string): Promise<Record<string, unknown>> {

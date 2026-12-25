@@ -6,6 +6,7 @@
 import { createHmac } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { timeLabel } from '../src/modules/assistant/words.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AiProvider, AiReply, AiRequest } from '../src/modules/ai/ai.types.js';
 import { AiService } from '../src/modules/ai/ai.service.js';
@@ -201,6 +202,41 @@ describe.skipIf(!dbUp)('the property assistant', () => {
       expect(v.reference).toBe(first.reference);
       await h.q(`delete from viewings where conversation_id = $1`, [await chatId()]);
     }
+  });
+
+  it('books the time they choose in words, and asks or offers more when it can\'t tell', async () => {
+    const [l] = await h.q(`select reference from listings where status = 'published' and purpose = 'rent' order by reference limit 1`);
+    let c = await start(`I'd like a viewing of ${l.reference}`);
+    c = await send(c, 'My name is Word Picker, +971501239876');
+    const times = last(c).choices;
+    c = await send(c, "the first time doesn't work");
+    const later = last(c).choices;
+    expect(later.length).toBeGreaterThan(0);
+    expect(later.some((x: string) => times.includes(x))).toBe(false);
+    expect((await h.q(`select count(*)::int as n from viewings where conversation_id = $1`, [await chatId()]))[0].n).toBe(0);
+    c = await send(c, 'the first or the second');
+    expect(last(c).choices).toEqual(later.slice(0, 2));
+    // The list is now those two, so "the last one" is the second of them.
+    c = await send(c, 'the last one works');
+    const [v] = await h.q(`select starts_at from viewings where conversation_id = $1`, [await chatId()]);
+    expect(timeLabel(new Date(v.starts_at), 'en')).toBe(later[1]);
+    await h.q(`delete from viewings where conversation_id = $1`, [await chatId()]);
+  });
+
+  it('never holds a yearly rent against a budget to buy', async () => {
+    const find = async (q: string) => (await h.api('', 'POST', `${A}/search`, { q })).body;
+    const buy = await find('2 bedrooms, two and a half million');
+    expect(buy.assumed).toBe('buy');
+    expect(buy.says).toContain('for sale');
+    const purposes = async (r: any) => (await h.q(`select distinct purpose from listings where id = any($1::uuid[])`, [r.homes.map((x: any) => x.id)])).map((x) => x.purpose);
+    expect(buy.homes.length).toBeGreaterThan(0);
+    expect(await purposes(buy)).not.toContain('rent');
+    const rent = await find('apartment under 200,000');
+    expect(rent.assumed).toBe('rent');
+    expect(await purposes(rent)).toEqual(['rent']);
+    // Said, so nothing is assumed; and with no budget both are shown, since nothing is compared.
+    expect((await find('buy 2 bedrooms under 2.5 million')).assumed).toBeNull();
+    expect((await find('2 bedrooms')).assumed).toBeNull();
   });
 
   it('never gives two people the same time with one advisor', async () => {

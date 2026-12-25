@@ -21,6 +21,19 @@ export interface Match {
 /** The price as a year's cost for rents, so budgets compare like with like. */
 const YEARLY = sql<string>`case when ${listings.purpose} = 'rent' then ${listings.price} * (case ${listings.rentFrequency} when 'monthly' then 12 when 'weekly' then 52 when 'daily' then 365 else 1 end) else ${listings.price} end`;
 
+/** A budget from here up is for buying when they haven't said, and a year's rent below it. Dubai's rents and prices barely overlap. */
+const BUYING_FROM = 400_000;
+
+/**
+ * Whether a budget is for buying or for a year's rent, when they haven't said. A home's rent is never
+ * held against a price to buy, or every rent would look like a bargain. Null when they said, or gave no budget.
+ */
+export function budgetSide(n: Needs): 'buy' | 'rent' | null {
+  const budget = n.budgetMax ?? n.budgetMin;
+  if (n.purpose || !budget) return null;
+  return budget >= BUYING_FROM || n.finance || n.use === 'invest' || n.readyBy ? 'buy' : 'rent';
+}
+
 export const matchColumns = {
   id: listings.id, slug: listings.slug, reference: listings.reference, title: listings.title, purpose: listings.purpose, propertyType: listings.propertyType, price: listings.price, rentFrequency: listings.rentFrequency,
   bedrooms: listings.bedrooms, bathrooms: listings.bathrooms, sizeSqft: listings.sizeSqft, areaName: areas.name, areaSlug: areas.slug, community: listings.community, building: listings.building,
@@ -31,13 +44,25 @@ export const matchColumns = {
  * Homes on the website right now that fit, best first, each with the reasons it does and what is
  * different. Worked out by code from the listings, so an AI model never decides what matches.
  * Homes that miss one wish (a little over budget, one bedroom fewer, another area) come after the
- * ones that meet them all, and say so.
+ * ones that meet them all, and say so. `assumed` says which side a budget was taken for when they
+ * didn't say, so the reply can say it too.
  */
-export async function matchHomes(db: Db, tenantId: string, n: Needs, opts: { limit?: number; exclude?: string[] } = {}): Promise<{ homes: Match[]; exactTotal: number }> {
+export async function matchHomes(db: Db, tenantId: string, n: Needs, opts: { limit?: number; exclude?: string[] } = {}): Promise<{ homes: Match[]; exactTotal: number; assumed: 'buy' | 'rent' | null }> {
+  const guess = budgetSide(n);
+  const first = await matchSide(db, tenantId, n, opts, guess);
+  // Some rents are higher than that and some prices lower, so the other side is looked at when this one has nothing.
+  if (!guess || first.homes.length || n.finance || n.use === 'invest' || n.readyBy) return { ...first, assumed: guess };
+  const other = guess === 'buy' ? 'rent' : 'buy';
+  const second = await matchSide(db, tenantId, n, opts, other);
+  return second.homes.length ? { ...second, assumed: other } : { ...first, assumed: guess };
+}
+
+async function matchSide(db: Db, tenantId: string, n: Needs, opts: { limit?: number; exclude?: string[] }, side: 'buy' | 'rent' | null): Promise<{ homes: Match[]; exactTotal: number }> {
   const where: (SQL | undefined)[] = [eq(listings.tenantId, tenantId), eq(listings.status, 'published')];
   // Someone buying a home that is ready in a later year is looking at off-plan homes too.
   if (n.purpose) where.push(n.purpose === 'sale' && n.readyBy ? inArray(listings.purpose, ['sale', 'off_plan']) : eq(listings.purpose, n.purpose));
-  else if (n.readyBy) where.push(ne(listings.purpose, 'rent'));
+  else if (side === 'rent') where.push(eq(listings.purpose, 'rent'));
+  else if (side === 'buy' || n.readyBy) where.push(ne(listings.purpose, 'rent'));
   if (n.types?.length) where.push(inArray(listings.propertyType, n.types));
   if (n.budgetMax) where.push(sql`${YEARLY} <= ${n.budgetMax * (1 + STRETCH)}`);
   if (n.budgetMin) where.push(sql`${YEARLY} >= ${n.budgetMin}`);

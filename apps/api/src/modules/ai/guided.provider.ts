@@ -1,6 +1,7 @@
 import type { Lang, Needs } from '@re/shared';
-import { contactIn, mergeNeeds, missing, plain, understand } from '../assistant/understand.js';
+import { contactIn, mergeNeeds, missing, understand } from '../assistant/understand.js';
 import { aed, say } from '../assistant/words.js';
+import { pickTime, timeFromLabel } from '../viewings/pick.js';
 import { readTime } from '../viewings/times.js';
 import type { AiMessage, AiProvider, AiReply, AiRequest, GuidedContext } from './ai.types.js';
 
@@ -78,10 +79,16 @@ function decide(text: string, c: GuidedContext, done: Map<string, Result>): Deci
 
   // They picked one of the times on offer, or typed one.
   if (c.offered) {
-    const t = plain(text);
-    const label = c.offered.labels.find((l) => t.includes(plain(l))) ?? (/^\s*[1-6]\s*[.)]?\s*$/.test(t) ? c.offered.labels[Number(t.trim()[0]) - 1] : undefined);
-    const typed = label ?? readTime(text, c.now).at?.toISOString();
-    if (typed) return c.offered.viewingId ? { calls: [['move_viewing', { viewing: c.offered.viewingId, time: typed }]] } : { calls: [['book_viewing', { reference: c.offered.reference, time: typed }]] };
+    const of = c.offered.viewingId ? { viewing: c.offered.viewingId } : { reference: c.offered.reference };
+    const picked = pickTime(text, c.offered.labels, c.now, c.lang);
+    if (picked && 'time' in picked) return { calls: [[c.offered.viewingId ? 'move_viewing' : 'book_viewing', { ...of, time: picked.time }]] };
+    if (picked && 'some' in picked) return { text: p.whichTime, choices: picked.some };
+    if (picked) {
+      // The day they named, or else the days after the ones they turned down.
+      const last = timeFromLabel(c.offered.labels.at(-1)!, c.now, [c.lang, 'en', 'ar']);
+      const day = picked.day ?? (last ? new Date(last.getTime() + 86_400_000) : undefined);
+      return { calls: [['viewing_times', { ...of, ...(day ? { day: day.toISOString() } : {}) }]] };
+    }
   }
   // They had picked a time and have now left their details.
   if (c.wanted && done.has('note_contact')) return { calls: [['book_viewing', { reference: c.wanted.reference, time: c.wanted.time }]] };
