@@ -1,4 +1,4 @@
-import { type FitReason, type Lang, type Needs, type PropertyType } from '@re/shared';
+import { DEFAULT_SETTINGS, type FitReason, type Lang, type Needs, type PropertyType } from '@re/shared';
 
 /**
  * Everything the assistant says by itself, in English and Arabic: the built-in assistant's sentences,
@@ -135,5 +135,8 @@ const AR: Phrases = {
   onRequest: 'السعر عند الطلب',
   limit: 'لقد سألت كثيرًا، لذلك سيتابع معك أحد مستشارينا من هنا.',
 };
+
+/** The assistant's name, with the ready-made one put into the reader's language. */
+export const nameIn = (name: string, lang: Lang) => (lang === 'ar' && name === DEFAULT_SETTINGS.assistant.name ? 'المساعد العقاري' : name);
 
 export const say = (lang: Lang): Phrases => (lang === 'ar' ? AR : EN);

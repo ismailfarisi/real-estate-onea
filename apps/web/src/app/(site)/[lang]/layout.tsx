@@ -13,6 +13,7 @@ import { SavedLink } from '@/components/listing-actions';
 import { Wordmark } from '@/components/wordmark';
 import { digits } from '@/components/home-card';
 import { CookieChoice, Tracking } from '@/components/tracking';
+import { Assistant } from '@/components/assistant';
 import { AgentTools } from '@/components/agent-tools';
 import { DEFAULT_LANG, LANGS, type Lang } from '@re/shared';
 import { brandAttributes, type Brand } from '@/lib/brand';
@@ -152,6 +153,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </footer>
         {wa ? <a className="wa-float" href={`https://wa.me/${wa}`} aria-label={t('Chat on WhatsApp')}><WhatsApp /></a> : null}
+        {site?.assistant?.chat ? <Assistant name={site.assistant.name} brokerage={name} /> : null}
         <Tracking config={site?.tracking ?? null} />
         </LangProvider>
       </body>

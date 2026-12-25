@@ -1,5 +1,6 @@
 import Link from '@/components/link';
 import { digits } from '@/components/home-card';
+import { DescribeBox } from '@/components/describe-box';
 import { Homes } from '@/components/homes';
 import { SearchBar } from '@/components/search-bar';
 import { type Entry, projectData } from '@/lib/api';
@@ -39,6 +40,7 @@ export default async function Home() {
           <h1 className="display xl">{hero?.title ?? p.tagline ?? name}</h1>
           {hero?.excerpt ? <p className="lede">{hero.excerpt}</p> : null}
           <SearchBar areas={site?.areas ?? []} />
+          {site?.assistant?.search ? <DescribeBox /> : null}
         </div>
       </section>
 

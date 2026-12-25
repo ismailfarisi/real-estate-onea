@@ -244,5 +244,9 @@ const SECRET_WORDS: Record<(typeof TYPED_SECRET_KEYS)[number], { label: string; 
   tiktokAccessToken: { label: 'TikTok Events API token', hint: 'TikTok Events Manager, your pixel, Settings, Generate access token.' },
   pfApiKey: { label: 'Property Finder API key', hint: 'Enterprise API key from your Property Finder account manager (PF Expert).' },
   pfApiSecret: { label: 'Property Finder API secret', hint: 'Comes with the API key. Used to fetch full lead details.' },
+  aiKey: { label: 'AI model key', hint: 'From OpenRouter: Keys, Create key. Set a spending limit on it there too.' },
+  whatsappToken: { label: 'WhatsApp access token', hint: 'Meta Business settings, System users: a permanent token with whatsapp_business_messaging.' },
+  whatsappAppSecret: { label: 'WhatsApp app secret', hint: 'Your Meta app, App settings, Basic. Used to check that messages really come from Meta.' },
+  whatsappVerifyToken: { label: 'WhatsApp verify token', hint: 'Any phrase you choose; type the same one in the app’s webhook setup.' },
   pfWebhookSecret: { label: 'Property Finder webhook secret', hint: 'The secret you set when subscribing our webhook to lead events.' },
 };

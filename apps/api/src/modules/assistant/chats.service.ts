@@ -146,7 +146,7 @@ export class ChatsService {
     const names = new Map(staff.length ? (await this.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, staff))).map((u) => [u.id, u.name]) : []);
     const out = [];
     for (const m of rows) out.push({ n: m.seq, from: m.author, name: m.author === 'staff' ? (names.get(m.authorId ?? '') ?? null) : null, text: m.text, at: m.sentAt ?? m.createdAt, homes: await this.homes(chat.tenantId, m.homes, chat.language), choices: m.choices });
-    return { state: chat.state, waiting: waiting[0].n > 0, messages: out };
+    return { state: chat.state, waiting: waiting[0].n > 0, lead: !!chat.leadId, messages: out };
   }
 
   // ─── The team's inbox ──────────────────────────────────────────────────

@@ -6,7 +6,7 @@
 import type { Permission } from '@re/shared';
 
 export type IconName =
-  | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'landing' | 'settings' | 'activity'
+  | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'landing' | 'settings' | 'activity' | 'chats' | 'viewings' | 'assistant'
   | 'plus' | 'search' | 'menu' | 'more' | 'collapse' | 'eye' | 'eye-off';
 
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number };
@@ -21,6 +21,8 @@ const GROUPS: { label: string; items: (Omit<NavItem, 'badge'> & { needs?: Permis
       { href: '/notifications', label: 'Alerts', icon: 'alerts' },
       { href: '/leads', label: 'Leads', icon: 'leads', needs: 'leads.read' },
       { href: '/pool', label: 'Lead pool', icon: 'pool', needs: 'pool.claim' },
+      { href: '/chats', label: 'Chats', icon: 'chats', needs: 'leads.read' },
+      { href: '/viewings', label: 'Viewings', icon: 'viewings', needs: 'leads.read' },
       { href: '/listings', label: 'Listings', icon: 'listings', needs: 'listings.read' },
       { href: '/deals', label: 'Deals', icon: 'deals', needs: 'deals.read' },
     ],
@@ -31,6 +33,7 @@ const GROUPS: { label: string; items: (Omit<NavItem, 'badge'> & { needs?: Permis
       { href: '/people', label: 'People & teams', icon: 'people', needs: 'users.read' },
       { href: '/content', label: 'Website content', icon: 'content', needs: 'cms.manage' },
       { href: '/landing', label: 'Landing pages', icon: 'landing', needs: 'cms.manage' },
+      { href: '/assistant', label: 'Assistant', icon: 'assistant', needs: 'settings.manage' },
       { href: '/settings', label: 'Settings', icon: 'settings', needs: 'settings.manage' },
       { href: '/activity', label: 'Activity log', icon: 'activity', needs: 'audit.read' },
     ],

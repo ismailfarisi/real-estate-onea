@@ -34,14 +34,14 @@ const company = (c: Contact, extra = '') =>
 
 const reach = (c: Contact) => [c.email ? `email ${c.email}` : '', c.phone ? `call ${c.phone}` : '', c.address ? `write to us at ${c.address}` : ''].filter(Boolean).join(', ') || 'use the contact page';
 
-export function defaultPrivacy(c: Contact) {
+export function defaultPrivacy(c: Contact, assistant = false) {
   return `This notice explains what ${c.name} collects through this website, why, and the choices you have. It follows the UAE's Personal Data Protection Law (Federal Decree-Law No. 45 of 2021).
 
 ${company(c, 'For anything about privacy, write to') ?? "[Placeholder] The company's full licensed name, trade licence number and registered address, and who to contact about privacy."}
 
 ## What we collect
 When you send an enquiry, ask for a valuation, download a brochure or book a viewing, we keep what you type: your name, phone or WhatsApp number, email and message, and the property or area you asked about.
-We also keep basic technical records (the page you came from, the time, your browser) to keep the site working and safe from abuse.
+${assistant ? "If you use the chat, we keep the conversation and what you tell us you're looking for. An automated assistant writes the replies, using an AI service that receives your messages in order to answer them. Our staff can read the chat and join it, and you can ask for a person or ask us to stop at any time.\n" : ''}We also keep basic technical records (the page you came from, the time, your browser) to keep the site working and safe from abuse.
 With your permission only, advertising and analytics tools from Meta, TikTok, Google and Snap measure which adverts bring visitors. You choose this in the cookie banner, and you can change your mind at any time with Cookie settings at the bottom of every page.
 
 ## Why we use it

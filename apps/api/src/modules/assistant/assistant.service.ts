@@ -18,7 +18,7 @@ import { check, factsOf, type Ground, type Problem } from './grounding.js';
 import { type Match, matchColumns, matchHomes } from './match.js';
 import { NOTE_NEEDS, TOOLS } from './tools.js';
 import { amounts, mergeNeeds, plain, understand } from './understand.js';
-import { needsText, say, timeLabel } from './words.js';
+import { nameIn, needsText, say, timeLabel } from './words.js';
 
 const MAX_ROUNDS = 6;
 const HISTORY = 24;
@@ -150,7 +150,7 @@ export class AssistantService implements OnModuleInit {
   async start(t: Tenant, o: { channel: Chat['channel']; lang: Lang; listingId?: string | null; attribution?: Chat['attribution']; externalId?: string; contact?: Chat['contact'] }) {
     const s = await this.settings.get(t.id);
     const { chat, token } = await this.chats.open({ tenantId: t.id, channel: o.channel, language: o.lang, listingId: o.listingId, attribution: o.attribution, externalId: o.externalId, contact: o.contact });
-    await this.chats.post(chat, { author: 'assistant', text: say(o.lang).identity(s.assistant.name, t.name), trace: { written: 'by rule' } });
+    await this.chats.post(chat, { author: 'assistant', text: say(o.lang).identity(nameIn(s.assistant.name, o.lang), t.name), trace: { written: 'by rule' } });
     return { chat, token };
   }
 
@@ -197,9 +197,10 @@ export class AssistantService implements OnModuleInit {
   private async prepare(t: Tenant, settings: TenantSettings, chat: Chat, now: Date): Promise<Turn> {
     const [rows, vocab, areaNames, booked] = await Promise.all([this.chats.messages(chat.id), this.vocabulary(t.id), this.chats.areaNames(t.id, chat.language), this.viewings.forChat(chat.id, now)]);
     const withHomes = rows.filter((m) => m.homes.length && m.state !== 'rejected');
-    const shown = [...new Set(withHomes.flatMap((m) => m.homes.map((h) => h.id)))];
+    // Each home once, where it was shown last, so "the first one" means the first of the latest answer.
+    const shown = [...new Set(withHomes.flatMap((m) => m.homes.map((h) => h.id)).reverse().values())].reverse();
     const ids = [...new Set([...shown, ...(chat.listingId ? [chat.listingId] : [])])];
-    const homes = await this.load(t.id, ids);
+    const homes = await this.titled({ tenant: t, lang: chat.language }, await this.load(t.id, ids));
     const lastReply = [...rows].reverse().find((m) => m.author !== 'visitor' && m.author !== 'system' && m.state !== 'rejected');
     const plan = (lastReply?.trace ?? {}) as { offered?: Turn['offered']; wanted?: Turn['wanted'] };
     const wanted = [...rows].reverse().find((m) => (m.trace as { wanted?: unknown }).wanted)?.trace as { wanted?: Turn['wanted'] } | undefined;
@@ -291,7 +292,7 @@ export class AssistantService implements OnModuleInit {
   private guidedContext(turn: Turn): GuidedContext {
     const current = turn.chat.listingId ? [...turn.homes.values()].find((h) => h.id === turn.chat.listingId) : undefined;
     return {
-      lang: turn.lang, needs: turn.chat.needs, contact: turn.chat.contact, shown: turn.shown.map((r) => ({ reference: r, title: turn.homes.get(r)!.title })), lastShown: turn.lastShown, assistantName: turn.settings.assistant.name,
+      lang: turn.lang, needs: turn.chat.needs, contact: turn.chat.contact, shown: turn.shown.map((r) => ({ reference: r, title: turn.homes.get(r)!.title })), lastShown: turn.lastShown, assistantName: nameIn(turn.settings.assistant.name, turn.lang),
       current: current && { reference: current.reference, title: current.title }, viewings: turn.viewings, offered: turn.offered, wanted: turn.wanted, now: turn.now, voice: turn.chat.channel === 'voice', vocabulary: turn.vocab,
     };
   }
@@ -431,7 +432,7 @@ export class AssistantService implements OnModuleInit {
   }
 
   /** The home's title in the visitor's language, so the sentence and the card agree. */
-  private async titled<T extends Match>(turn: Turn, homes: T[]): Promise<T[]> {
+  private async titled<T extends Match>(turn: Pick<Turn, 'tenant' | 'lang'>, homes: T[]): Promise<T[]> {
     if (turn.lang === 'en') return homes;
     const ts = await this.translations.forRows(turn.tenant.id, turn.lang, 'listing', homes as unknown as ({ id: string } & Record<string, unknown>)[]);
     return homes.map((h) => ({ ...h, title: ts.get(h.id)?.fields.title ?? h.title }));

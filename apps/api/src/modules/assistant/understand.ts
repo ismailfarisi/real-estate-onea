@@ -183,7 +183,7 @@ export function understand(raw: string, vocab: Vocabulary): Understood {
   return {
     needs, contact,
     human: any(t, ['human', 'an agent', 'your agent', 'the agent', 'advisor', 'adviser', 'real person', 'someone call', 'call me', 'speak to', 'talk to', 'a person', 'مستشار', 'شخص حقيقي', 'موظف', 'اتصلوا بي', 'أتحدث مع', 'اتصل بي', 'وسيط']),
-    viewing: any(t, ['viewing', 'visit', 'see it', 'view it', 'tour', 'book', 'appointment', 'show me around', 'معاينة', 'زيارة', 'أزور', 'موعد', 'أشوف', 'حجز']),
+    viewing: any(t, ['viewing', 'visit', 'see it', 'view it', 'see the', 'see one', 'to see', 'i see', 'tour', 'book', 'appointment', 'show me around', 'معاينة', 'زيارة', 'أزور', 'موعد', 'أشوف', 'حجز']),
     cancel: any(t, ['cancel', 'إلغاء', 'ألغي', 'الغ']),
     move: any(t, ['reschedule', 'move it', 'another time', 'different time', 'change the time', 'postpone', 'تأجيل', 'تغيير الموعد', 'وقت آخر']),
     stop: /^(stop|unsubscribe|توقف|الغاء الاشتراك|ايقاف)[.!]?$/.test(t) || any(t, ['stop messaging', "don't message", 'do not message', 'no more messages', 'لا تراسلوني']),

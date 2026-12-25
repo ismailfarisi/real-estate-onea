@@ -6,8 +6,10 @@ import { ApiError, api } from '@/lib/api';
 import { getAgents, getAreas, getStages } from '@/lib/data';
 import { due, label, money, when, sourceLabel } from '@/lib/format';
 import { can, requirePermission } from '@/lib/session';
-import { PURPOSES, LANGS, type Lang } from '@re/shared';
+import { PURPOSES, LANGS, type Lang, type Needs } from '@re/shared';
 import { assignLead, changeStage, clearFollowUp, deleteLead, logActivity, releaseLead, returnLeadToPool, setFollowUp, updateLead } from '../actions';
+import { addViewing } from '../../viewings/actions';
+import { bedsWanted, FINANCE_WORDS, TIMING_WORDS } from '../../chats/words';
 import { followUpChip } from '../types';
 
 interface Lead {
@@ -18,6 +20,7 @@ interface Lead {
   duplicateOfId: string | null; inPool: boolean; followUpAt: string | null; followUpNote: string | null; createdAt: string; agent: { id: string; name: string } | null;
   activities: { id: string; type: string; body: string | null; data: Record<string, unknown>; createdAt: string; actorName: string | null }[];
   related: { id: string; createdAt: string; source: string }[];
+  needs: Needs;
 }
 
 const REASONS: Record<string, string> = {
@@ -60,7 +63,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
     if (e instanceof ApiError && (e.status === 404 || e.status === 403)) notFound();
     throw e;
   }
-  const [stages, agents, areas] = await Promise.all([getStages(), getAgents(), getAreas()]);
+  const [stages, agents, areas, homes] = await Promise.all([
+    getStages(), getAgents(), getAreas(),
+    can(session, 'leads.update') && !lead.inPool ? api<{ items: { id: string; title: string; reference: string }[] }>('/listings', { query: { status: 'published', pageSize: 200 } }).then((r) => r.items) : Promise.resolve([]),
+  ]);
   const stage = stages.find((s) => s.id === lead.stageId);
   const d = !lead.firstContactedAt ? due(lead.responseDueAt) : null;
   const mayUpdate = can(session, 'leads.update');
@@ -118,6 +124,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               <dt>Email</dt><dd>{lead.email ?? '—'}</dd>
               <dt>Looking to</dt><dd>{label(lead.purpose)}</dd>
               <dt>Budget</dt><dd>{lead.budgetMax ? `${lead.budgetMin ? `${money(lead.budgetMin)} to ` : 'Up to '}${money(lead.budgetMax)}` : '—'}</dd>
+              {lead.needs?.minBeds !== undefined || lead.needs?.maxBeds !== undefined ? (<><dt>Bedrooms</dt><dd>{bedsWanted(lead.needs)}</dd></>) : null}
+              {lead.needs?.timing ? (<><dt>When</dt><dd>{TIMING_WORDS[lead.needs.timing]}</dd></>) : null}
+              {lead.needs?.finance ? (<><dt>Paying by</dt><dd>{FINANCE_WORDS[lead.needs.finance]}</dd></>) : null}
+              {lead.needs?.mustHave?.length ? (<><dt>Must have</dt><dd>{lead.needs.mustHave.join(', ')}</dd></>) : null}
               <dt>Source</dt><dd>{sourceLabel(lead.source)}{lead.sourceDetail ? <span className="sub">{lead.sourceDetail}</span> : null}</dd>
               {lead.language ? (<><dt>Wrote in</dt><dd>{LANGS[lead.language]?.name ?? lead.language}</dd></>) : null}
               <dt>Came in</dt><dd>{when(lead.createdAt)}</dd>
@@ -187,6 +197,22 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
                 <Field label="Or pick a time (Dubai)"><input type="datetime-local" name="at" /></Field>
                 <input name="note" placeholder="What to do (optional)" maxLength={300} aria-label="What to do" />
                 <div><Submit variant="plain">{lead.followUpAt ? 'Change follow-up' : 'Set follow-up'}</Submit></div>
+              </ActionForm>
+            </section>
+          ) : null}
+
+          {mayUpdate && open && homes.length ? (
+            <section className="panel">
+              <h3>Book a viewing</h3>
+              <ActionForm action={addViewing}>
+                <input type="hidden" name="leadId" value={lead.id} />
+                <select name="listingId" defaultValue={homes.some((h) => h.id === lead.listingId) ? lead.listingId! : ''} aria-label="Home" required>
+                  <option value="" disabled>Pick a home</option>
+                  {homes.map((h) => <option key={h.id} value={h.id}>{h.reference}: {h.title}</option>)}
+                </select>
+                <Field label="Day and time (Dubai)"><input type="datetime-local" name="startsAt" step={900} required /></Field>
+                <input name="note" placeholder="Note for the team (optional)" maxLength={500} aria-label="Note" />
+                <div><Submit variant="plain">Book viewing</Submit></div>
               </ActionForm>
             </section>
           ) : null}

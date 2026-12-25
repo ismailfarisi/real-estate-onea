@@ -13,7 +13,7 @@ async function load() {
   const [page, { site, stop }] = await Promise.all([pub<Entry>('/content/page/privacy'), getBrand()]);
   const p = site?.profile ?? {};
   const name = site?.name ?? 'We';
-  return { page, stop, body: page?.body || defaultPrivacy(legalContact(name, p)) };
+  return { page, stop, body: page?.body || defaultPrivacy(legalContact(name, p), !!site?.assistant) };
 }
 
 export async function generateMetadata(): Promise<Metadata> {

@@ -172,6 +172,25 @@ describe.skipIf(!dbUp)('the property assistant', () => {
     });
   });
 
+  it('takes "the first one" to mean the first of the latest answer, in both languages', async () => {
+    for (const [lang, ask, narrow, pick] of [['en', 'rent in Dubai Marina', '1 bedroom', 'can I see the first one?'], ['ar', 'أريد شراء شقة في دبي مارينا', 'غرفتا نوم', 'أريد معاينة الأول']] as const) {
+      let c = await start(ask, { lang });
+      c = await send(c, narrow);
+      const first = last(c).homes[0];
+      c = await send(c, pick);
+      expect(last(c).text).toContain(first.title);
+      const times = last(c).choices;
+      expect(times.length).toBeGreaterThan(1);
+      // Their details in the middle don't lose the times.
+      c = await send(c, 'Ahmed Ali 050 111 2233');
+      expect(last(c).choices).toEqual(times);
+      c = await send(c, times[0]);
+      const [v] = await h.q(`select l.reference from viewings v join listings l on l.id = v.listing_id order by v.created_at desc limit 1`);
+      expect(v.reference).toBe(first.reference);
+      await h.q(`delete from viewings where conversation_id = $1`, [await chatId()]);
+    }
+  });
+
   it('never gives two people the same time with one advisor', async () => {
     const [l] = await h.q(`select reference from listings where status = 'published' and purpose = 'rent' order by reference limit 1`);
     const people = await Promise.all(['A', 'B', 'C'].map(async (x, i) => {

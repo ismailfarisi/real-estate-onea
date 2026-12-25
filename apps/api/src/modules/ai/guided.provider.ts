@@ -91,6 +91,12 @@ function decide(text: string, c: GuidedContext, done: Map<string, Result>): Deci
   // They had picked a time and have now left their details.
   if (c.wanted && done.has('note_contact')) return { calls: [['book_viewing', { reference: c.wanted.reference, time: c.wanted.time }]] };
 
+  // Details came while times were on offer: thank them and keep the times in front of them.
+  if (c.offered && done.has('note_contact') && !done.has('note_needs')) {
+    const home = c.shown.find((h) => h.reference === c.offered!.reference)?.title ?? c.offered.reference;
+    return { text: `${p.thanks} ${p.times(home)}`, choices: c.offered.labels };
+  }
+
   if (u.move && c.viewings.length) return { calls: [['viewing_times', { viewing: c.viewings[0].id }]] };
   if (u.human) return { calls: [['hand_over', { reason: 'They asked for a person' }]] };
 

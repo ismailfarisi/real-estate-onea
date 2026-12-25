@@ -13,6 +13,15 @@ export const REVIEWED = false;
 
 export const ar: Dictionary = {
   interactive: {
+    // The property assistant
+    'Ask our assistant': 'اسأل مساعدنا', 'Property assistant': 'المساعد العقاري', 'Automated. An advisor can join at any time.': 'مساعد آلي، ويمكن لأحد مستشارينا الانضمام في أي وقت.', 'Close the chat': 'إغلاق المحادثة',
+    'I’m an automated assistant for {brokerage}. Tell me what you’re looking for, like “2 bedrooms in Dubai Marina under 2 million”.': 'أنا مساعد آلي لدى {brokerage}. أخبرني بما تبحث عنه، مثل «غرفتا نوم في دبي مارينا بأقل من 2 مليون».',
+    'Writing a reply': 'جارٍ كتابة الرد', 'An advisor is checking the reply. It will appear here.': 'يراجع أحد مستشارينا الرد وسيظهر هنا.', 'An advisor has this chat now and will reply here.': 'يتابع أحد مستشارينا هذه المحادثة وسيرد عليك هنا.',
+    'Your message': 'رسالتك', 'Write a message': 'اكتب رسالة', 'Chats are saved so our team can help.': 'تُحفظ المحادثات ليتمكن فريقنا من مساعدتك.', 'Start again': 'البدء من جديد',
+    'Tell me about this home': 'أخبرني عن هذا العقار', 'Book a viewing of this home': 'أريد حجز موعد معاينة لهذا العقار', 'Show me homes like this': 'أرني عقارات مشابهة', 'I want to buy': 'أريد الشراء', 'I want to rent': 'أريد الإيجار', 'Speak to an advisor': 'أريد التحدث مع مستشار',
+    'That was a lot of messages at once. Please wait a minute and try again.': 'أرسلت رسائل كثيرة في وقت قصير. يرجى الانتظار دقيقة ثم المحاولة مرة أخرى.', 'Please keep the message under 1,500 characters.': 'يرجى ألا تزيد الرسالة على 1500 حرف.',
+    'This chat has ended. Send your message again to start a new one.': 'انتهت هذه المحادثة. أرسل رسالتك مرة أخرى لبدء محادثة جديدة.', 'We couldn’t send that. Please try again, or call us.': 'تعذّر إرسال رسالتك. حاول مرة أخرى أو اتصل بنا.',
+    Advisor: 'مستشار', 'You wrote:': 'كتبت:', 'Assistant:': 'المساعد:', 'No longer on our site': 'لم يعد معروضًا على موقعنا', 'The price has changed since this message.': 'تغيّر السعر منذ هذه الرسالة.', 'Different:': 'مختلف:',
     // Everywhere
     'Sending…': 'جارٍ الإرسال…', Send: 'إرسال', Close: 'إغلاق', Back: 'رجوع', Next: 'التالي', Update: 'تحديث', Any: 'الكل', Min: 'من', Max: 'إلى', Map: 'الخريطة', Studio: 'استوديو', 'Not sure': 'لست متأكدًا',
     'Try again': 'حاول مرة أخرى', 'Contact us': 'تواصل معنا', 'Reference {code}': 'الرمز المرجعي {code}',
@@ -83,6 +92,12 @@ export const ar: Dictionary = {
   },
 
   pages: {
+    // Describing a home instead of filtering
+    'Describe the home you want': 'صِف العقار الذي تريده', 'Or describe it in your own words': 'أو صِفه بكلماتك', '2 bedrooms near the beach, under 2 million, with a balcony': 'غرفتا نوم قرب الشاطئ، بأقل من 2 مليون، مع شرفة', 'Find homes': 'ابحث',
+    'Looking for:': 'تبحث عن:', '{n} homes fit exactly.': { one: 'عقار واحد يطابق طلبك.', two: 'عقاران يطابقان طلبك.', few: '{n} عقارات تطابق طلبك.', many: '{n} عقارًا يطابق طلبك.', other: '{n} عقار يطابق طلبك.' },
+    'Nothing fits exactly, so these are the closest.': 'لا يوجد ما يطابق طلبك تمامًا، وهذه أقرب الخيارات.', 'We have nothing close to that on the site at the moment.': 'لا يوجد على الموقع حاليًا ما يقارب ذلك.', 'Change this with filters': 'عدّل البحث بالفلاتر',
+    'Matched automatically against the homes on our site today.': 'تمت المطابقة آليًا مع العقارات المعروضة على موقعنا اليوم.', 'We couldn’t tell what to look for. Try an area, a budget or a number of bedrooms.': 'لم نتمكن من فهم المطلوب. جرّب ذكر منطقة أو ميزانية أو عدد غرف النوم.',
+    'That was a lot of searches at once. Please wait a minute and try again.': 'أجريت عمليات بحث كثيرة في وقت قصير. يرجى الانتظار دقيقة ثم المحاولة مرة أخرى.', 'We couldn’t search just now. Please use the filters instead.': 'تعذّر البحث الآن. يرجى استخدام الفلاتر.',
     // Header, footer and menus
     Home: 'الرئيسية', Buy: 'شراء', Rent: 'إيجار', Areas: 'المناطق', Team: 'الفريق', About: 'من نحن', Contact: 'اتصل بنا', Menu: 'القائمة', Main: 'القائمة الرئيسية', '{name} home': '{name}: الصفحة الرئيسية', 'Skip to content': 'انتقل إلى المحتوى',
     'Get a Valuation': 'احصل على تقييم', Explore: 'استكشف', 'Properties for sale': 'عقارات للبيع', 'Properties for rent': 'عقارات للإيجار', 'Off-plan projects': 'مشاريع على الخارطة', 'Sell or let with us': 'بِع أو أجّر معنا', Guides: 'الأدلة', 'Guides.': 'الأدلة',
