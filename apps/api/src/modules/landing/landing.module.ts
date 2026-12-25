@@ -28,13 +28,15 @@ class CreatePageDto {
   @IsOptional() @IsUUID() copyFrom?: string;
   /** Start from a ready-made page (ignored when copying). */
   @IsOptional() @IsIn(LANDING_TEMPLATE_IDS) template?: string;
+  /** An off-plan project from Website content, whose details fill the template. */
+  @IsOptional() @IsUUID() projectId?: string;
 }
 
 class UpdatePageDto {
   @IsOptional() @IsString() @Length(2, LANDING_LIMITS.name) name?: string;
   @IsOptional() @IsSlug() @MaxLength(150) slug?: string;
   /** The whole page (branding, SEO, sections). Checked section by section on save. */
-  @IsOptional() @IsSmallJson(400_000, 8, { message: 'content must be a page under 400 KB' }) content?: Record<string, unknown>;
+  @IsOptional() @IsSmallJson(400_000, 10, { message: 'content must be a page under 400 KB' }) content?: Record<string, unknown>;
 }
 
 class AddDomainDto {
@@ -149,9 +151,9 @@ export class LandingPublicService {
    */
   private forVisitors(c: LandingContent, t: { name: string; profile: unknown }) {
     const { enquiryEmail: _e, leads: _l, tracking: _t, ...rest } = c;
-    const profile = (t.profile ?? {}) as { phone?: string; whatsapp?: string };
+    const profile = (t.profile ?? {}) as { phone?: string; whatsapp?: string; reraOrn?: string };
     const pages = rest.pages?.map((pg) => ({ ...pg, sections: visibleSections(pg.sections) }));
-    return withBrokerage({ ...rest, sections: visibleSections(rest.sections), ...(pages ? { pages } : {}) }, { name: t.name, phone: profile.phone, whatsapp: profile.whatsapp });
+    return withBrokerage({ ...rest, sections: visibleSections(rest.sections), ...(pages ? { pages } : {}) }, { name: t.name, phone: profile.phone, whatsapp: profile.whatsapp, orn: profile.reraOrn });
   }
 
   /** The token the website shows at the check address of a domain, so the admin's Check can prove the domain reaches us. */

@@ -19,6 +19,6 @@ export default async function LivePreviewPage({ searchParams }: { searchParams: 
   if (!token || token.length < 20 || token.length > 2000) notFound();
   const [r, site] = await Promise.all([landingPreview(token), getSite()]);
   if (!r) notFound();
-  const brokerage = { name: site?.name ?? '', phone: site?.profile?.phone, whatsapp: site?.profile?.whatsapp };
+  const brokerage = { name: site?.name ?? '', phone: site?.profile?.phone, whatsapp: site?.profile?.whatsapp, orn: site?.profile?.reraOrn };
   return <LiveLanding initial={r.page} brokerage={brokerage} map={mapConfig()} extras={await loadExtras(r.page.content)} token={token} admin={adminOrigin()} />;
 }

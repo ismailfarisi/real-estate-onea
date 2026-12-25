@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Module, NotFoundException, Param, Post, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Inject, Module, NotFoundException, Param, Post, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { UPLOAD_RULES, type UploadKind } from '@re/shared';
@@ -25,6 +25,19 @@ interface Upload {
 class UploadDto {
   /** What the form expects; leave out to accept any allowed kind. */
   @IsOptional() @IsIn(Object.keys(UPLOAD_RULES)) kind?: UploadKind;
+}
+
+/**
+ * The part of a file a player asks for. Safari plays a video only from a server that answers these.
+ * Anything but one plain range is answered with the whole file, as the HTTP standard allows.
+ */
+function byteRange(header: string | undefined, size: number): { from: number; to: number } | 'outside' | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? '');
+  if (!m || (!m[1] && !m[2])) return null;
+  const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  if (m[1] && m[2] && Number(m[2]) < from) return null;
+  return from >= size ? 'outside' : { from, to };
 }
 
 @Controller('media')
@@ -55,7 +68,7 @@ class MediaController {
   @Public()
   @SkipThrottle()
   @Get(':tenant/:year/:month/:file')
-  async file(@Param('tenant') t: string, @Param('year') y: string, @Param('month') m: string, @Param('file') f: string, @Res({ passthrough: true }) res: { setHeader(k: string, v: string): void }) {
+  async file(@Param('tenant') t: string, @Param('year') y: string, @Param('month') m: string, @Param('file') f: string, @Headers('range') range: string | undefined, @Res({ passthrough: true }) res: { setHeader(k: string, v: string): void; status(code: number): unknown }) {
     const key = `${t}/${y}/${m}/${f}`;
     if (!(this.storage instanceof LocalStorage) || !KEY.test(key)) throw new NotFoundException();
     let body: Buffer;
@@ -68,7 +81,21 @@ class MediaController {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'");
-    return new StreamableFile(body);
+    // Landing pages run on their own domains, which the API-wide "same-site" would keep these files from.
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Accept-Ranges', 'bytes');
+    const part = byteRange(range, body.length);
+    if (part === 'outside') {
+      res.status(416);
+      res.setHeader('Content-Range', `bytes */${body.length}`);
+      return;
+    }
+    if (part) {
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${part.from}-${part.to}/${body.length}`);
+      body = body.subarray(part.from, part.to + 1);
+    }
+    return new StreamableFile(body, { length: body.length });
   }
 }
 

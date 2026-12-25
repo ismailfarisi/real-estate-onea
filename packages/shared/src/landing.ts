@@ -7,7 +7,7 @@
 /** The section library. Adding a type means adding its fields here, its check in the API and its look on the website. */
 export const LANDING_SECTION_TYPES = [
   'hero', 'highlights', 'about', 'gallery', 'video', 'payment_plan', 'amenities', 'map', 'faq', 'enquiry',
-  'testimonials', 'cta', 'floor_plans', 'listings', 'brochure', 'countdown', 'text', 'logos', 'team',
+  'testimonials', 'cta', 'floor_plans', 'listings', 'brochure', 'countdown', 'text', 'logos', 'team', 'units', 'features', 'developer',
 ] as const;
 export type LandingSectionType = (typeof LANDING_SECTION_TYPES)[number];
 
@@ -31,10 +31,13 @@ export const LANDING_SECTION_INFO: Record<LandingSectionType, { label: string; h
   text: { label: 'Text', help: 'A heading and paragraphs. Lines starting with "- " become a list.' },
   logos: { label: 'Logos', help: 'Developer, partner or award logos in a row.' },
   team: { label: 'Team', help: 'Advisors from your team, with their photo and languages.' },
+  units: { label: 'Unit types and prices', help: 'A table of what is for sale: each type with its size and starting price, and a button to ask about it.' },
+  features: { label: 'Reasons to buy', help: 'Cards with an icon or photo, a title and a line: why invest, the lifestyle, the views.' },
+  developer: { label: 'Developer', help: 'Who is building it: their logo, story and track record in figures.' },
 };
 
-/** How a section's background looks. "image" puts a photo behind it with a dark overlay. */
-export const LANDING_BACKGROUNDS = ['default', 'alt', 'primary', 'dark', 'image'] as const;
+/** How a section's background looks. "default" is the type's usual one, "plain" the page's own colour. "image" puts a photo behind it with a dark overlay. */
+export const LANDING_BACKGROUNDS = ['default', 'plain', 'alt', 'primary', 'dark', 'image'] as const;
 export type LandingBackground = (typeof LANDING_BACKGROUNDS)[number];
 export const LANDING_SPACINGS = ['compact', 'normal', 'roomy'] as const;
 export type LandingSpacing = (typeof LANDING_SPACINGS)[number];
@@ -47,7 +50,7 @@ export type ButtonShape = (typeof BUTTON_SHAPES)[number];
 export interface SectionStyle { background?: LandingBackground; image?: string; spacing?: LandingSpacing; align?: LandingAlign }
 
 /** Fonts a landing page can use. The website loads each one only when a page asks for it. */
-export const LANDING_FONTS = ['jakarta', 'inter', 'montserrat', 'playfair', 'cormorant', 'lora'] as const;
+export const LANDING_FONTS = ['jakarta', 'inter', 'montserrat', 'playfair', 'cormorant', 'lora', 'tajawal', 'cairo'] as const;
 export type LandingFont = (typeof LANDING_FONTS)[number];
 export const LANDING_FONT_LABELS: Record<LandingFont, string> = {
   jakarta: 'Plus Jakarta Sans (clean, modern)',
@@ -56,6 +59,8 @@ export const LANDING_FONT_LABELS: Record<LandingFont, string> = {
   playfair: 'Playfair Display (elegant serif)',
   cormorant: 'Cormorant Garamond (luxury serif)',
   lora: 'Lora (warm serif)',
+  tajawal: 'Tajawal (Arabic and English, clean)',
+  cairo: 'Cairo (Arabic and English, bold)',
 };
 
 export const LANDING_LIMITS = {
@@ -85,6 +90,17 @@ export const LANDING_LIMITS = {
   listingsMin: 3,
   listingsMax: 12,
   pages: 10,
+  heroFacts: 4,
+  units: 20,
+  features: 12,
+  featureText: 240,
+  stats: 4,
+  questions: 3,
+  questionOptions: 12,
+  option: 60,
+  whatsappText: 200,
+  legalId: 60,
+  disclaimer: 1500,
 } as const;
 
 /** An extra page's address on the landing domain: one lower-case name, like thank-you or privacy. */
@@ -96,24 +112,46 @@ export const HEX_COLOR_PATTERN = '#[0-9a-fA-F]{6}';
 /** A section's own id inside its page, so the editor can move it around: 6 to 24 letters and digits. */
 export const SECTION_ID_PATTERN = '[a-z0-9]{6,24}';
 
-export type HeroAction = 'enquiry' | 'whatsapp' | 'call' | 'link';
-export const HERO_ACTIONS: HeroAction[] = ['enquiry', 'whatsapp', 'call', 'link'];
+/** "brochure" goes to the page's brochure form (or the enquiry form when there isn't one). */
+export type HeroAction = 'enquiry' | 'brochure' | 'whatsapp' | 'call' | 'link';
+export const HERO_ACTIONS: HeroAction[] = ['enquiry', 'brochure', 'whatsapp', 'call', 'link'];
+
+/** Languages a page can be in. Arabic pages read right to left, and the forms and buttons speak Arabic. */
+export const LANDING_LANGUAGES = ['en', 'ar'] as const;
+export type LandingLanguage = (typeof LANDING_LANGUAGES)[number];
+
+/** Icons a "Reasons to buy" card can carry. */
+export const LANDING_ICONS = ['home', 'key', 'chart', 'shield', 'visa', 'tax', 'sea', 'view', 'park', 'school', 'metro', 'plane', 'shop', 'pool', 'gym', 'kids', 'parking', 'dining', 'spa', 'star'] as const;
+export type LandingIcon = (typeof LANDING_ICONS)[number];
 
 export interface HeroData {
   heading: string; subheading?: string; image?: string; video?: string; buttonLabel?: string; buttonAction?: HeroAction; buttonLink?: string;
-  /** "split": text beside the photo instead of over it. */
-  layout?: 'full' | 'split';
+  /** "split": text beside the photo instead of over it. "form": the photo behind, with a short enquiry form on it. */
+  layout?: 'full' | 'split' | 'form';
   height?: 'medium' | 'tall';
+  /** A small line above the headline, like "New launch · Dubai Marina". */
+  eyebrow?: string;
+  /** Key figures under the headline: starting price, handover, payment plan. */
+  facts?: { value: string; label: string }[];
+  /** A second, quieter button, like "Download brochure". */
+  button2Label?: string; button2Action?: HeroAction; button2Link?: string;
+  /** The heading of the form in the "form" layout. */
+  formHeading?: string;
 }
 export interface HighlightsData { heading?: string; items: { value: string; label: string }[] }
 export interface AboutData { heading?: string; body: string; image?: string; imageSide?: 'left' | 'right' }
 export interface GalleryData { heading?: string; images: { url: string; caption?: string }[]; layout?: 'carousel' | 'grid' }
 export interface VideoData { heading?: string; url: string; text?: string }
 export interface PaymentPlanData { heading?: string; text?: string; steps: { label: string; percent: number; milestone?: string }[] }
-export interface AmenitiesData { heading?: string; items: string[] }
+export interface AmenitiesData { heading?: string; items: string[]; layout?: 'list' | 'icons' }
 export interface MapData { heading?: string; latitude: number; longitude: number; zoom?: number; address?: string; nearby?: { place: string; time: string }[] }
 export interface FaqData { heading?: string; items: { question: string; answer: string }[] }
-export interface EnquiryData { heading?: string; text?: string; buttonLabel?: string; showCall?: boolean; showWhatsapp?: boolean }
+export interface EnquiryData { heading?: string; text?: string; buttonLabel?: string; showCall?: boolean; showWhatsapp?: boolean;
+  /** Up to three quick choices (unit type, budget…). The answers arrive in the lead's message. */
+  questions?: { label: string; options: string[] }[];
+  /** Leaves out the message box, for a shorter form. */
+  hideMessage?: boolean;
+}
 export interface TestimonialsData { heading?: string; items: { quote: string; name: string; detail?: string; photo?: string }[] }
 export interface CtaData { heading: string; text?: string; buttonLabel?: string; buttonAction?: HeroAction; buttonLink?: string }
 export interface FloorPlansData { heading?: string; text?: string; items: { name: string; size?: string; price?: string; image?: string; details?: string }[] }
@@ -128,11 +166,15 @@ export interface LogosData { heading?: string; items: { image: string; name: str
 /** agents are the advisors' slugs, as on the main website's agent pages. */
 export interface TeamData { heading?: string; text?: string; agents: string[] }
 
+export interface UnitsData { heading?: string; text?: string; items: { name: string; size?: string; price?: string; note?: string }[]; buttonLabel?: string }
+export interface FeaturesData { heading?: string; text?: string; items: { title: string; text?: string; icon?: LandingIcon; image?: string }[] }
+export interface DeveloperData { heading?: string; name: string; logo?: string; body?: string; image?: string; stats?: { value: string; label: string }[] }
+
 export interface LandingSectionDataMap {
   hero: HeroData; highlights: HighlightsData; about: AboutData; gallery: GalleryData; video: VideoData;
   payment_plan: PaymentPlanData; amenities: AmenitiesData; map: MapData; faq: FaqData; enquiry: EnquiryData;
   testimonials: TestimonialsData; cta: CtaData; floor_plans: FloorPlansData; listings: ListingsData; brochure: BrochureData;
-  countdown: CountdownData; text: TextData; logos: LogosData; team: TeamData;
+  countdown: CountdownData; text: TextData; logos: LogosData; team: TeamData; units: UnitsData; features: FeaturesData; developer: DeveloperData;
 }
 
 export type LandingSection = {
@@ -154,13 +196,32 @@ export interface LandingBranding {
   /** The page's background and text. */
   backgroundColor?: string;
   textColor?: string;
+  /** Headings, and the text too unless bodyFont says otherwise. */
   font?: LandingFont;
+  bodyFont?: LandingFont;
   /** Shown in the header and used by call and WhatsApp buttons; the brokerage's own are used when left out. */
   phone?: string;
   whatsapp?: string;
   buttonShape?: ButtonShape;
   /** A button at the right of the header. */
   headerButton?: { label: string; action: HeroAction; link?: string };
+  /** A bar fixed to the bottom of phones: Call, WhatsApp and Register. */
+  mobileBar?: boolean;
+  /** What WhatsApp opens with, already typed. */
+  whatsappText?: string;
+}
+
+/**
+ * What a property advert has to show. In Dubai that is the advertising permit (Trakheesi) number and its
+ * QR code, and for off-plan the developer, the project's registration and its escrow account. Shown in
+ * the footer of every page.
+ */
+export interface LandingLegal {
+  permitNumber?: string; permitQr?: string;
+  developer?: string; projectNumber?: string; escrowAccount?: string;
+  /** The brokerage's office registration number; the one in Website content is used when left out. */
+  orn?: string;
+  disclaimer?: string;
 }
 
 export interface LandingSeo { title?: string; description?: string; image?: string; noindex?: boolean }
@@ -168,6 +229,9 @@ export interface LandingSeo { title?: string; description?: string; image?: stri
 export interface LandingContent {
   branding: LandingBranding;
   seo: LandingSeo;
+  /** English when left out. */
+  language?: LandingLanguage;
+  legal?: LandingLegal;
   /** Where this page's enquiries are emailed, besides becoming leads. */
   enquiryEmail?: string;
   /** How this page's enquiries are routed: what people are after, and the area whose team gets them. */
@@ -182,18 +246,21 @@ export interface LandingContent {
   afterEnquiry?: { redirectPath?: string };
 }
 
-export interface LandingSubPage { id: string; path: string; title: string; seo?: LandingSeo; sections: LandingSection[] }
+/** language: left out, the page is in the home page's language. */
+export interface LandingSubPage { id: string; path: string; title: string; language?: LandingLanguage; seo?: LandingSeo; sections: LandingSection[] }
 
 /** The brokerage's own details, used where a page leaves its site name or numbers empty. */
-export interface LandingBrokerage { name: string; phone?: string; whatsapp?: string }
+export interface LandingBrokerage { name: string; phone?: string; whatsapp?: string; orn?: string }
 
 /**
  * A page as visitors see it: the brokerage's name and numbers fill whatever the page leaves out, so
  * call and WhatsApp buttons work and the team's internal page name never reaches visitors.
  */
-export function withBrokerage<T extends Pick<LandingContent, 'branding'>>(c: T, b: LandingBrokerage): T {
+export function withBrokerage<T extends Pick<LandingContent, 'branding' | 'legal'>>(c: T, b: LandingBrokerage): T {
+  const orn = c.legal?.orn || b.orn || undefined;
   return {
     ...c,
+    ...(c.legal || orn ? { legal: { ...c.legal, orn } } : {}),
     branding: {
       ...c.branding,
       siteName: c.branding.siteName || b.name,
@@ -232,6 +299,14 @@ export function starterSection(type: LandingSectionType, id: string): LandingSec
     case 'text': return { id, type, data: { heading: 'A heading', body: 'Write your text here. Leave an empty line between paragraphs.' } };
     case 'logos': return { id, type, data: { heading: 'Our partners', items: [] } };
     case 'team': return { id, type, data: { heading: 'Talk to an advisor', agents: [] } };
+    case 'units': return { id, type, data: { heading: 'Unit types and prices', items: [{ name: '1 Bedroom', size: '720 – 860 sq ft', price: 'AED 1.2M' }, { name: '2 Bedroom', size: '1,100 – 1,300 sq ft', price: 'AED 1.9M' }], buttonLabel: 'Check availability' } };
+    case 'features': return { id, type, data: { heading: 'Why buy in Dubai', items: [
+      { icon: 'key', title: 'Freehold ownership', text: 'Buyers of any nationality can own property outright in Dubai’s freehold areas.' },
+      { icon: 'tax', title: 'No yearly property tax', text: 'Dubai charges no annual property tax and no tax on personal rental income.' },
+      { icon: 'visa', title: 'Golden Visa', text: 'Property worth AED 2M or more can qualify its owner for a 10-year residence visa.' },
+      { icon: 'shield', title: 'Payments held in escrow', text: 'Off-plan payments go to a project escrow account overseen by the Dubai Land Department.' },
+    ] } };
+    case 'developer': return { id, type, data: { heading: 'The developer', name: 'Developer’s name', body: 'Who they are and what they have built.', stats: [] } };
   }
 }
 

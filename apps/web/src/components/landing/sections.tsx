@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import type { LandingSection, LandingSectionType } from '@re/shared';
+import type { LandingLanguage, LandingSection, LandingSectionType } from '@re/shared';
 import type { Card } from '@/lib/api';
 import { beds, price, PURPOSE_TEXT, typeText, videoEmbed } from '@/lib/format';
 import { pic } from '@/lib/images';
@@ -9,10 +9,12 @@ import { Bath, Bed, Phone, Size, WhatsApp } from '../icons';
 import { SlippyMap } from '../map';
 import { Video } from '../media';
 import { Photo } from '../photo';
-import { actionHref, anchorOf, digits, tel, Text } from './bits';
+import { actionHref, anchorOf, tel, Text, waHref, type Targets } from './bits';
 import { Countdown } from './countdown';
 import { LandingBrochureForm, LandingEnquiryForm } from './enquiry';
+import { amenityIcon, LineIcon } from './icons';
 import type { LandingExtras, LandingMapSettings, VisitorPage } from './types';
+import { wordsFor } from './words';
 
 /** What every section can see: the page, the sections of the page being shown, and the CRM data. */
 export interface Ctx {
@@ -22,12 +24,16 @@ export interface Ctx {
   map: LandingMapSettings;
   host?: string;
   preview?: boolean;
+  lang?: LandingLanguage;
+  targets: Targets;
+  /** The privacy page the forms link to. */
+  privacyHref?: string;
 }
 
 type Of<T extends LandingSectionType> = Extract<LandingSection, { type: T }>;
 
 /** Sections that sit on the tinted background unless their style says otherwise. */
-const TINTED: LandingSectionType[] = ['payment_plan', 'map', 'enquiry', 'brochure'];
+const TINTED: LandingSectionType[] = ['payment_plan', 'map', 'enquiry', 'brochure', 'developer'];
 
 /**
  * The frame of a section: its address (#enquire or #s-<id>), its style (background, spacing,
@@ -50,13 +56,16 @@ function Shell({ s, ctx, children, narrow, className = '' }: { s: LandingSection
 }
 
 const Heading = ({ text }: { text?: string }) => (text ? <h2>{text}</h2> : null);
-const formOn = (ctx: Ctx) => ctx.sections.some((x) => x.type === 'enquiry');
+const askHref = (ctx: Ctx) => actionHref('enquiry', undefined, {}, ctx.targets);
 
 function Hero({ s, ctx }: { s: Of<'hero'>; ctx: Ctx }) {
   const d = s.data;
   const b = ctx.page.content.branding;
-  const href = actionHref(d.buttonAction, d.buttonLink, b, formOn(ctx));
+  const href = actionHref(d.buttonAction, d.buttonLink, b, ctx.targets);
   const split = d.layout === 'split';
+  const form = d.layout === 'form';
+  // With the form right there, a button to it would be one too many: its label goes on the form instead.
+  const main = d.buttonLabel && !(form && (d.buttonAction ?? 'enquiry') === 'enquiry');
   const video = split ? null : videoEmbed(d.video);
   // Only an uploaded video file can play behind the heading; a YouTube link can't.
   const file = video?.kind === 'file' ? video.src : null;
@@ -64,21 +73,36 @@ function Hero({ s, ctx }: { s: Of<'hero'>; ctx: Ctx }) {
   const align = s.style?.align ?? 'left';
   const text = (
     <div className="inner">
+      {d.eyebrow ? <p className="eyebrow">{d.eyebrow}</p> : null}
       <h1>{d.heading}</h1>
       {d.subheading ? <p className="sub">{d.subheading}</p> : null}
-      {d.buttonLabel ? <a className="btn lp-btn arrow" href={href}>{d.buttonLabel}</a> : null}
+      {d.facts?.length ? <dl className="lp-facts">{d.facts.map((f, i) => <div key={i}><dt>{f.label}</dt><dd><bdi>{f.value}</bdi></dd></div>)}</dl> : null}
+      {main || d.button2Label ? (
+        <div className="lp-hero-acts">
+          {main ? <a className="btn lp-btn arrow" href={href}>{d.buttonLabel}</a> : null}
+          {d.button2Label ? <a className="btn lp-btn2" href={actionHref(d.button2Action, d.button2Link, b, ctx.targets)}>{d.button2Label}</a> : null}
+        </div>
+      ) : null}
     </div>
   );
   return (
     <section
       id={anchorOf(s, ctx.sections)}
       data-lp-section={s.id}
-      className={`lp-hero ${split ? 'split' : 'full'} h-${d.height ?? 'tall'} al-${align}${dark ? ' has-media' : ''}`}
+      className={`lp-hero ${split ? 'split' : 'full'}${form ? ' with-form' : ''} h-${d.height ?? 'tall'} al-${align}${dark ? ' has-media' : ''}`}
     >
       {!split && file ? <video className="bg" src={file} autoPlay muted loop playsInline poster={d.image} aria-hidden="true" />
         : !split && d.image ? <Photo className="bg" src={d.image} alt="" fetchPriority="high" /> : null}
       <div className="lp-wrap">
         {text}
+        {form ? (
+          <div className="lp-hero-form">
+            <LandingEnquiryForm
+              pageId={ctx.page.id} sectionId={s.id} host={ctx.host} preview={ctx.preview} lang={ctx.lang} privacyHref={ctx.privacyHref}
+              title={d.formHeading} button={(d.buttonAction ?? 'enquiry') === 'enquiry' ? d.buttonLabel : undefined} redirectPath={ctx.page.content.afterEnquiry?.redirectPath}
+            />
+          </div>
+        ) : null}
         {split && d.image ? <Photo className="side" src={d.image} sizes="(max-width: 860px) 100vw, 50vw" alt="" fetchPriority="high" /> : null}
       </div>
     </section>
@@ -106,6 +130,7 @@ function ListingCard({ h, siteUrl }: { h: Card; siteUrl: string }) {
 }
 
 export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
+  const w = wordsFor(ctx.lang);
   const b = ctx.page.content.branding;
   switch (s.type) {
     case 'hero':
@@ -143,7 +168,7 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
               ))}
             </div>
           ) : (
-            <Gallery title={s.data.heading || b.siteName || ctx.page.name} images={s.data.images.map((im) => pic(im.url))} />
+            <Gallery title={s.data.heading || b.siteName || ctx.page.name} images={s.data.images.map((im) => pic(im.url))} lang={ctx.lang} />
           )}
         </Shell>
       );
@@ -176,7 +201,9 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
       return (
         <Shell s={s} ctx={ctx}>
           <Heading text={s.data.heading} />
-          <ul className="lp-amenities">{s.data.items.map((a, i) => <li key={i}>{a}</li>)}</ul>
+          {s.data.layout === 'icons'
+            ? <ul className="lp-amenities tiles">{s.data.items.map((a, i) => <li key={i}><LineIcon name={amenityIcon(a)} /><span>{a}</span></li>)}</ul>
+            : <ul className="lp-amenities">{s.data.items.map((a, i) => <li key={i}>{a}</li>)}</ul>}
         </Shell>
       );
     case 'map':
@@ -187,7 +214,7 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
               <Heading text={s.data.heading} />
               {s.data.address ? <p>{s.data.address}</p> : null}
               {s.data.nearby?.length ? <ul className="lp-nearby">{s.data.nearby.map((n, i) => <li key={i}><span>{n.place}</span><span>{n.time}</span></li>)}</ul> : null}
-              <a className="small-link" href={`https://www.google.com/maps/search/?api=1&query=${s.data.latitude},${s.data.longitude}`} target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
+              <a className="small-link" href={`https://www.google.com/maps/search/?api=1&query=${s.data.latitude},${s.data.longitude}`} target="_blank" rel="noopener noreferrer">{w.maps}</a>
             </div>
             <SlippyMap
               pins={[{ id: s.id, lat: s.data.latitude, lng: s.data.longitude, label: '', title: s.data.address ?? ctx.page.name }]}
@@ -218,11 +245,11 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
         <Shell s={s} ctx={ctx}>
           <div className="lp-enquire">
             <div>
-              <h2>{s.data.heading || 'Get in touch'}</h2>
+              <h2>{s.data.heading || w.contact}</h2>
               <Text text={s.data.text} />
               <p className="lp-direct">
-                {s.data.showCall && b.phone ? <a className="btn outline" href={tel(b.phone)}><Phone /> Call</a> : null}
-                {s.data.showWhatsapp && digits(b.whatsapp) ? <a className="btn wa" href={`https://wa.me/${digits(b.whatsapp)}`}><WhatsApp /> WhatsApp</a> : null}
+                {s.data.showCall && b.phone ? <a className="btn outline" href={tel(b.phone)}><Phone /> {w.call}</a> : null}
+                {s.data.showWhatsapp && waHref(b) ? <a className="btn wa" href={waHref(b)}><WhatsApp /> WhatsApp</a> : null}
               </p>
             </div>
             <LandingEnquiryForm
@@ -232,6 +259,10 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
               button={s.data.buttonLabel}
               preview={ctx.preview}
               redirectPath={ctx.page.content.afterEnquiry?.redirectPath}
+              lang={ctx.lang}
+              privacyHref={ctx.privacyHref}
+              questions={s.data.questions}
+              message={!s.data.hideMessage}
             />
           </div>
         </Shell>
@@ -258,7 +289,7 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
         <Shell s={s} ctx={ctx} narrow>
           <h2>{s.data.heading}</h2>
           <Text text={s.data.text} />
-          {s.data.buttonLabel ? <a className="btn lp-btn arrow" href={actionHref(s.data.buttonAction, s.data.buttonLink, b, formOn(ctx))}>{s.data.buttonLabel}</a> : null}
+          {s.data.buttonLabel ? <a className="btn lp-btn arrow" href={actionHref(s.data.buttonAction, s.data.buttonLink, b, ctx.targets)}>{s.data.buttonLabel}</a> : null}
         </Shell>
       );
     case 'floor_plans':
@@ -273,7 +304,7 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
                 <h3>{f.name}</h3>
                 {f.size || f.price ? <p className="meta">{[f.size, f.price].filter(Boolean).join(' · ')}</p> : null}
                 <Text text={f.details} />
-                <a className="small-link" href={formOn(ctx) ? '#enquire' : '/#enquire'}>Ask about this layout</a>
+                <a className="small-link" href={askHref(ctx)}>{w.askLayout}</a>
               </article>
             ))}
           </div>
@@ -299,11 +330,11 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
         <Shell s={s} ctx={ctx}>
           <div className="lp-enquire">
             <div>
-              <h2>{s.data.heading || 'Download the brochure'}</h2>
+              <h2>{s.data.heading || w.brochure}</h2>
               <Text text={s.data.text} />
               {s.data.image ? <Photo className="lp-cover" src={s.data.image} sizes="(max-width: 860px) 100vw, 40vw" alt="" loading="lazy" /> : null}
             </div>
-            <LandingBrochureForm pageId={ctx.page.id} sectionId={s.id} host={ctx.host} button={s.data.buttonLabel} preview={ctx.preview} />
+            <LandingBrochureForm pageId={ctx.page.id} sectionId={s.id} host={ctx.host} button={s.data.buttonLabel} preview={ctx.preview} lang={ctx.lang} privacyHref={ctx.privacyHref} />
           </div>
         </Shell>
       );
@@ -312,7 +343,7 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
         <Shell s={s} ctx={ctx} narrow>
           <Heading text={s.data.heading} />
           <Text text={s.data.text} />
-          {s.data.endsAt ? <Countdown endsAt={s.data.endsAt} endedText={s.data.endedText} /> : ctx.preview ? <p className="note">Set the date and time it counts down to.</p> : null}
+          {s.data.endsAt ? <Countdown endsAt={s.data.endsAt} endedText={s.data.endedText} lang={ctx.lang} /> : ctx.preview ? <p className="note">Set the date and time it counts down to.</p> : null}
         </Shell>
       );
     case 'text':
@@ -347,7 +378,7 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
               <a key={a.slug} href={`${ctx.extras.siteUrl}/agents/${a.slug}`} target="_blank" rel="noopener">
                 {a.photoUrl ? <Photo src={a.photoUrl} widths={[256, 512]} sizes="160px" alt="" loading="lazy" /> : <span className="avatar" aria-hidden="true">{initials(a.name)}</span>}
                 <b>{a.name}</b>
-                <small>{a.role === 'team_leader' ? 'Team leader' : 'Property consultant'}{a.languages.length ? ` · ${a.languages.join(', ')}` : ''}</small>
+                <small>{a.role === 'team_leader' ? w.leader : w.consultant}{a.languages.length ? ` · ${a.languages.join(', ')}` : ''}</small>
               </a>
             ))}
           </div>
@@ -355,5 +386,59 @@ export function Section({ s, ctx }: { s: LandingSection; ctx: Ctx }) {
         </Shell>
       );
     }
+    case 'units': {
+      const cols = { size: s.data.items.some((u) => u.size), price: s.data.items.some((u) => u.price) };
+      return (
+        <Shell s={s} ctx={ctx}>
+          <Heading text={s.data.heading} />
+          <Text text={s.data.text} />
+          <table className="lp-units">
+            <thead><tr><th scope="col">{w.unit}</th>{cols.size ? <th scope="col">{w.size}</th> : null}{cols.price ? <th scope="col">{w.price}</th> : null}<th><span className="lp-sr">{w.ask}</span></th></tr></thead>
+            <tbody>
+              {s.data.items.map((u, i) => (
+                <tr key={i}>
+                  <th scope="row"><bdi>{u.name}</bdi>{u.note ? <small>{u.note}</small> : null}</th>
+                  {cols.size ? <td data-label={w.size}><bdi>{u.size ?? '–'}</bdi></td> : null}
+                  {cols.price ? <td data-label={w.price} className="price"><bdi>{u.price ?? '–'}</bdi></td> : null}
+                  <td className="act"><a className="btn small outline" href={askHref(ctx)}>{s.data.buttonLabel || w.ask}</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Shell>
+      );
+    }
+    case 'features':
+      return (
+        <Shell s={s} ctx={ctx}>
+          <Heading text={s.data.heading} />
+          <Text text={s.data.text} />
+          <div className="lp-features">
+            {s.data.items.map((f, i) => (
+              <article key={i} className={f.image ? 'photo' : ''}>
+                {f.image ? <Photo src={f.image} sizes="(max-width: 860px) 100vw, 33vw" alt="" loading="lazy" /> : f.icon ? <LineIcon name={f.icon} /> : null}
+                <h3>{f.title}</h3>
+                <Text text={f.text} />
+              </article>
+            ))}
+          </div>
+        </Shell>
+      );
+    case 'developer':
+      return (
+        <Shell s={s} ctx={ctx}>
+          <div className={`lp-about${s.data.image ? ' with-image' : ''}`}>
+            <div>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {s.data.logo ? <img className="lp-dev-logo" src={s.data.logo} alt={s.data.name} loading="lazy" /> : null}
+              {s.data.heading ? <p className="eyebrow">{s.data.heading}</p> : null}
+              <h2>{s.data.name}</h2>
+              <Text text={s.data.body} />
+              {s.data.stats?.length ? <dl className="lp-facts">{s.data.stats.map((f, i) => <div key={i}><dt>{f.label}</dt><dd><bdi>{f.value}</bdi></dd></div>)}</dl> : null}
+            </div>
+            {s.data.image ? <Photo src={s.data.image} sizes="(max-width: 860px) 100vw, 50vw" alt="" loading="lazy" /> : null}
+          </div>
+        </Shell>
+      );
   }
 }

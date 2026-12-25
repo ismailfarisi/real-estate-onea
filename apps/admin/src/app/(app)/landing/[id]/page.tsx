@@ -59,13 +59,11 @@ export default async function EditLandingPage({ params }: { params: Promise<{ id
         </div>
         <div className="actions">
           <a className="btn small" href={`/api/landing-preview/${id}`} target="_blank" rel="noopener">Open saved draft</a>
-          {!live || page.unpublishedChanges ? <PageButton id={id} act="publish" label={live ? 'Publish changes' : 'Publish'} variant="primary" /> : null}
-          {page.unpublishedChanges ? <PageButton id={id} act="discard" label="Throw away changes" confirm="Throw away the unpublished changes and go back to the live version?" /> : null}
           {live ? <PageButton id={id} act="unpublish" label="Take offline" confirm="Take this page offline? Its domains will show a not found page." /> : null}
           <PageButton id={id} act="delete" label="Delete" variant="danger" confirm={`Delete “${page.name}”${mine.length ? ' and its domains' : ''}? This can’t be undone.`} />
         </div>
       </div>
-      <p className="muted small section-tight">Publish puts the saved draft live, so save first. The preview below shows your changes as you make them.</p>
+      <p className="muted small section-tight">The preview shows your changes as you make them. Publish saves them and puts the page live.</p>
 
       <div className="section">
         <LandingEditor
@@ -75,6 +73,8 @@ export default async function EditLandingPage({ params }: { params: Promise<{ id
           content={page.draft}
           options={{ areas: areas.map((a) => ({ slug: a.slug, name: a.name })), agents: agents.map((a) => ({ slug: a.slug, name: a.name })) }}
           previewSrc={previewSrc}
+          live={live}
+          unpublished={page.unpublishedChanges}
         />
       </div>
 

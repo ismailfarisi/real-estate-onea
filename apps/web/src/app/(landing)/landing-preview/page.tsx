@@ -15,5 +15,5 @@ export default async function LandingPreview({ searchParams }: { searchParams: P
   const r = await landingPreview(token);
   if (!r) notFound();
   const sub = path && r.page.content.pages?.some((p) => p.path === path) ? path : undefined;
-  return <LandingPage page={r.page} preview="static" path={sub} map={mapConfig()} extras={await loadExtras(r.page.content)} />;
+  return <LandingPage page={r.page} preview="static" previewToken={token} path={sub} map={mapConfig()} extras={await loadExtras(r.page.content)} />;
 }

@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BUTTON_SHAPES, DEFAULT_BRANDING, LANDING_FONTS, LANDING_FONT_LABELS, LANDING_LIMITS, LANDING_SECTION_INFO, PURPOSES,
-  starterSection, type LandingContent, type LandingSection, type LandingSectionType,
+  landingChecklist, starterSection, type LandingLegal, type LandingContent, type LandingSection, type LandingSectionType,
 } from '@re/shared';
 import type { FormState } from '@/lib/actions';
-import { landingPreviewToken, saveLandingPage } from '../actions';
+import { discardLandingPage, landingPreviewToken, publishLandingPage, saveLandingPage } from '../actions';
+import { Checklist } from './checklist';
 import { Check, Choice, Segmented, Text, Upload, type Data } from './fields';
 import { Library } from './library';
 import { PagesPanel } from './pages-panel';
@@ -20,10 +21,40 @@ const SHAPE_LABEL: Record<string, string> = { square: 'Square', rounded: 'Rounde
 type Tab = 'sections' | 'design' | 'pages' | 'settings';
 interface Doc { name: string; slug: string; content: LandingContent }
 
-/** Amenities are typed one per line; blank lines are dropped before the page is sent or previewed. */
+const blank = (v: unknown): boolean =>
+  v === undefined || v === null || v === 0 || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && v.every(blank)) || (typeof v === 'object' && !Array.isArray(v) && Object.values(v as object).every(blank));
+const lines = (v: unknown) => (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : v);
+const ROWS = ['items', 'images', 'steps', 'nearby', 'facts', 'stats', 'questions'];
+
+/** Rows nobody filled in, and empty lines in lists typed one per line, are dropped before the page is sent or previewed. */
 function tidy(c: LandingContent): LandingContent {
-  const fix = (list: LandingSection[]) => list.map((s) => (s.type === 'amenities' ? { ...s, data: { ...s.data, items: s.data.items.map((x) => x.trim()).filter(Boolean) } } : s));
+  const fix = (sections: LandingSection[]) => sections.map((s) => {
+    const data: Data = { ...s.data };
+    for (const k of ROWS) if (Array.isArray(data[k])) data[k] = s.type === 'amenities' ? lines(data[k]) : data[k].filter((x: unknown) => !blank(x));
+    for (const k of ['facts', 'stats', 'questions']) if (Array.isArray(data[k]) && !data[k].length) delete data[k];
+    if (s.type === 'enquiry' && data.questions) data.questions = data.questions.map((q: Data) => ({ ...q, options: lines(q.options) }));
+    return { ...s, data } as LandingSection;
+  });
   return { ...c, sections: fix(c.sections), ...(c.pages ? { pages: c.pages.map((p) => ({ ...p, sections: fix(p.sections) })) } : {}) };
+}
+
+/** The API's wording for a field ("heading must be longer than or equal to 1 characters…"), as a person would say it. */
+function friendly(message: string) {
+  if (/longer than or equal to 1 |must be a string|should not be empty/.test(message)) return 'Fill this in.';
+  const long = /shorter than or equal to (\d+)/.exec(message);
+  if (long) return `Use ${long[1]} characters or fewer.`;
+  if (/percent must/.test(message)) return 'Enter a share between 0.5 and 100.';
+  if (/latitude|longitude/.test(message)) return 'Enter the number from Google Maps, like 25.0800.';
+  if (/at least 1 elements/.test(message)) return 'Add at least one choice.';
+  const text = message.replace(/^[a-z][A-Za-z0-9]* (must|is|has)/, 'This $1');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** The line above the editor when something was refused. Problems that sit on no field (the page's size, a section's id) are told in full. */
+function problemText(message: string, fields: string[]) {
+  const marked = fields.length > 0 && fields.every((f) => f !== 'content' && !/\.id$/.test(f));
+  if (!marked || message.startsWith('Not ready to publish')) return message;
+  return `Not saved. ${fields.length === 1 ? 'One field needs fixing: it is marked below.' : `${fields.length} fields need fixing: they are marked below.`}`;
 }
 
 /** Which tab, extra page and section an API field error belongs to. */
@@ -45,8 +76,8 @@ function placeOf(field: string, c: LandingContent): { tab: Tab; page?: string; s
  * preview on the right. Every change shows in the preview at once; Save sends the whole draft, which the
  * API checks section by section. Undo and redo cover everything since the page was opened.
  */
-export function LandingEditor({ id, name, slug, content, options, previewSrc }: {
-  id: string; name: string; slug: string; content: LandingContent; options: Options; previewSrc: string;
+export function LandingEditor({ id, name, slug, content, options, previewSrc, live, unpublished }: {
+  id: string; name: string; slug: string; content: LandingContent; options: Options; previewSrc: string; live: boolean; unpublished: boolean;
 }) {
   const start: Doc = { name, slug, content: { ...content, branding: { ...DEFAULT_BRANDING, ...content.branding } } };
   const [hist, setHist] = useState<{ past: Doc[]; now: Doc; future: Doc[] }>({ past: [], now: start, future: [] });
@@ -80,6 +111,10 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
   const [src, setSrc] = useState(previewSrc);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [checks, setChecks] = useState(false);
+  const [drag, setDrag] = useState<{ from: number; over: number } | null>(null);
+  const leaving = useRef(false);
   const [result, setResult] = useState<FormState>({});
 
   const tidied = useMemo(() => tidy(c), [c]);
@@ -92,30 +127,53 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
   const page = pageIndex >= 0 ? c.pages![pageIndex] : undefined;
   const sections = page ? page.sections : c.sections;
   const at = page ? `pages.${pageIndex}.sections` : 'sections';
-  const err = (path: string) => errors[`content.${path}`];
+  const err = (path: string) => (errors[`content.${path}`] ? friendly(errors[`content.${path}`]) : undefined);
   const setSections = (next: LandingSection[]) =>
     setContent((x) => (page ? { ...x, pages: x.pages!.map((p) => (p.id === page.id ? { ...p, sections: next } : p)) } : { ...x, sections: next }));
-  const setSection = (i: number, next: Partial<LandingSection>) => setSections(sections.map((s, k) => (k === i ? ({ ...s, ...next } as LandingSection) : s)));
+  /** Changes the section where it is now, not where it was: an upload can finish long after it was started. */
+  const setSection = (i: number, next: Partial<LandingSection>) => {
+    const { id: sid } = sections[i];
+    const edit = (list: LandingSection[]) => list.map((s) => (s.id === sid ? ({ ...s, ...next } as LandingSection) : s));
+    setContent((x) => (page ? { ...x, pages: x.pages?.map((p) => (p.id === page.id ? { ...p, sections: edit(p.sections) } : p)) } : { ...x, sections: edit(x.sections) }));
+  };
+  /** Adding, moving and removing sections are undone one at a time, never together with the typing around them. */
+  const rearrange = (next: LandingSection[]) => {
+    last.current = 0;
+    setSections(next);
+    last.current = 0;
+  };
   const move = (i: number, d: number) => {
     const next = [...sections];
     [next[i], next[i + d]] = [next[i + d], next[i]];
-    setSections(next);
+    rearrange(next);
+  };
+  /** Drops the dragged section where another one is. */
+  const drop = () => {
+    if (drag && drag.from !== drag.over) {
+      const next = [...sections];
+      const [s] = next.splice(drag.from, 1);
+      next.splice(drag.over, 0, s);
+      rearrange(next);
+    }
+    setDrag(null);
   };
   const insert = (type: LandingSectionType, i: number) => {
     const s = starterSection(type, newId());
-    setSections([...sections.slice(0, i), s, ...sections.slice(i)]);
+    rearrange([...sections.slice(0, i), s, ...sections.slice(i)]);
     setOpen(s.id);
     setPart('content');
   };
   const duplicate = (i: number) => {
     const copy = { ...structuredClone(sections[i]), id: newId() };
-    setSections([...sections.slice(0, i + 1), copy, ...sections.slice(i + 1)]);
+    rearrange([...sections.slice(0, i + 1), copy, ...sections.slice(i + 1)]);
     setOpen(copy.id);
   };
 
   const b = c.branding;
   const setB = (k: keyof typeof b) => (v: unknown) => setContent((x) => ({ ...x, branding: { ...x.branding, [k]: v === '' ? undefined : v } }));
   const setSeo = (k: keyof LandingContent['seo']) => (v: unknown) => setContent((x) => ({ ...x, seo: { ...x.seo, [k]: v === '' ? undefined : v } }));
+
+  const setLegal = (k: keyof LandingLegal) => (v: string) => setContent((x) => ({ ...x, legal: { ...x.legal, [k]: v || undefined } }));
 
   // Opens a section wherever it is (home or an extra page), from the preview or an error.
   const reveal = useCallback((sectionId: string) => {
@@ -128,28 +186,61 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
     window.setTimeout(() => document.getElementById(`lp-s-${sectionId}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50);
   }, [c]);
 
-  async function save() {
-    if (saving) return;
+  /** Shows what the API refused: the message in the toolbar, and the first field it is about. */
+  function showProblems(r: FormState) {
+    setResult(r);
+    setErrors(r.fields ?? {});
+    const first = Object.keys(r.fields ?? {})[0];
+    if (!first) return;
+    const where = placeOf(first, tidied);
+    setTab(where.tab);
+    if (where.page !== undefined) setPageId(where.page);
+    if (where.section) {
+      setOpen(where.section);
+      setPart(/\.style\.|\.navLabel/.test(first) ? 'style' : 'content');
+      const at = where.section;
+      window.setTimeout(() => (document.querySelector(`#lp-s-${at} .field-error`) ?? document.getElementById(`lp-s-${at}`))?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+    }
+  }
+
+  async function save(): Promise<boolean> {
+    if (saving) return false;
     setSaving(true);
+    // The editor now holds what is sent, so the problems the API names sit on the right rows.
+    setHist((h) => ({ ...h, now: { ...h.now, content: tidied } }));
     const fd = new FormData();
     fd.set('id', id);
     fd.set('payload', payload);
     const sent = payload;
     const r = await saveLandingPage({}, fd).catch(() => ({ error: 'Couldn’t reach the server. Check your connection and try again.' }) as FormState);
     setSaving(false);
-    setResult(r);
-    setErrors(r.fields ?? {});
-    if (!r.error) return setSavedJson(sent);
-    const first = Object.keys(r.fields ?? {})[0];
-    if (first) {
-      const where = placeOf(first, c);
-      setTab(where.tab);
-      if (where.page !== undefined) setPageId(where.page);
-      if (where.section) {
-        setOpen(where.section);
-        setPart(/\.style\.|\.navLabel/.test(first) ? 'style' : 'content');
-      }
+    showProblems(r);
+    if (r.error) return false;
+    setSavedJson(sent);
+    return true;
+  }
+
+  /** Saves what isn't saved yet, then puts the page live. */
+  async function publish() {
+    setChecks(false);
+    if (publishing) return;
+    setPublishing(true);
+    try {
+      if (dirty && !(await save())) return;
+      showProblems(await publishLandingPage(id).catch(() => ({ error: 'Couldn’t reach the server. Check your connection and try again.' }) as FormState));
+    } finally {
+      setPublishing(false);
     }
+  }
+  const checklist = useMemo(() => landingChecklist(tidied), [tidied]);
+
+  async function discard() {
+    if (!window.confirm('Throw away every change since the last publish and go back to the live version?')) return;
+    const r = await discardLandingPage(id).catch(() => ({ error: 'Couldn’t reach the server. Check your connection and try again.' }) as FormState);
+    if (r.error) return setResult(r);
+    // The editor holds its own copy of the draft, so it starts again from the live version.
+    leaving.current = true;
+    window.location.reload();
   }
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -177,7 +268,7 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
   // Unsaved changes: the browser asks before closing or reloading, and links inside the admin ask too.
   useEffect(() => {
     if (!dirty) return;
-    const before = (e: BeforeUnloadEvent) => e.preventDefault();
+    const before = (e: BeforeUnloadEvent) => { if (!leaving.current) e.preventDefault(); };
     const click = (e: MouseEvent) => {
       const a = (e.target as HTMLElement).closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || a.target === '_blank' || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey) return;
@@ -204,7 +295,7 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
   }, [id, previewSrc]);
 
   const errorsIn = (t: Tab) => Object.keys(errors).filter((f) => placeOf(f, c).tab === t).length;
-  const status = saving ? 'Saving…' : result.error && !dirty ? result.error : dirty ? 'Unsaved changes' : result.ok ? 'Saved to the draft' : 'All changes saved to the draft';
+  const status = publishing ? 'Publishing…' : saving ? 'Saving…' : result.error ? (dirty ? 'Not saved' : 'Not published') : dirty ? 'Unsaved changes' : result.ok ? (result.ok.startsWith('Published') ? 'Published' : 'Saved to the draft') : 'All changes saved to the draft';
 
   return (
     <div className="lp-builder">
@@ -214,9 +305,16 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
             <button type="button" className="btn ghost small" onClick={undo} disabled={!hist.past.length} title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
             <button type="button" className="btn ghost small" onClick={redo} disabled={!hist.future.length} title="Redo (Ctrl+Shift+Z)" aria-label="Redo">↷</button>
           </div>
-          <span className={`lp-status ${result.error && !dirty ? 'err' : dirty ? 'warn' : 'muted'}`} role="status">{status}</span>
-          <button type="button" className="btn primary small" onClick={save} disabled={saving || !dirty} title="Save (Ctrl+S)">{saving ? 'Saving…' : 'Save draft'}</button>
+          <span className={`lp-status ${result.error ? 'err' : dirty ? 'warn' : 'muted'}`} role="status">{status}</span>
+          <button type="button" className="btn small" onClick={() => void save()} disabled={saving || publishing || !dirty} title="Save (Ctrl+S)">Save draft</button>
+          <button type="button" className="btn primary small" onClick={() => (checklist.length ? setChecks(true) : void publish())} disabled={saving || publishing || (live && !unpublished && !dirty)}>{publishing ? 'Publishing…' : live ? 'Publish changes' : 'Publish'}</button>
         </div>
+        {result.error ? (
+          <p className="lp-problem" role="alert">
+            <span>{problemText(result.error, Object.keys(errors))}</span>
+            <button type="button" className="btn ghost small" onClick={() => setResult({})} aria-label="Close">✕</button>
+          </p>
+        ) : null}
 
         <nav className="lp-tabs" role="tablist">
           {(['sections', 'design', 'pages', 'settings'] as Tab[]).map((t) => (
@@ -243,18 +341,24 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
                   const isOpen = open === s.id;
                   const problems = Object.keys(errors).some((f) => f.startsWith(`content.${at}.${i}.`));
                   return (
-                    <li key={s.id} id={`lp-s-${s.id}`} className={`lp-section${s.hidden ? ' hidden' : ''}${problems ? ' has-error' : ''}${isOpen ? ' open' : ''}`}>
+                    <li
+                      key={s.id}
+                      id={`lp-s-${s.id}`}
+                      onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== i) setDrag({ ...drag, over: i }); } }}
+                      onDrop={(e) => { e.preventDefault(); drop(); }}
+                      className={`lp-section${drag?.over === i && drag.from !== i ? (drag.from < i ? ' drop-after' : ' drop-before') : ''}${s.hidden ? ' hidden' : ''}${problems ? ' has-error' : ''}${isOpen ? ' open' : ''}`}>
                       <div className="lp-section-head">
+                        <span className="lp-grip" draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', s.id); setDrag({ from: i, over: i }); }} onDragEnd={() => setDrag(null)} title="Drag to move" aria-hidden="true">⠿</span>
                         <button type="button" className="lp-section-title" onClick={() => setOpen(isOpen ? null : s.id)} aria-expanded={isOpen}>
                           <b>{LANDING_SECTION_INFO[s.type].label}</b>
-                          <span className="muted">{(s.data as Data).heading || ''}{s.hidden ? ' · hidden' : ''}{s.navLabel ? ` · menu: ${s.navLabel}` : ''}</span>
+                          <span className="muted">{(s.data as Data).heading || (s.data as Data).name || ''}{s.hidden ? ' · hidden' : ''}{s.navLabel ? ` · menu: ${s.navLabel}` : ''}</span>
                         </button>
                         <div className="actions">
                           <button type="button" className="btn ghost small" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up" title="Move up">↑</button>
                           <button type="button" className="btn ghost small" disabled={i === sections.length - 1} onClick={() => move(i, 1)} aria-label="Move down" title="Move down">↓</button>
                           <button type="button" className="btn ghost small" onClick={() => duplicate(i)} disabled={sections.length >= LANDING_LIMITS.sections} aria-label="Duplicate" title="Duplicate">⧉</button>
                           <button type="button" className="btn ghost small" onClick={() => setSection(i, { hidden: !s.hidden || undefined })} title={s.hidden ? 'Show on the page' : 'Hide from the page'}>{s.hidden ? 'Show' : 'Hide'}</button>
-                          <button type="button" className="btn ghost small" onClick={() => window.confirm(`Remove this ${LANDING_SECTION_INFO[s.type].label.toLowerCase()} section?`) && setSections(sections.filter((_, k) => k !== i))} aria-label="Remove" title="Remove">✕</button>
+                          <button type="button" className="btn ghost small" onClick={() => window.confirm(`Remove this ${LANDING_SECTION_INFO[s.type].label.toLowerCase()} section?`) && rearrange(sections.filter((_, k) => k !== i))} aria-label="Remove" title="Remove">✕</button>
                         </div>
                       </div>
                       {isOpen ? (
@@ -298,7 +402,8 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
                   {err(`branding.${k}`) ? <small className="field-error">{err(`branding.${k}`)}</small> : null}
                 </label>
               ))}
-              <Choice label="Font" value={b.font ?? 'jakarta'} options={LANDING_FONTS.map((f) => [f, LANDING_FONT_LABELS[f]] as [string, string])} onChange={setB('font')} wide />
+              <Choice label="Heading font" value={b.font ?? 'jakarta'} options={LANDING_FONTS.map((f) => [f, LANDING_FONT_LABELS[f]] as [string, string])} onChange={setB('font')} wide />
+              <Choice label="Text font" value={b.bodyFont ?? ''} options={[['', 'Same as the headings'], ...LANDING_FONTS.map((f) => [f, LANDING_FONT_LABELS[f]] as [string, string])]} onChange={setB('bodyFont')} wide />
               <Segmented label="Buttons" value={b.buttonShape ?? 'square'} options={BUTTON_SHAPES.map((s) => [s, SHAPE_LABEL[s]] as [string, string])} onChange={setB('buttonShape')} />
               <h4 className="wide">Header button</h4>
               <Text label="Label" value={b.headerButton?.label} onChange={(v) => setB('headerButton')(v ? { action: 'enquiry', ...b.headerButton, label: v } : '')} max={LANDING_LIMITS.buttonLabel} wide={false} error={err('branding.headerButton.label')} hint="Left empty, the header shows the phone number." placeholder="Register interest" />
@@ -311,6 +416,8 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
               <h4 className="wide">Contact</h4>
               <Text label="Phone" value={b.phone} onChange={setB('phone')} max={30} wide={false} error={err('branding.phone')} hint="Left empty, the brokerage’s number is used." />
               <Text label="WhatsApp" value={b.whatsapp} onChange={setB('whatsapp')} max={30} wide={false} error={err('branding.whatsapp')} hint="Left empty, the brokerage’s WhatsApp is used." />
+              <Text label="WhatsApp message" value={b.whatsappText} onChange={setB('whatsappText')} max={LANDING_LIMITS.whatsappText} error={err('branding.whatsappText')} hint="Already typed when someone opens WhatsApp from this page." placeholder="Hello, I’m interested in this project." />
+              <Check label="On phones, keep Call, WhatsApp and Register at the bottom of the screen" checked={!!b.mobileBar} onChange={(v) => setB('mobileBar')(v || '')} />
               <h4 className="wide">Ad tracking</h4>
               <Check
                 label="Load the brokerage’s ad pixels and cookie banner on this page"
@@ -336,6 +443,16 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
               <h4 className="wide">Page</h4>
               <label className="field"><span>Name</span><input value={doc.name} onChange={(e) => { const v = e.target.value; change((d) => ({ ...d, name: v })); }} required minLength={2} maxLength={160} />{errors.name ? <small className="field-error">{errors.name}</small> : null}</label>
               <label className="field"><span>Short name</span><input value={doc.slug} onChange={(e) => { const v = e.target.value.toLowerCase(); change((d) => ({ ...d, slug: v })); }} maxLength={150} pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Lower-case words joined by dashes" /><small>For your team only.</small>{errors.slug ? <small className="field-error">{errors.slug}</small> : null}</label>
+              <Choice label="Language" value={c.language ?? 'en'} options={[['en', 'English'], ['ar', 'Arabic (right to left)']]} onChange={(v) => setContent((x) => ({ ...x, language: v === 'en' ? undefined : (v as 'ar') }))} hint="For a second language, add a version on the Pages tab." />
+              <h4 className="wide">Advert permit and project details</h4>
+              <p className="muted small wide">Shown at the bottom of every page. Property adverts in Dubai must show their Trakheesi permit number and QR code.</p>
+              <Text label="Permit number" value={c.legal?.permitNumber} onChange={setLegal('permitNumber')} max={LANDING_LIMITS.legalId} wide={false} error={err('legal.permitNumber')} />
+              <Text label="Brokerage ORN" value={c.legal?.orn} onChange={setLegal('orn')} max={LANDING_LIMITS.legalId} wide={false} error={err('legal.orn')} hint="Left empty, the one in Website content is used." />
+              <Upload label="Permit QR code" value={c.legal?.permitQr} onChange={setLegal('permitQr')} error={err('legal.permitQr')} />
+              <Text label="Developer" value={c.legal?.developer} onChange={setLegal('developer')} max={160} wide={false} error={err('legal.developer')} />
+              <Text label="Project registration number" value={c.legal?.projectNumber} onChange={setLegal('projectNumber')} max={LANDING_LIMITS.legalId} wide={false} error={err('legal.projectNumber')} />
+              <Text label="Escrow account" value={c.legal?.escrowAccount} onChange={setLegal('escrowAccount')} max={120} error={err('legal.escrowAccount')} placeholder="Bank and account number" />
+              <Text label="Disclaimer" area rows={3} value={c.legal?.disclaimer} onChange={setLegal('disclaimer')} max={LANDING_LIMITS.disclaimer} error={err('legal.disclaimer')} />
               <h4 className="wide">Search engines and sharing</h4>
               <Text label="Title" value={c.seo.title} onChange={setSeo('title')} max={70} error={err('seo.title')} hint="Shown in Google and on the browser tab. Up to 70 characters." />
               <Text label="Description" area rows={3} value={c.seo.description} onChange={setSeo('description')} max={160} error={err('seo.description')} hint="Shown under the title in Google. Up to 160 characters." />
@@ -352,7 +469,9 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
 
       <div className="lp-view">
         <div className="lp-viewbar">
-          <span className="muted small">{page ? `/${page.path}` : 'Home page'} · live preview of your unsaved changes</span>
+          <span className="muted small">{page ? `/${page.path}` : 'Home page'} · live preview</span>
+          {live && (unpublished || dirty) ? <button type="button" className="btn ghost small" onClick={() => void discard()}>Go back to the live version</button> : null}
+          {checklist.length ? <button type="button" className="btn ghost small" onClick={() => setChecks(true)}>{checklist.length} to check before publishing</button> : null}
           <div className="lp-seg" role="radiogroup" aria-label="Preview size">
             {(['desktop', 'tablet', 'phone'] as Device[]).map((d) => (
               <button key={d} type="button" role="radio" aria-checked={device === d} className={device === d ? 'on' : ''} onClick={() => setDevice(d)}>{{ desktop: 'Desktop', tablet: 'Tablet', phone: 'Phone' }[d]}</button>
@@ -362,6 +481,15 @@ export function LandingEditor({ id, name, slug, content, options, previewSrc }: 
         <Preview src={src} content={tidied} path={page?.path ?? ''} selected={tab === 'sections' && open ? open : undefined} device={device} onSelect={reveal} />
       </div>
 
+      {checks ? (
+        <Checklist
+          items={checklist}
+          label={live ? 'Publish changes' : 'Publish'}
+          onPublish={() => void publish()}
+          onOpen={(item) => { if (item.section) reveal(item.section); else setTab(item.tab ?? 'sections'); }}
+          onClose={() => setChecks(false)}
+        />
+      ) : null}
       {library ? (
         <Library
           where={page ? `On “${page.title}”, at position ${library.at + 1}` : `On the home page, at position ${library.at + 1}`}

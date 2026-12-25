@@ -51,7 +51,20 @@ describe.skipIf(!dbUp)('website features', () => {
       expect(got.status).toBe(200);
       expect(got.headers.get('content-type')).toBe('image/jpeg');
       expect(got.headers.get('x-content-type-options')).toBe('nosniff');
+      // A landing page on its own domain shows these files, so a browser mustn't refuse them there.
+      expect(got.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
       expect(Buffer.from(await got.arrayBuffer()).equals(JPEG)).toBe(true);
+      // Safari plays a video only when the server answers with the part it asks for.
+      const part = async (range: string) => {
+        const p = await fetch(h.base + path, { headers: { range } });
+        return [p.status, p.headers.get('content-range'), Buffer.from(await p.arrayBuffer())] as const;
+      };
+      const n = JPEG.length;
+      expect(await part('bytes=0-1')).toEqual([206, `bytes 0-1/${n}`, JPEG.subarray(0, 2)]);
+      expect(await part('bytes=2-')).toEqual([206, `bytes 2-${n - 1}/${n}`, JPEG.subarray(2)]);
+      expect(await part('bytes=-3')).toEqual([206, `bytes ${n - 3}-${n - 1}/${n}`, JPEG.subarray(n - 3)]);
+      expect((await part(`bytes=${n}-`)).slice(0, 2)).toEqual([416, `bytes */${n}`]);
+      expect((await part('bytes=5-2'))[0]).toBe(200);
       const audit = await h.q(`select action from audit_logs where tenant_id = $1 and action = 'media.uploaded'`, [h.tenantId]);
       expect(audit.length).toBeGreaterThan(0);
     });
