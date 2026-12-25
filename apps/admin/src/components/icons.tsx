@@ -17,6 +17,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   viewings: <><rect x="4" y="5.5" width="16" height="14" rx="2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4M9 14.5l2 2 4-4" /></>,
   assistant: <><path d="M12 4v3M6 9.5h12v9H6z" /><path d="M9.5 13v1.5M14.5 13v1.5M3.5 12.5v3M20.5 12.5v3" /></>,
   inventory: <><path d="M4 20V6l7-2.5V20M11 9l9 2.5V20M3 20h18" /><path d="M7 9v.5M7 13v.5M15.5 14v.5M15.5 17v.5" /></>,
+  investors: <><path d="M4 19.5h16M6 16l4-5 3.5 3L19 7" /><path d="M15 7h4v4" /></>,
   plus: <><path d="M12 5v14M5 12h14" /></>,
   search: <><circle cx="11" cy="11" r="6" /><path d="m15.5 15.5 4 4" /></>,
   menu: <><path d="M4 7h16M4 12h16M4 17h16" /></>,

@@ -13,6 +13,9 @@ export const NOTE_NEEDS = tool('note_needs', 'Write down what the visitor is loo
   mustHave: { type: 'array', items: { type: 'string' }, description: 'Amenities from the list you were given' },
 });
 
+/** Only offered while the investor side is switched on. */
+export const INVESTMENT_FIGURES = tool('investment_figures', 'Estimated rent, yield, service charge and price per sq ft of one home for sale, each with its source and date.', { reference: text('The home\'s reference') }, ['reference']);
+
 export const TOOLS: AiTool[] = [
   NOTE_NEEDS,
   tool('search_homes', 'Search the homes on the website now, using what has been written down. The visitor sees the results as cards with the price, so don\'t list every detail.'),

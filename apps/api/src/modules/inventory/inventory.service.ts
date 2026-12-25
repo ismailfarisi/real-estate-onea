@@ -481,7 +481,8 @@ export class InventoryService implements OnModuleInit {
     const { listings: l } = await this.settings.get(tenantId);
     if (!l.staleAfterDays) return;
     const day = new Date(now.getTime() + 4 * HOUR).toISOString().slice(0, 10);
-    await this.steps.add(this.db, { tenantId, kind: 'listing.stale', entity: 'tenant', entityId: tenantId, key: `stale:${day}`, runAt: new Date(`${day}T09:00:00+04:00`) });
+    const added = await this.steps.add(this.db, { tenantId, kind: 'listing.stale', entity: 'tenant', entityId: tenantId, key: `stale:${day}`, runAt: new Date(`${day}T09:00:00+04:00`) });
+    if (added) await this.steps.wake('tenant', tenantId);
   }
 
   private async staleStep(step: StepRow, now: Date) {

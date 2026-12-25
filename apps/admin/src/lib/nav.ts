@@ -6,7 +6,7 @@
 import type { Permission } from '@re/shared';
 
 export type IconName =
-  | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'landing' | 'settings' | 'activity' | 'chats' | 'viewings' | 'assistant' | 'inventory'
+  | 'dashboard' | 'alerts' | 'leads' | 'pool' | 'listings' | 'deals' | 'people' | 'content' | 'landing' | 'settings' | 'activity' | 'chats' | 'viewings' | 'assistant' | 'inventory' | 'investors'
   | 'plus' | 'search' | 'menu' | 'more' | 'collapse' | 'eye' | 'eye-off';
 
 export type NavItem = { href: string; label: string; icon: IconName; badge?: number };
@@ -23,6 +23,7 @@ const GROUPS: { label: string; items: (Omit<NavItem, 'badge'> & { needs?: Permis
       { href: '/pool', label: 'Lead pool', icon: 'pool', needs: 'pool.claim' },
       { href: '/chats', label: 'Chats', icon: 'chats', needs: 'leads.read' },
       { href: '/viewings', label: 'Viewings', icon: 'viewings', needs: 'leads.read' },
+      { href: '/investors', label: 'Investors', icon: 'investors', needs: 'leads.read' },
       { href: '/listings', label: 'Listings', icon: 'listings', needs: 'listings.read' },
       { href: '/inventory', label: 'Inventory', icon: 'inventory', needs: 'listings.read' },
       { href: '/deals', label: 'Deals', icon: 'deals', needs: 'deals.read' },

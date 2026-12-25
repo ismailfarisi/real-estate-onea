@@ -201,6 +201,13 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
             </section>
           ) : null}
 
+          {mayUpdate && lead.purpose !== 'rent' ? (
+            <section className="panel">
+              <h3>Buying to invest?</h3>
+              <p className="muted" style={{ fontSize: 'var(--text-sm)' }}>A profile keeps their budget and target yield, finds what fits and drafts comparisons for you to send.</p>
+              <Link className="btn small" href={`/investors?lead=${lead.id}`}>Investor profile</Link>
+            </section>
+          ) : null}
           {mayUpdate && open && homes.length ? (
             <section className="panel">
               <h3>Book a viewing</h3>

@@ -68,7 +68,7 @@ export type RentFrequency = (typeof RENT_FREQUENCIES)[number];
 export const SEARCH_MAX_CHOICES = 20;
 
 /** What an alert to a staff member is about. */
-export const NOTIFICATION_KINDS = ['lead_assigned', 'lead_escalated_to_you', 'lead_escalated_away', 'lead_returned_to_pool', 'follow_up_due', 'chat_waiting', 'chat_handover', 'viewing_requested', 'viewing_changed', 'viewing_soon', 'import_waiting', 'listing_stale'] as const;
+export const NOTIFICATION_KINDS = ['lead_assigned', 'lead_escalated_to_you', 'lead_escalated_away', 'lead_returned_to_pool', 'follow_up_due', 'chat_waiting', 'chat_handover', 'viewing_requested', 'viewing_changed', 'viewing_soon', 'import_waiting', 'listing_stale', 'investor_waiting'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 /** Where alerts can go. In-app is always on; WhatsApp is not connected yet. */
 export const NOTIFICATION_CHANNELS = ['email', 'whatsapp'] as const;

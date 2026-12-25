@@ -21,6 +21,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Actor } from '../common/actor.js';
+import type { InvestorsService as Investors } from '../modules/investors/investors.service.js';
 import { slugify } from '../common/util.js';
 import type { InventoryService as Inventory } from '../modules/inventory/inventory.service.js';
 import { demoArabic } from './demo-arabic.js';
@@ -60,6 +61,7 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
   const { AppModule } = await import('../app.module.js');
   const { LeadsService } = await import('../modules/leads/leads.service.js');
   const { InventoryService } = await import('../modules/inventory/inventory.service.js');
+  const { InvestorsService } = await import('../modules/investors/investors.service.js');
   const { DealsService } = await import('../modules/deals/deals.service.js');
   const app = await NestFactory.createApplicationContext(AppModule, { logger: quiet ? false : ['error', 'warn'] });
   const db = app.get<Db>(DB);
@@ -318,6 +320,7 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
 
     // ─── Units from a developer's price lists ──────────────────
     if (brand === 'larkmoor') await demoUnits(app.get(InventoryService), db, { id: admin.id, tenantId, role: 'admin', teamId: null, name: admin.name }, now);
+    if (brand === 'larkmoor') await demoInvestors(app.get(InvestorsService), db, { id: admin.id, tenantId, role: 'admin', teamId: null, name: admin.name }, withAgent.slice(3, 5).map((l) => l.id), now);
 
     // ─── Arabic, for a brand that shows its website in it ──────
     if ('languages' in look.branding && look.branding.languages.includes('ar')) {
@@ -351,6 +354,24 @@ async function demoUnits(inventory: Inventory, db: Db, admin: Actor, now: Date) 
   for (const [i, [at, table]] of lists.entries()) {
     const b = await inventory.receive(admin.tenantId, source.id, table, { fileName: `Canal Residences ${at.toISOString().slice(0, 10)}.xlsx`, by: admin.id, now: at });
     if (i < lists.length - 1) await inventory.decide(admin, b.id, { approve: true }, at);
+  }
+}
+
+/** Two investor profiles, sample service charges, and one comparison waiting to be read. */
+async function demoInvestors(investors: Investors, db: Db, admin: Actor, leadIds: string[], now: Date) {
+  const day = new Date(now.getTime() - 60 * 86_400_000).toISOString().slice(0, 10);
+  const places = await db.select({ id: areas.id, slug: areas.slug }).from(areas).where(eq(areas.tenantId, admin.tenantId));
+  for (const [slug, value] of [['dubai-marina', 17.5], ['business-bay', 16], ['downtown-dubai', 24], ['jumeirah-village-circle', 13]] as const) {
+    const area = places.find((a) => a.slug === slug);
+    if (area) await investors.addFigure(admin, { kind: 'service_charge', areaId: area.id, value, source: 'Sample figure, not a real one', asOf: day }, now);
+  }
+  const bay = places.find((a) => a.slug === 'business-bay');
+  if (bay) for (const [bedrooms, value] of [[1, 95_000], [2, 140_000], [3, 205_000]]) await investors.addFigure(admin, { kind: 'rent', areaId: bay.id, propertyType: 'apartment', bedrooms, value, source: 'Sample figure, not a real one', asOf: day }, now);
+  const profiles = [{ budgetMin: 1_000_000, budgetMax: 2_600_000, targetYield: 6, holdYears: 5, minBeds: 1, maxBeds: 2, alertsOk: true }, { budgetMax: 9_000_000, holdYears: 10, stage: 'off_plan' as const, areas: ['business-bay'] }];
+  for (const [i, leadId] of leadIds.entries()) {
+    const p = await investors.create(admin, leadId, profiles[i]);
+    const homes = (await investors.get(admin, p.id)).matches.slice(0, 3);
+    if (i === 0 && homes.length) await investors.report(admin, p.id, { listings: homes.filter((h) => h.kind === 'listing').map((h) => h.id), units: homes.filter((h) => h.kind === 'unit').map((h) => h.id) });
   }
 }
 

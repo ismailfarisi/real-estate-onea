@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { BatchState, Branding, ChangeKind, RowProblem, UnitRow, UnitState, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
+import type { InvestorStage, MarketFigureKind, PropertyType, ReportItem, ReportState, BatchState, Branding, ChangeKind, RowProblem, UnitRow, UnitState, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -862,6 +862,89 @@ export const marketEvents = pgTable(
     /** Whose figure it is, in words a client could read: "Developer price list, 3 May 2027". */
     source: varchar('source', { length: 200 }).notNull(),
     at: timestamp('at', { withTimezone: true }).notNull(),
+    /** When it was held against the investors' profiles. */
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
   },
-  (t) => [index('market_events_tenant').on(t.tenantId, t.at), index('market_events_unit').on(t.unitId, t.at)],
+  (t) => [index('market_events_new').on(t.tenantId, t.at).where(sql`scanned_at is null`), index('market_events_tenant').on(t.tenantId, t.at), index('market_events_unit').on(t.unitId, t.at)],
+);
+
+// ─── Investors ───────────────────────────────────────────────────────────
+
+/** What an investor wants, kept on their lead: contact details, owner and history stay there. */
+export const investors = pgTable(
+  'investors',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    budgetMin: numeric('budget_min', { precision: 14, scale: 2 }),
+    budgetMax: numeric('budget_max', { precision: 14, scale: 2 }),
+    targetYield: numeric('target_yield', { precision: 4, scale: 1 }),
+    areas: jsonb('areas').$type<string[]>().notNull().default([]),
+    types: jsonb('types').$type<PropertyType[]>().notNull().default([]),
+    minBeds: integer('min_beds'),
+    maxBeds: integer('max_beds'),
+    stage: varchar('stage', { length: 20 }).$type<InvestorStage>().notNull().default('any'),
+    holdYears: integer('hold_years'),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    note: varchar('note', { length: 1000 }),
+    /** Drafts are made for them when something new fits. */
+    active: boolean('active').notNull().default(true),
+    /** When, and to whom, they said yes to alerts. Without it an alert can't be sent to them. */
+    alertsOkAt: timestamp('alerts_ok_at', { withTimezone: true }),
+    alertsOkById: uuid('alerts_ok_by_id').references(() => users.id, { onDelete: 'set null' }),
+    /** chat: filled in from what they told the assistant. */
+    origin: varchar('origin', { length: 20 }).$type<'staff' | 'chat'>().notNull().default('staff'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('investors_lead').on(t.leadId), index('investors_tenant').on(t.tenantId)],
+);
+
+/** A comparison or an alert. Written as a draft; a person approves it before it goes anywhere. */
+export const investorReports = pgTable(
+  'investor_reports',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    investorId: uuid('investor_id').notNull().references(() => investors.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).$type<'report' | 'alert'>().notNull(),
+    state: varchar('state', { length: 20 }).$type<ReportState>().notNull().default('waiting'),
+    title: varchar('title', { length: 200 }).notNull(),
+    text: text('text').notNull(),
+    items: jsonb('items').$type<ReportItem[]>().notNull(),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    /** Which model put the figures into words, or "built-in". */
+    writtenBy: varchar('written_by', { length: 120 }).notNull(),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /** email, or self: the advisor sent it their own way. */
+    sentBy: varchar('sent_by', { length: 20 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('investor_reports_investor').on(t.investorId, t.createdAt), index('investor_reports_waiting').on(t.tenantId).where(sql`state = 'waiting'`)],
+);
+
+/** Service charges, rents and price levels from outside sources, typed in by the team with where they are from. */
+export const marketFigures = pgTable(
+  'market_figures',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: varchar('kind', { length: 20 }).$type<MarketFigureKind>().notNull(),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => contentEntries.id, { onDelete: 'cascade' }),
+    building: varchar('building', { length: 160 }),
+    propertyType: varchar('property_type', { length: 40 }),
+    bedrooms: integer('bedrooms'),
+    /** Rent: AED a year. The others: AED per sq ft (a year, for the service charge). */
+    value: numeric('value', { precision: 14, scale: 2 }).notNull(),
+    source: varchar('source', { length: 160 }).notNull(),
+    asOf: varchar('as_of', { length: 10 }).notNull(),
+    addedById: uuid('added_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('market_figures_tenant').on(t.tenantId, t.kind)],
 );

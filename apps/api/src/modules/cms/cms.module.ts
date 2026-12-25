@@ -11,7 +11,7 @@ import { CurrentActor, RequirePermission } from '../../common/decorators.js';
 import { slugify } from '../../common/util.js';
 import { checkProjectData } from './project-data.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
-import { contentEntries, tenants } from '../../database/schema.js';
+import { contentEntries, marketEvents, tenants } from '../../database/schema.js';
 
 class SeoDto {
   @IsOptional() @IsString() @MaxLength(70) title?: string;
@@ -97,6 +97,7 @@ export class CmsService {
         .values({ ...values, type: dto.type, title: dto.title, slug: values.slug!, tenantId: actor.tenantId, authorId: actor.id, publishedAt: dto.status === 'published' ? now : null })
         .returning();
     }
+    if (row.type === 'project' && row.status === 'published' && !current?.publishedAt) await this.db.insert(marketEvents).values({ tenantId: actor.tenantId, kind: 'launch', projectId: row.id, source: `Our project page ${row.title}`.slice(0, 200), at: now });
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: id ? 'content.updated' : 'content.created', entity: 'content', entityId: row.id, data: { type: row.type, status: row.status } });
     return row;
   }

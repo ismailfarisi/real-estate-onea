@@ -246,6 +246,17 @@ has confirmed for a while stop showing. A listing made from a unit follows its p
 website when it sells. Listing checks finds likely duplicates, and can ask agents whether old listings are
 still available (off until set under Settings).
 
+### Investors
+
+A lead who buys to invest can have a profile: budget, target yield, areas, bedrooms, how long they keep it.
+`packages/shared/src/investor.ts` works out every figure (price per sq ft, estimated rent and yield,
+service charge, price change) and carries its source and date with it; what isn't on record is said to be
+so. Rents and price levels come from the brokerage's own live listings, or from outside figures the team
+adds with their source. New launches, price changes and resales are held against the profiles and become
+drafts. A person reads each one, prices are checked again when they approve it, and an alert is emailed only to someone
+who agreed to get them. A model may write the sentences, and they are used only when every figure in
+them is ours and none of it is advice. Alerts are off until switched on under Investors.
+
 ### Leads coming in from portals and ad lead forms
 
 `POST /inbound/{brokerage}/leads/{source}` takes leads from `property_finder`, `bayut`, `dubizzle`, `meta_ads` or `tiktok_ads`. It needs the brokerage's inbound key (made in Settings, Lead sources) as `?key=`, an `x-api-key` header or a bearer token. The body is one lead or up to 50; flat fields, nested `contact`/`property` objects and label/value arrays are all read. A `reference` that matches a listing sends the lead to that listing's agent, and each portal's own lead ID makes a resend harmless. Three more ways in, from most to least reliable:

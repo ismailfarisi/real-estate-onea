@@ -22,6 +22,7 @@ const KIND_WORDS: Record<NotificationKind, string> = {
   viewing_changed: 'A viewing of mine is moved or cancelled',
   viewing_soon: 'A viewing of mine is coming up',
   import_waiting: 'A developer’s price list waits for approval, or a feed can’t be read',
+  investor_waiting: 'A draft for an investor of mine is ready to read',
   listing_stale: 'Listings of mine need a check that they are still available',
 };
 

@@ -39,12 +39,14 @@ export class StepsService {
     this.handlers.set(kind, handler);
   }
 
-  /** Adds a step. The same key is only ever added once. Call wake() after the transaction commits. */
+  /** Adds a step, and says whether it is new: the same key is only ever added once. Call wake() after the transaction commits. */
   async add(tx: DbOrTx, s: { tenantId: string; kind: string; entity: string; entityId: string; key: string; runAt: Date; payload?: Record<string, unknown> }) {
-    await tx
+    const added = await tx
       .insert(steps)
       .values({ tenantId: s.tenantId, kind: s.kind, entity: s.entity, entityId: s.entityId, dedupeKey: s.key.slice(0, 200), runAt: s.runAt, payload: s.payload ?? {} })
-      .onConflictDoNothing({ target: [steps.tenantId, steps.dedupeKey] });
+      .onConflictDoNothing({ target: [steps.tenantId, steps.dedupeKey] })
+      .returning({ id: steps.id });
+    return added.length > 0;
   }
 
   /** Drops what is still to come for something, for example every reminder of a moved viewing. */

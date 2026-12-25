@@ -78,6 +78,13 @@
       "when": 1798222762596,
       "tag": "0010_inventory",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798223585513,
+      "tag": "0011_investors",
+      "breakpoints": true
     }
   ]
 }

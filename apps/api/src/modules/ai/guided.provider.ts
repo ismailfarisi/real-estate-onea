@@ -101,6 +101,13 @@ function decide(text: string, c: GuidedContext, done: Map<string, Result>): Deci
   if (u.human) return { calls: [['hand_over', { reason: 'They asked for a person' }]] };
 
   const pick = u.reference ?? (u.ordinal ? c.shown[c.shown.length - Math.min(c.lastShown, c.shown.length) + u.ordinal - 1]?.reference : undefined);
+  const figures = done.get('investment_figures');
+  if (figures && said(figures, 'say')) return { text: said(figures, 'say') };
+  if (u.figures && c.investors && !u.viewing) {
+    const home = pick ?? c.shown.at(-1)?.reference ?? c.current?.reference;
+    if (home && (pick || c.lastShown === 1 || !c.shown.length)) return { calls: [['investment_figures', { reference: home }]] };
+    if (c.shown.length) return { text: p.whichHome, choices: c.shown.slice(-c.lastShown).map((h) => h.reference) };
+  }
   if (u.viewing) {
     const home = pick ?? (c.lastShown === 1 ? c.shown.at(-1)?.reference : undefined) ?? (c.current && !c.shown.length ? c.current.reference : undefined);
     if (home) return { calls: [['viewing_times', { reference: home, ...(readTime(text, c.now).day ? { day: readTime(text, c.now).day!.toISOString() } : {}) }]] };

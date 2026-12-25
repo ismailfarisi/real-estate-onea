@@ -34,6 +34,8 @@ export interface GuidedContext {
   wanted: { reference: string; time: string; viewingId?: string } | null;
   now: Date;
   voice: boolean;
+  /** Investment figures can be given. */
+  investors: boolean;
   vocabulary: Vocabulary;
 }
 

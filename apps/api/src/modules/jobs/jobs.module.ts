@@ -9,6 +9,7 @@ import { leadActivities, leads, tenants } from '../../database/schema.js';
 import { AssignmentService } from '../assignment/assignment.service.js';
 import { decideEscalation, responseDeadline } from '../assignment/engine.js';
 import { InventoryService } from '../inventory/inventory.service.js';
+import { InvestorsService } from '../investors/investors.service.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PoolModule } from '../pool/pool.module.js';
@@ -39,6 +40,7 @@ export class JobsService {
     private readonly notifications: NotificationsService,
     private readonly steps: StepsService,
     private readonly inventory: InventoryService,
+    private readonly investors: InvestorsService,
   ) {}
 
   @Interval(60_000)
@@ -75,6 +77,7 @@ export class JobsService {
       returned += await this.poolService.returnStaleLeads(id, now);
       reminded += await this.notifications.remindFollowUps(id, now);
       await this.inventory.planDaily(id, now);
+      await this.investors.plan(id, now);
     }
     const stepsDone = await this.steps.runDue(now);
     if (stepsDone || escalated || returned || reminded || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} followUpReminders=${reminded} leaveStarted=${leave.started} leaveEnded=${leave.ended} steps=${stepsDone}`);

@@ -84,6 +84,8 @@ export interface TenantSettings {
     /** Who gets a chat that has no agent yet. Empty: the owner and admins. */
     handoverUserId: string;
   };
+  /** Investor profiles, reports and alerts. */
+  investors: { enabled: boolean };
   /** When viewings can be booked, Dubai time. */
   viewings: {
     /** Days of the week, 0 is Sunday. */
@@ -129,6 +131,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   integrations: { whatsappTracking: false, callTracking: false },
   notifications: { email: true, followUpLeadMinutes: 15 },
   assistant: { enabled: false, searchBox: true, name: 'Property assistant', mode: 'approve', model: '', monthlyBudgetUsd: 50, maxMessages: 40, followUpHours: [24, 72], handoverUserId: '' },
+  investors: { enabled: false },
   viewings: { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '19:00', slotMinutes: 60, noticeHours: 4, confirm: 'agent', reminderHours: [24, 2] },
   whatsapp: { enabled: false, phoneNumberId: '' },
   tracking: {

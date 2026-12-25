@@ -38,6 +38,9 @@ class ListingSettings {
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(365) staleAfterDays?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(365) hideAfterDays?: number;
 }
+class InvestorSettings {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+}
 class CommissionSettings {
   @IsOptional() @Type(() => Number) @Min(0) @Max(100) defaultAgentSharePercent?: number;
 }
@@ -143,6 +146,7 @@ export class SettingsPatchDto {
   @IsOptional() @ValidateNested() @Type(() => IntegrationSettings) integrations?: IntegrationSettings;
   @IsOptional() @ValidateNested() @Type(() => NotificationSettings) notifications?: NotificationSettings;
   @IsOptional() @ValidateNested() @Type(() => AssistantSettings) assistant?: AssistantSettings;
+  @IsOptional() @ValidateNested() @Type(() => InvestorSettings) investors?: InvestorSettings;
   @IsOptional() @ValidateNested() @Type(() => ViewingSettings) viewings?: ViewingSettings;
   @IsOptional() @ValidateNested() @Type(() => WhatsappSettings) whatsapp?: WhatsappSettings;
   @IsOptional() @ValidateNested() @Type(() => TrackingSettings) tracking?: TrackingSettings;

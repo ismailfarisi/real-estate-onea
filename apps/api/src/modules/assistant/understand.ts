@@ -76,6 +76,8 @@ export interface Understood {
   needs: Needs;
   contact: { name?: string; phone?: string; email?: string };
   human: boolean;
+  /** Asks what a home would earn or cost to run. */
+  figures: boolean;
   viewing: boolean;
   cancel: boolean;
   move: boolean;
@@ -182,6 +184,7 @@ export function understand(raw: string, vocab: Vocabulary): Understood {
   const reference = REFERENCE.exec(raw)?.[0]?.toUpperCase();
   return {
     needs, contact,
+    figures: /(yield|\broi\b|return on|rental (?:income|return)|how much (?:rent|would it rent)|service charge|رسوم الخدم|العايد|عايد|العائد|عائد)/.test(t),
     human: any(t, ['human', 'an agent', 'your agent', 'the agent', 'advisor', 'adviser', 'real person', 'someone call', 'call me', 'speak to', 'talk to', 'a person', 'مستشار', 'شخص حقيقي', 'موظف', 'اتصلوا بي', 'أتحدث مع', 'اتصل بي', 'وسيط']),
     viewing: any(t, ['viewing', 'visit', 'see it', 'view it', 'see the', 'see one', 'to see', 'i see', 'tour', 'book', 'appointment', 'show me around', 'معاينة', 'زيارة', 'أزور', 'موعد', 'أشوف', 'حجز']),
     cancel: any(t, ['cancel', 'إلغاء', 'ألغي', 'الغ']),
