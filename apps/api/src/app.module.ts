@@ -30,6 +30,7 @@ import { NotificationsModule } from './modules/notifications/notifications.contr
 import { OutboxModule } from './modules/outbox/outbox.service.js';
 import { TrackingModule } from './modules/tracking/tracking.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
+import { InventoryModule } from './modules/inventory/inventory.controller.js';
 import { ListingsModule } from './modules/listings/listings.module.js';
 import { PoolModule } from './modules/pool/pool.module.js';
 import { PublicModule } from './modules/public/public.module.js';
@@ -121,6 +122,7 @@ class HealthController implements BeforeApplicationShutdown {
     LeadsModule,
     PoolModule,
     ListingsModule,
+    InventoryModule,
     DealsModule,
     CmsModule,
     TranslationsModule,

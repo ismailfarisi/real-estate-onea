@@ -71,6 +71,13 @@
       "when": 1798221131074,
       "tag": "0009_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798222762596,
+      "tag": "0010_inventory",
+      "breakpoints": true
     }
   ]
 }

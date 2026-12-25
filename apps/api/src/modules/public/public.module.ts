@@ -11,6 +11,7 @@ import { page } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, contentEntries, listings, LISTING_TEXT, tenants, translations, users } from '../../database/schema.js';
 import { AssistantService } from '../assistant/assistant.service.js';
+import { InventoryService } from '../inventory/inventory.service.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { TranslationsModule } from '../translations/translations.module.js';
@@ -178,6 +179,30 @@ export function searchConditions(q: SearchQuery): SQL[] {
   return where;
 }
 
+type PublicUnits = Awaited<ReturnType<InventoryService['publicUnits']>>;
+
+/**
+ * A project with its units for sale. Prices typed on the page give way to the ones in the list, so the two
+ * never disagree. Unit numbers stay out: some developers don't want them public.
+ */
+function withUnits<T extends { id: string; data: unknown }>(entry: T, all: PublicUnits, full: boolean) {
+  const mine = all.filter((u) => u.projectId === entry.id);
+  if (!mine.length) return entry;
+  const d = entry.data as { unitTypes?: { type: string; bedrooms?: number; priceFrom?: number }[] };
+  const from = (type: string, bedrooms?: number) => mine.find((u) => (u.type ?? type) === type && (bedrooms === undefined || u.bedrooms === bedrooms));
+  const data = {
+    ...(entry.data as object), startingPrice: Number(mine[0].price),
+    ...(d.unitTypes ? { unitTypes: d.unitTypes.map(({ priceFrom: _p, ...t }) => ({ ...t, ...(from(t.type, t.bedrooms) ? { priceFrom: Number(from(t.type, t.bedrooms)!.price) } : {}) })) } : {}),
+  };
+  if (!full) return { ...entry, data };
+  const units = {
+    total: mine.length,
+    checkedAt: mine.reduce((a, u) => (u.confirmedAt < a ? u.confirmedAt : a), mine[0].confirmedAt),
+    items: mine.slice(0, 60).map(({ id: _i, projectId: _j, confirmedAt: _c, price, ...u }) => ({ ...u, price: Number(price) })),
+  };
+  return { ...entry, data, units };
+}
+
 @Injectable()
 export class PublicService {
   constructor(
@@ -186,6 +211,7 @@ export class PublicService {
     private readonly settings: SettingsService,
     private readonly translations: TranslationsService,
     private readonly assistant: AssistantService,
+    private readonly inventory: InventoryService,
   ) {}
 
   /** The language to answer in: only one the brokerage's website is shown in, otherwise English. */
@@ -412,7 +438,10 @@ export class PublicService {
 
   async contentOf(slug: string, type: string, wanted?: Lang) {
     const t = await this.tenant(slug);
-    return this.content(t.id, type, this.langOf(t, wanted));
+    const rows = await this.content(t.id, type, this.langOf(t, wanted));
+    if (type !== 'project' || !rows.length) return rows;
+    const all = await this.inventory.publicUnits(t.id, rows.map((r) => r.id));
+    return rows.map((r) => withUnits(r, all, false));
   }
 
   async contentItem(slug: string, type: string, itemSlug: string, wanted?: Lang) {
@@ -422,7 +451,9 @@ export class PublicService {
       .from(contentEntries)
       .where(and(eq(contentEntries.tenantId, t.id), eq(contentEntries.type, type), eq(contentEntries.slug, itemSlug), eq(contentEntries.status, 'published')));
     if (!row) throw new NotFoundException();
-    return (await this.entries(t.id, this.langOf(t, wanted), [row]))[0];
+    const [entry] = await this.entries(t.id, this.langOf(t, wanted), [row]);
+    if (type !== 'project') return entry;
+    return withUnits(entry, await this.inventory.publicUnits(t.id, [row.id]), true);
   }
 
   async agents(slug: string, wanted?: Lang) {

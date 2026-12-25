@@ -17,7 +17,7 @@ export const TOOLS: AiTool[] = [
   NOTE_NEEDS,
   tool('search_homes', 'Search the homes on the website now, using what has been written down. The visitor sees the results as cards with the price, so don\'t list every detail.'),
   tool('home_details', 'Everything the listing says about one home.', { reference: text('The home\'s reference, like LH-1001') }, ['reference']),
-  tool('search_projects', 'Off-plan projects on the website, with developer, handover, starting price and payment plan.', { area: text('An area address; leave out for all') }),
+  tool('search_projects', 'Off-plan projects on the website, with developer, handover, starting price, payment plan and, where we have the developer\'s price list, the homes for sale that fit.', { area: text('An area address; leave out for all') }),
   tool('note_contact', 'Write down the visitor\'s own name, phone or email, exactly as they typed it.', { name: text('Name'), phone: text('Phone'), email: text('Email') }),
   tool('viewing_times', 'Free times to see a home, or to move a viewing they have. The visitor gets them as buttons.', { reference: text('The home\'s reference'), viewing: text('The viewing\'s id, when moving one'), day: text('Start from this day, YYYY-MM-DD') }),
   tool('book_viewing', 'Ask for a viewing at one of the free times. Needs their name and a phone or email first.', { reference: text('The home\'s reference'), time: text('One of the times from viewing_times, copied exactly') }, ['reference', 'time']),

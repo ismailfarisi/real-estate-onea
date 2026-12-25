@@ -21,3 +21,9 @@ export function followUpState(at: Date | string | null | undefined, now: Date = 
   if (t < now.getTime()) return 'overdue';
   return t < dubaiDay(now).end.getTime() ? 'today' : 'later';
 }
+
+const DAY_WORDS = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' });
+/** "3 May 2027", in Dubai: the date shown beside a figure. */
+export function formatDay(at: Date | string): string {
+  return DAY_WORDS.format(new Date(at));
+}

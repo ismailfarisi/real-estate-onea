@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { Branding, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
+import type { BatchState, Branding, ChangeKind, RowProblem, UnitRow, UnitState, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -339,6 +339,8 @@ export const listings = pgTable(
     approvedById: uuid('approved_by_id').references(() => users.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     rejectionReason: text('rejection_reason'),
+    /** When someone last said it is still available (approving it counts). */
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
     views: integer('views').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -739,4 +741,127 @@ export const listingReferenceCounters = pgTable(
   'listing_reference_counters',
   { tenantId: tenantId(), year: integer('year').notNull(), value: integer('value').notNull().default(0) },
   (t) => [primaryKey({ columns: [t.tenantId, t.year] })],
+);
+
+// ─── Inventory: units from developers' price lists and feeds ─────────────
+
+/** Where units come from: one developer project, filled by uploaded price lists or by a feed. */
+export const inventorySources = pgTable(
+  'inventory_sources',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 160 }).notNull(),
+    developer: varchar('developer', { length: 160 }),
+    /** The project page these units belong to. */
+    projectId: uuid('project_id').references(() => contentEntries.id, { onDelete: 'set null' }),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
+    /** upload, or the key of a provider (see inventory/providers.ts). */
+    provider: varchar('provider', { length: 30 }).notNull().default('upload'),
+    feedUrl: varchar('feed_url', { length: 1000 }),
+    /** Encrypted. */
+    feedToken: text('feed_token'),
+    everyHours: integer('every_hours').notNull().default(24),
+    /** Each list has every unit still for sale, so a unit that is gone from it is off the market. */
+    fullList: boolean('full_list').notNull().default(true),
+    /** Units nobody confirmed for this long are no longer shown as available. */
+    staleAfterDays: integer('stale_after_days').notNull().default(14),
+    showOnSite: boolean('show_on_site').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    lastError: varchar('last_error', { length: 300 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('inventory_sources_tenant').on(t.tenantId), index('inventory_sources_project').on(t.projectId)],
+);
+
+export const units = pgTable(
+  'units',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    sourceId: uuid('source_id').notNull().references(() => inventorySources.id, { onDelete: 'cascade' }),
+    /** The unit number as the developer writes it, and one spelling of it (with the building) for matching. */
+    code: varchar('code', { length: 40 }).notNull(),
+    key: varchar('key', { length: 220 }).notNull(),
+    building: varchar('building', { length: 160 }),
+    type: varchar('type', { length: 40 }),
+    bedrooms: integer('bedrooms'),
+    sizeSqft: integer('size_sqft'),
+    price: numeric('price', { precision: 14, scale: 2 }),
+    floor: varchar('floor', { length: 20 }),
+    view: varchar('view', { length: 120 }),
+    state: varchar('state', { length: 20 }).$type<UnitState>().notNull().default('available'),
+    /** The date of the last list or person that confirmed these details. */
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull(),
+    /** Our own listing of this unit: its price follows the unit, and it comes off the website when sold. */
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('units_source_key').on(t.sourceId, t.key), index('units_tenant_state').on(t.tenantId, t.state), index('units_listing').on(t.listingId)],
+);
+
+/** One price list or feed reading. Nothing in it reaches the units until a person approves it. */
+export const inventoryBatches = pgTable(
+  'inventory_batches',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    sourceId: uuid('source_id').notNull().references(() => inventorySources.id, { onDelete: 'cascade' }),
+    state: varchar('state', { length: 20 }).$type<BatchState>().notNull(),
+    fileName: varchar('file_name', { length: 200 }),
+    rowCount: integer('row_count').notNull(),
+    problems: jsonb('problems').$type<RowProblem[]>().notNull().default([]),
+    columns: jsonb('columns').$type<Record<string, string>>().notNull().default({}),
+    /** Units in the list exactly as we have them, or once its changes are made: confirmed again on approval. */
+    seenUnits: jsonb('seen_units').$type<string[]>().notNull().default([]),
+    /** The same changes give the same fingerprint, so a feed doesn't ask again every hour. */
+    fingerprint: varchar('fingerprint', { length: 64 }).notNull(),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('inventory_batches_tenant').on(t.tenantId, t.createdAt), index('inventory_batches_source').on(t.sourceId, t.createdAt)],
+);
+
+export const inventoryChanges = pgTable(
+  'inventory_changes',
+  {
+    id: id(),
+    batchId: uuid('batch_id').notNull().references(() => inventoryBatches.id, { onDelete: 'cascade' }),
+    unitId: uuid('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).$type<ChangeKind>().notNull(),
+    code: varchar('code', { length: 40 }).notNull(),
+    building: varchar('building', { length: 160 }),
+    before: jsonb('before').$type<Partial<UnitRow>>(),
+    after: jsonb('after').$type<Partial<UnitRow>>().notNull(),
+    warning: varchar('warning', { length: 300 }),
+    state: varchar('state', { length: 20 }).$type<'waiting' | 'applied' | 'skipped' | 'conflict'>().notNull().default('waiting'),
+  },
+  (t) => [index('inventory_changes_batch').on(t.batchId)],
+);
+
+/**
+ * What happened on the market we can see: new units, price and availability changes, and homes that came
+ * up for resale. The price history of a unit, and what investor alerts are made from.
+ */
+export const marketEvents = pgTable(
+  'market_events',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: varchar('kind', { length: 20 }).$type<'unit_new' | 'unit_price' | 'unit_state' | 'listing_new' | 'listing_price' | 'launch'>().notNull(),
+    unitId: uuid('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => contentEntries.id, { onDelete: 'cascade' }),
+    before: varchar('before', { length: 60 }),
+    after: varchar('after', { length: 60 }),
+    /** Whose figure it is, in words a client could read: "Developer price list, 3 May 2027". */
+    source: varchar('source', { length: 200 }).notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+  },
+  (t) => [index('market_events_tenant').on(t.tenantId, t.at), index('market_events_unit').on(t.unitId, t.at)],
 );

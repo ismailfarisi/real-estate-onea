@@ -7,6 +7,8 @@ import { DEFAULT_SETTINGS, type FitReason, type Lang, type Needs, type PropertyT
  */
 
 const n0 = (n: number) => Math.round(n).toLocaleString('en-US');
+const DAY = { en: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' }), ar: new Intl.DateTimeFormat('ar-AE-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' }) };
+export const dayLabel = (at: Date, lang: Lang) => DAY[lang].format(at);
 export const aed = (n: number, lang: Lang) => (lang === 'ar' ? `${n0(n)} درهم` : `AED ${n0(n)}`);
 
 /** "Mon 28 Dec, 4:00 PM" in Dubai time. Also what a visitor's button says, so it is read back exactly. */
@@ -69,6 +71,8 @@ const EN = {
   found: (what: string) => `Here is what we have for ${what}.`,
   foundNear: (what: string) => `Nothing on our site matches ${what} exactly. These come closest, and each one says what is different.`,
   foundNone: (what: string) => `We have nothing like that on the site at the moment: ${what}. I can ask an advisor to look further for you.`,
+  project: (title: string, developer: string | undefined, from: string | null, handover: string | undefined) => `${title}${developer ? ` by ${developer}` : ''}${from ? `: prices start at ${from}` : ' is off-plan'}${handover ? `, with handover in ${handover}` : ''}. An advisor can tell you which homes are for sale now.`,
+  projectUnits: (title: string, developer: string | undefined, n: number, from: string, handover: string | undefined, day: string) => `${title}${developer ? ` by ${developer}` : ''} has ${n === 1 ? '1 home' : `${n} homes`} for sale that ${n === 1 ? 'fits' : 'fit'}, from ${from}${handover ? `, with handover in ${handover}` : ''}. That is from the developer's price list of ${day}.`,
   viewHint: 'If you\'d like to see one, tell me which.',
   askContact: 'Please leave your name and a phone number or email, so the advisor can confirm with you.',
   askContactForHuman: (who: string | null) => `${who ? `${who} can` : 'One of our advisors can'} take this from here. Please leave your name and a phone number or email so they can reach you.`,
@@ -109,6 +113,8 @@ const AR: Phrases = {
   found: (what) => `إليك ما لدينا: ${what}.`,
   foundNear: (what) => `لا يوجد على موقعنا ما يطابق طلبك تمامًا (${what}). هذه أقرب الخيارات، ومع كل منها ما يختلف عن طلبك.`,
   foundNone: (what) => `لا يوجد على الموقع حاليًا ما يشبه ذلك: ${what}. يمكنني أن أطلب من أحد مستشارينا أن يبحث لك أكثر.`,
+  project: (title, developer, from, handover) => `${title}${developer ? ` من ${developer}` : ''}${from ? `: تبدأ الأسعار من ${from}` : ' مشروع على الخارطة'}${handover ? `، والتسليم في ${handover}` : ''}. يمكن لأحد مستشارينا أن يخبرك بالوحدات المعروضة للبيع الآن.`,
+  projectUnits: (title, developer, n, from, handover, day) => `في ${title}${developer ? ` من ${developer}` : ''} وحدات معروضة للبيع تناسب طلبك، وعددها ${n}، وتبدأ من ${from}${handover ? `، والتسليم في ${handover}` : ''}. هذا من قائمة أسعار المطور بتاريخ ${day}.`,
   viewHint: 'إذا رغبت في معاينة أحدها فأخبرني أيها.',
   askContact: 'يرجى ترك اسمك ورقم هاتفك أو بريدك الإلكتروني حتى يؤكد المستشار الموعد معك.',
   askContactForHuman: (who) => `${who ? `سيتابع معك ${who}` : 'سيتابع معك أحد مستشارينا'}. يرجى ترك اسمك ورقم هاتفك أو بريدك الإلكتروني للتواصل معك.`,

@@ -1,7 +1,7 @@
 import { contains } from '../../common/search.js';
 import { dropTranslations } from '../translations/translations.service.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { can, scopeFor } from '@re/shared';
+import { can, formatDay, scopeFor } from '@re/shared';
 import { and, count, desc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { allows } from '../../common/access.js';
 import { AccessService } from '../../common/access.service.js';
@@ -9,7 +9,7 @@ import type { Actor } from '../../common/actor.js';
 import { AuditService } from '../../common/audit.service.js';
 import { page, slugify } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
-import { areas, deals, leads, listingReferenceCounters, listings, tenants, users } from '../../database/schema.js';
+import { areas, deals, leads, listingReferenceCounters, listings, marketEvents, tenants, users } from '../../database/schema.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { canTransition, changedAdvertisedFields, missingForApproval } from './listing-rules.js';
 import type { BulkListingsDto, CreateListingDto, ListingDto, ListListingsQuery } from './listings.dto.js';
@@ -108,6 +108,7 @@ export class ListingsService {
       }
     }
     const [row] = await this.db.update(listings).set(changes).where(eq(listings.id, id)).returning();
+    if (row.status === 'published' && row.price !== null && row.price !== listing.price) await this.event(row, 'listing_price', listing.price);
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'listing.updated', entity: 'listing', entityId: id, data: { fields: Object.keys(dto), status: row.status } });
     return row;
   }
@@ -125,7 +126,17 @@ export class ListingsService {
     const settings = await this.settings.get(actor.tenantId);
     const missing = missingForApproval(listing, settings.listings.requiredForApproval);
     if (missing.length) throw new BadRequestException({ message: 'Fill these in before approving', missing });
-    return this.transition(actor, listing, 'published', { approvedAt: new Date(), approvedById: actor.id, rejectionReason: null });
+    return this.transition(actor, listing, 'published', { approvedAt: new Date(), checkedAt: new Date(), approvedById: actor.id, rejectionReason: null });
+  }
+
+  /** The agent says it is still available at this price. */
+  async confirm(actor: Actor, id: string) {
+    const listing = await this.load(actor.tenantId, id);
+    await this.access.assertOwner(actor, 'listings.update', listing.agentId);
+    if (listing.status !== 'published') throw new BadRequestException('Only a live listing can be confirmed');
+    const [row] = await this.db.update(listings).set({ checkedAt: new Date() }).where(eq(listings.id, id)).returning({ id: listings.id, checkedAt: listings.checkedAt });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'listing.confirmed', entity: 'listing', entityId: id });
+    return row;
   }
 
   async reject(actor: Actor, id: string, reason: string) {
@@ -218,8 +229,23 @@ export class ListingsService {
   private async transition(actor: Actor, listing: typeof listings.$inferSelect, to: (typeof listings.$inferSelect)['status'], extra: Partial<typeof listings.$inferInsert>) {
     if (!canTransition(listing.status, to)) throw new BadRequestException(`A ${listing.status.replace('_', ' ')} listing can't move to ${to.replace('_', ' ')}`);
     const [row] = await this.db.update(listings).set({ ...extra, status: to, updatedAt: new Date() }).where(eq(listings.id, listing.id)).returning();
+    if (to === 'published' && row.price !== null) {
+      // Back from approval after an edit is the same listing with, perhaps, a new price. The first time it is news.
+      if (!listing.approvedAt) await this.event(row, 'listing_new', null);
+      else await this.priceSince(row);
+    }
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: `listing.${to}`, entity: 'listing', entityId: listing.id, data: { from: listing.status } });
     return row;
+  }
+
+  /** Notes what changed for the price history and investors' alerts. */
+  private async event(l: typeof listings.$inferSelect, kind: 'listing_new' | 'listing_price', before: string | null) {
+    await this.db.insert(marketEvents).values({ tenantId: l.tenantId, kind, listingId: l.id, before, after: l.price, source: `Our listing ${l.reference}, ${formatDay(new Date())}`, at: new Date() });
+  }
+
+  private async priceSince(l: typeof listings.$inferSelect) {
+    const [last] = await this.db.select({ after: marketEvents.after }).from(marketEvents).where(eq(marketEvents.listingId, l.id)).orderBy(desc(marketEvents.at)).limit(1);
+    if (last?.after && Number(last.after) !== Number(l.price)) await this.event(l, 'listing_price', last.after);
   }
 
   private async resolveAgent(actor: Actor, agentId: string) {

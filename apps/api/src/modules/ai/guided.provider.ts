@@ -119,6 +119,10 @@ function decide(text: string, c: GuidedContext, done: Map<string, Result>): Deci
   if (found) {
     const intro = said(found, 'say') ?? '';
     const homes = (found.homes as Result[] | undefined) ?? [];
+    // Off-plan homes are mostly units in a project, not listings of our own.
+    const projects = done.get('search_projects');
+    if (needs.purpose === 'off_plan' && !found.fitExactly && !projects) return { calls: [['search_projects', {}]] };
+    if (projects && (projects.projects as unknown[] | undefined)?.length) return { text: [said(projects, 'say'), next?.text].filter(Boolean).join(' '), choices: next?.choices };
     return { text: [intro, c.voice ? spokenHomes(homes, c.lang) : '', next?.text ?? (homes.length ? p.viewHint : '')].filter(Boolean).join(' '), choices: next?.choices };
   }
   if (done.has('note_needs')) return next ? { text: next.text, choices: next.choices } : { text: `${p.thanks} ${p.viewHint}` };

@@ -60,6 +60,13 @@ export class ListingsController {
     return this.listings.reject(actor, id, dto.reason);
   }
 
+  @Post(':id/confirm')
+  @HttpCode(200)
+  @RequirePermission('listings.update')
+  confirm(@CurrentActor() actor: Actor, @Param('id', ParseUUIDPipe) id: string) {
+    return this.listings.confirm(actor, id);
+  }
+
   @Post(':id/archive')
   @HttpCode(200)
   @RequirePermission('listings.update')
