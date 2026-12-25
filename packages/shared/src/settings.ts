@@ -60,6 +60,42 @@ export interface TenantSettings {
     /** Remind an agent this many minutes before a follow-up is due. */
     followUpLeadMinutes: number;
   };
+  /** The property assistant on the website (and on WhatsApp once connected). Off until switched on. */
+  assistant: {
+    enabled: boolean;
+    /** Show "describe the home you want" on the website. */
+    searchBox: boolean;
+    /** What it calls itself. It always says it is an automated assistant. */
+    name: string;
+    /** approve: a person checks every reply before the visitor sees it. auto: replies go straight out. */
+    mode: 'approve' | 'auto';
+    /** The model to use, as the AI provider names it. Empty uses the server's AI_MODEL. */
+    model: string;
+    /** Most to spend on AI in a calendar month, in US dollars. After that the built-in replies take over. */
+    monthlyBudgetUsd: number;
+    /** Most messages one visitor can send in one chat before a person takes over. */
+    maxMessages: number;
+    /** Check in with someone who went quiet, this many hours after their last message. Empty: never. */
+    followUpHours: number[];
+    /** Who gets a chat that has no agent yet. Empty: the owner and admins. */
+    handoverUserId: string;
+  };
+  /** When viewings can be booked, Dubai time. */
+  viewings: {
+    /** Days of the week, 0 is Sunday. */
+    days: number[];
+    from: string;
+    to: string;
+    slotMinutes: number;
+    /** The shortest notice for a viewing, in hours. */
+    noticeHours: number;
+    /** agent: the agent confirms each time. instant: a free time is confirmed at once. */
+    confirm: 'agent' | 'instant';
+    /** Send reminders this many hours before. */
+    reminderHours: number[];
+  };
+  /** WhatsApp Business (Cloud API). Off until its keys are saved. */
+  whatsapp: { enabled: boolean; phoneNumberId: string };
   /**
    * Ad platform conversion tracking. Everything is off until switched on with an ID; the server-side
    * keys (access tokens) are kept apart, in the brokerage's secrets, never in these settings.
@@ -88,6 +124,9 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   commission: { defaultAgentSharePercent: 50 },
   integrations: { whatsappTracking: false, callTracking: false },
   notifications: { email: true, followUpLeadMinutes: 15 },
+  assistant: { enabled: false, searchBox: true, name: 'Property assistant', mode: 'approve', model: '', monthlyBudgetUsd: 50, maxMessages: 40, followUpHours: [24, 72], handoverUserId: '' },
+  viewings: { days: [1, 2, 3, 4, 5, 6], from: '10:00', to: '19:00', slotMinutes: 60, noticeHours: 4, confirm: 'agent', reminderHours: [24, 2] },
+  whatsapp: { enabled: false, phoneNumberId: '' },
   tracking: {
     consentBanner: true,
     meta: { enabled: false, pixelId: '', testEventCode: '' },

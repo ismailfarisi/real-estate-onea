@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ASSISTANT_MODES, type AssistantMode } from '@re/shared';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 /** Fields an admin can require before a listing may be approved. */
 export const APPROVAL_FIELD_CHOICES = [
@@ -46,6 +47,40 @@ class IntegrationSettings {
 class NotificationSettings {
   @IsOptional() @IsBoolean() email?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(24 * 60) followUpLeadMinutes?: number;
+}
+
+const HoursList = (max: number) => (target: object, key: string) => {
+  IsOptional()(target, key);
+  IsArray()(target, key);
+  ArrayMaxSize(4)(target, key);
+  IsInt({ each: true })(target, key);
+  Min(1, { each: true })(target, key);
+  Max(max, { each: true })(target, key);
+};
+const Clock = () => Matches(/^([01]\d|2[0-3]):[0-5]\d$/, { message: '$property should be a time like 10:00' });
+class AssistantSettings {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+  @IsOptional() @IsBoolean() searchBox?: boolean;
+  @IsOptional() @IsString() @Length(2, 40) @Matches(/^[^<>\u0000-\u001f]+$/) name?: string;
+  @IsOptional() @IsIn(ASSISTANT_MODES) mode?: AssistantMode;
+  @IsOptional() @IsString() @Matches(/^$|^[A-Za-z0-9._:/-]{3,100}$/, { message: 'model should be a model name like vendor/model-name' }) model?: string;
+  @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) @Max(10_000) monthlyBudgetUsd?: number;
+  @IsOptional() @IsInt() @Min(5) @Max(200) maxMessages?: number;
+  @HoursList(24 * 30) followUpHours?: number[];
+  @IsOptional() @Matches(/^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, { message: 'handoverUserId should be a person on the team' }) handoverUserId?: string;
+}
+class ViewingSettings {
+  @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(7) @IsInt({ each: true }) @Min(0, { each: true }) @Max(6, { each: true }) days?: number[];
+  @IsOptional() @Clock() from?: string;
+  @IsOptional() @Clock() to?: string;
+  @IsOptional() @IsIn([15, 30, 45, 60, 90, 120]) slotMinutes?: number;
+  @IsOptional() @IsInt() @Min(0) @Max(14 * 24) noticeHours?: number;
+  @IsOptional() @IsIn(['agent', 'instant']) confirm?: 'agent' | 'instant';
+  @HoursList(24 * 7) reminderHours?: number[];
+}
+class WhatsappSettings {
+  @IsOptional() @IsBoolean() enabled?: boolean;
+  @IsOptional() @Matches(/^$|^\d{8,20}$/, { message: 'phoneNumberId is the phone number ID from Meta: digits only' }) phoneNumberId?: string;
 }
 
 /** An ID field that may be left empty while the platform is off. */
@@ -105,5 +140,8 @@ export class SettingsPatchDto {
   @IsOptional() @ValidateNested() @Type(() => CommissionSettings) commission?: CommissionSettings;
   @IsOptional() @ValidateNested() @Type(() => IntegrationSettings) integrations?: IntegrationSettings;
   @IsOptional() @ValidateNested() @Type(() => NotificationSettings) notifications?: NotificationSettings;
+  @IsOptional() @ValidateNested() @Type(() => AssistantSettings) assistant?: AssistantSettings;
+  @IsOptional() @ValidateNested() @Type(() => ViewingSettings) viewings?: ViewingSettings;
+  @IsOptional() @ValidateNested() @Type(() => WhatsappSettings) whatsapp?: WhatsappSettings;
   @IsOptional() @ValidateNested() @Type(() => TrackingSettings) tracking?: TrackingSettings;
 }

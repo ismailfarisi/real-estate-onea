@@ -10,6 +10,7 @@ import { Public } from '../../common/decorators.js';
 import { page } from '../../common/util.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
 import { areas, contentEntries, listings, LISTING_TEXT, tenants, translations, users } from '../../database/schema.js';
+import { AssistantService } from '../assistant/assistant.service.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { TranslationsModule } from '../translations/translations.module.js';
@@ -184,6 +185,7 @@ export class PublicService {
     private readonly leads: LeadsService,
     private readonly settings: SettingsService,
     private readonly translations: TranslationsService,
+    private readonly assistant: AssistantService,
   ) {}
 
   /** The language to answer in: only one the brokerage's website is shown in, otherwise English. */
@@ -230,7 +232,8 @@ export class PublicService {
       this.db.select({ name: areas.name, slug: areas.slug, latitude: areas.latitude, longitude: areas.longitude }).from(areas).where(eq(areas.tenantId, t.id)).orderBy(asc(areas.name)),
     ]);
     const settings = await this.settings.get(t.id);
-    const base = { name: t.name, profile: t.profile as Record<string, unknown>, branding: t.branding, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
+    const helper = await this.assistant.on(t.id);
+    const base = { ...(helper.chat || helper.search ? { assistant: helper } : {}), name: t.name, profile: t.profile as Record<string, unknown>, branding: t.branding, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
     if (!lang) return base;
     const [own, names, cards] = await Promise.all([this.translations.forRows(t.id, lang, 'tenant', [t]), this.translations.areaNames(t.id, lang), this.cards(t.id, lang, featured)]);
     const { name, notice, ...profile } = own.get(t.id)?.fields ?? {};

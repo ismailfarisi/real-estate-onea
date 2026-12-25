@@ -10,6 +10,8 @@ export const LANGS = {
 export type Lang = keyof typeof LANGS;
 export const DEFAULT_LANG = 'en' satisfies Lang;
 /** The languages text can be translated into. */
+/** Every language, English first. */
+export const LANG_CODES = Object.keys(LANGS) as Lang[];
 export const EXTRA_LANGS = (Object.keys(LANGS) as Lang[]).filter((l) => l !== DEFAULT_LANG);
 export const isLang = (v: unknown): v is Lang => typeof v === 'string' && Object.hasOwn(LANGS, v);
 export const isExtraLang = (v: unknown): v is Lang => isLang(v) && v !== DEFAULT_LANG;

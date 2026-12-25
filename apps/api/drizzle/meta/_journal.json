@@ -64,6 +64,13 @@
       "when": 1798219058337,
       "tag": "0008_translations",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798221131074,
+      "tag": "0009_assistant",
+      "breakpoints": true
     }
   ]
 }

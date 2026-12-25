@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { Branding, DnsRecord, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
+import type { Branding, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -207,6 +207,8 @@ export const leads = pgTable(
     budgetMin: numeric('budget_min', { precision: 14, scale: 2 }),
     budgetMax: numeric('budget_max', { precision: 14, scale: 2 }),
     message: text('message'),
+    /** What they are looking for, as the property assistant wrote it down. */
+    needs: jsonb('needs').$type<Needs>().notNull().default({}),
     /** The language of the page they wrote from, when it isn't English ("ar"). */
     language: varchar('language', { length: 5 }).$type<Lang>(),
     listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
@@ -508,6 +510,160 @@ export const landingDomains = pgTable(
 
 // ─── Audit ──────────────────────────────────────────────────────────────────
 
+/**
+ * A conversation with the property assistant: on the website, on WhatsApp or by voice. The lead is
+ * created once the visitor leaves a phone number or email; until then the chat stands on its own.
+ */
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    channel: varchar('channel', { length: 20 }).$type<ChatChannel>().notNull().default('website'),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    /** Hash of the key a website visitor's browser holds; the key itself is never stored. */
+    tokenHash: varchar('token_hash', { length: 64 }),
+    /** The other side's own id for the chat, such as a WhatsApp number or a call id. */
+    externalId: varchar('external_id', { length: 120 }),
+    state: varchar('state', { length: 20 }).$type<ChatState>().notNull().default('assistant'),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    /** The person it was handed to. Once there is a lead, the lead's agent has it. */
+    assignedAgentId: uuid('assigned_agent_id').references(() => users.id, { onDelete: 'set null' }),
+    handoverReason: varchar('handover_reason', { length: 300 }),
+    needs: jsonb('needs').$type<Needs>().notNull().default({}),
+    contact: jsonb('contact').$type<{ name?: string; phone?: string; email?: string }>().notNull().default({}),
+    /** The home whose page the chat was opened on. */
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
+    attribution: jsonb('attribution').$type<LeadAttribution>().notNull().default({}),
+    /** The visitor asked not to be messaged again. */
+    optedOut: boolean('opted_out').notNull().default(false),
+    lastVisitorAt: timestamp('last_visitor_at', { withTimezone: true }),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('conversations_token').on(t.tokenHash).where(sql`token_hash is not null`),
+    uniqueIndex('conversations_external').on(t.tenantId, t.channel, t.externalId).where(sql`external_id is not null`),
+    index('conversations_tenant_recent').on(t.tenantId, t.lastMessageAt),
+    index('conversations_lead').on(t.leadId),
+  ],
+);
+
+export const conversationMessages = pgTable(
+  'conversation_messages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+    /** Keeps the order when several are written in the same millisecond. */
+    seq: integer('seq').generatedAlwaysAsIdentity(),
+    author: varchar('author', { length: 20 }).$type<ChatAuthor>().notNull(),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    text: text('text').notNull(),
+    state: varchar('state', { length: 20 }).$type<ChatMessageState>().notNull().default('sent'),
+    /** Homes shown with the message. Their price is read from the listing each time, never kept here. */
+    homes: jsonb('homes').$type<{ id: string; price: string | null; why?: unknown[]; but?: unknown[] }[]>().notNull().default([]),
+    /** Short answers offered as buttons, such as viewing times. */
+    choices: jsonb('choices').$type<string[]>().notNull().default([]),
+    /** How it was written: the model, what it looked up, and why a first try was held back. */
+    trace: jsonb('trace').$type<Record<string, unknown>>().notNull().default({}),
+    /** The other side's id for a message that came in, so one delivered twice is answered once. */
+    externalId: varchar('external_id', { length: 200 }),
+    createdAt: createdAt(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('conversation_messages_chat').on(t.conversationId, t.seq),
+    uniqueIndex('conversation_messages_external').on(t.tenantId, t.externalId).where(sql`external_id is not null`),
+    index('conversation_messages_waiting').on(t.tenantId, t.createdAt).where(sql`state = 'waiting'`),
+  ],
+);
+
+/** A visit to a home, asked for in a chat or added by staff. */
+export const viewings = pgTable(
+  'viewings',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    listingId: uuid('listing_id').notNull().references(() => listings.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').notNull().references(() => users.id),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    state: varchar('state', { length: 20 }).$type<ViewingState>().notNull().default('requested'),
+    /** Goes up each time the time or state changes, so a reminder for an old time is never sent. */
+    version: integer('version').notNull().default(1),
+    note: varchar('note', { length: 500 }),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('viewings_tenant_time').on(t.tenantId, t.startsAt),
+    index('viewings_agent_time').on(t.agentId, t.startsAt),
+    index('viewings_lead').on(t.leadId),
+    // An agent can't be in two places: one open viewing per agent and start time.
+    uniqueIndex('viewings_agent_slot').on(t.agentId, t.startsAt).where(sql`state in ('requested', 'confirmed')`),
+  ],
+);
+
+/**
+ * Work that is due later: a viewing reminder, a follow-up, an approval that ran out. This table is
+ * the record of what is due and what ran. Either Temporal or the API's minute job runs a step, and
+ * whichever claims the row first does it, so nothing runs twice.
+ */
+export const steps = pgTable(
+  'steps',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: varchar('kind', { length: 40 }).notNull(),
+    /** What it belongs to, such as viewing + its id. Cancelling by this drops everything still to come. */
+    entity: varchar('entity', { length: 40 }).notNull(),
+    entityId: uuid('entity_id').notNull(),
+    dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull(),
+    state: varchar('state', { length: 20 }).$type<'due' | 'running' | 'done' | 'cancelled' | 'failed'>().notNull().default('due'),
+    attempts: integer('attempts').notNull().default(0),
+    /** A run that hasn't finished by then is taken to have crashed and is tried again. */
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    ranBy: varchar('ran_by', { length: 20 }),
+    result: varchar('result', { length: 300 }),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('steps_dedupe').on(t.tenantId, t.dedupeKey),
+    index('steps_due').on(t.runAt).where(sql`state in ('due', 'running')`),
+    index('steps_entity').on(t.entity, t.entityId),
+  ],
+);
+
+/** One row per call to an AI model: what it was for, how much it used and what it cost. Never the text. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    purpose: varchar('purpose', { length: 30 }).notNull(),
+    model: varchar('model', { length: 120 }).notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6 }).notNull().default('0'),
+    /** The provider didn't say what it cost, so the cost is a cautious estimate. */
+    estimated: boolean('estimated').notNull().default(false),
+    ok: boolean('ok').notNull().default(true),
+    error: varchar('error', { length: 300 }),
+    ms: integer('ms').notNull().default(0),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ai_usage_tenant_time').on(t.tenantId, t.createdAt)],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -536,6 +692,8 @@ export const notifications = pgTable(
     title: varchar('title', { length: 200 }).notNull(),
     body: varchar('body', { length: 500 }),
     leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'cascade' }),
+    /** The admin page it opens, when that isn't the lead. */
+    link: varchar('link', { length: 200 }),
     /** Stops the same alert twice (a follow-up reminder for one due time). */
     dedupeKey: varchar('dedupe_key', { length: 200 }),
     readAt: timestamp('read_at', { withTimezone: true }),

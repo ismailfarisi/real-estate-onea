@@ -16,6 +16,9 @@ import { DatabaseModule, InjectDb, type Db } from './database/database.module.js
 import { AssignmentModule } from './modules/assignment/assignment.module.js';
 import { AccountsModule } from './modules/auth/accounts.service.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { AiModule } from './modules/ai/ai.service.js';
+import { AssistantModule } from './modules/assistant/assistant.controller.js';
+import { StepsModule } from './modules/steps/steps.service.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { LandingModule } from './modules/landing/landing.module.js';
@@ -124,6 +127,9 @@ class HealthController implements BeforeApplicationShutdown {
     LandingModule,
     MediaModule,
     ReportsModule,
+    StepsModule,
+    AiModule,
+    AssistantModule,
     PublicModule,
     InboundModule,
     JobsModule,

@@ -2,7 +2,7 @@
  * The brokerages the demo data can be made for. "larkmoor" is an invented one with a neutral look, for
  * showing the product to anyone; "onea" is the sample the first client saw.
  */
-import type { Branding } from '@re/shared';
+import type { Branding, TenantSettingsPatch } from '@re/shared';
 
 export interface DemoBrand {
   name: string;
@@ -10,6 +10,8 @@ export interface DemoBrand {
   branding: Branding;
   hero: { title: string; excerpt: string };
   about: { title: string; excerpt: string; body: string; data?: Record<string, unknown> };
+  /** Settings that differ from the defaults. */
+  settings?: TenantSettingsPatch;
 }
 
 export const DEMO_BRANDS = {
@@ -36,6 +38,8 @@ export const DEMO_BRANDS = {
       hideFromSearch: true,
       languages: ['ar'],
     },
+    // The assistant answers by itself here, so the demo can be tried without anyone approving replies.
+    settings: { assistant: { enabled: true, mode: 'auto' } },
     hero: { title: 'Find a home that fits your life in Dubai', excerpt: 'Search homes to buy and rent, compare new projects, and book a viewing with someone who knows the area.' },
     about: {
       title: 'About Larkmoor Homes',

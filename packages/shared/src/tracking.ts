@@ -65,11 +65,11 @@ export function sourceFromAttribution(a: LeadAttribution): string | null {
  */
 export const SECRET_KEYS = [
   'metaAccessToken', 'metaAppSecret', 'metaVerifyToken', 'metaPageToken', 'tiktokAccessToken',
-  'pfApiKey', 'pfApiSecret', 'pfWebhookSecret', 'inboundKey',
+  'pfApiKey', 'pfApiSecret', 'pfWebhookSecret', 'aiKey', 'whatsappToken', 'whatsappAppSecret', 'whatsappVerifyToken', 'inboundKey',
 ] as const;
 export type SecretKey = (typeof SECRET_KEYS)[number];
 /** Keys whose last characters are never shown, even to admins (signing secrets). */
-export const SECRET_KEYS_NO_ENDING: readonly SecretKey[] = ['metaAppSecret', 'pfApiSecret', 'pfWebhookSecret'];
+export const SECRET_KEYS_NO_ENDING: readonly SecretKey[] = ['metaAppSecret', 'pfApiSecret', 'pfWebhookSecret', 'whatsappAppSecret'];
 /** The keys an admin may type in (the inbound key is generated). */
 export const TYPED_SECRET_KEYS = SECRET_KEYS.filter((k) => k !== 'inboundKey');
 export type SecretStatus = Record<SecretKey, { set: boolean; last4: string | null }>;

@@ -95,6 +95,37 @@ export const config = {
     if (['resend', 'postmark', 'sendgrid'].includes(provider) && (!process.env.EMAIL_API_KEY || !from)) throw new Error('EMAIL_API_KEY and EMAIL_FROM are needed to send email');
     return { provider: provider as 'off' | 'log' | 'resend' | 'postmark' | 'sendgrid', apiKey: process.env.EMAIL_API_KEY ?? '', from };
   },
+  /**
+   * The model behind the property assistant and the described search.
+   * - openrouter: OpenRouter, or any service with the same chat API at AI_BASE_URL. Needs a key
+   *   (AI_API_KEY, or one saved per brokerage in the admin panel) and a model name (AI_MODEL, or the
+   *   brokerage's own setting).
+   * - guided: the built-in question-and-answer assistant. No key, no cost, and simpler.
+   * - off (default): the assistant can't be switched on.
+   */
+  get ai() {
+    const provider = process.env.AI_PROVIDER ?? 'off';
+    if (!['off', 'guided', 'openrouter'].includes(provider)) throw new Error('AI_PROVIDER must be off, guided or openrouter');
+    return {
+      provider: provider as 'off' | 'guided' | 'openrouter',
+      baseUrl: (process.env.AI_BASE_URL ?? 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
+      apiKey: process.env.AI_API_KEY ?? '',
+      model: process.env.AI_MODEL ?? '',
+      timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 45_000),
+    };
+  },
+  /**
+   * Temporal runs the long-running work (viewing reminders, follow-ups, approvals) when TEMPORAL_ADDRESS
+   * is set, for example temporal:7233. Without it the API's own minute job does the same work.
+   */
+  get temporal() {
+    const address = process.env.TEMPORAL_ADDRESS ?? '';
+    return address ? { address, namespace: process.env.TEMPORAL_NAMESPACE ?? 'default', taskQueue: process.env.TEMPORAL_TASK_QUEUE ?? 'real-estate' } : null;
+  },
+  /** Address of the website, for links in messages to visitors. */
+  get siteUrl() {
+    return (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+  },
   /** Address of the admin panel, for links in alert emails. */
   get adminUrl() {
     return (process.env.ADMIN_URL ?? 'http://localhost:3001').replace(/\/+$/, '');

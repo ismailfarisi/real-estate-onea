@@ -12,3 +12,4 @@ export * from './landing.js';
 export * from './landing-templates.js';
 export * from './branding.js';
 export * from './languages.js';
+export * from './assistant.js';

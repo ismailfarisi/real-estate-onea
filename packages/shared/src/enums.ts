@@ -35,14 +35,14 @@ export const CONTENT_TYPES = ['page', 'blog', 'area_guide', 'project', 'banner',
 export type ContentType = (typeof CONTENT_TYPES)[number];
 
 export const ACTIVITY_TYPES = [
-  'note', 'call', 'whatsapp', 'email', 'meeting', 'viewing',
+  'note', 'call', 'whatsapp', 'email', 'meeting', 'viewing', 'chat',
   'stage_change', 'assigned', 'reassigned', 'escalated', 'returned_to_pool', 'claimed', 'duplicate_received', 'created',
   'follow_up_set', 'follow_up_done',
 ] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 /** Activities that count as the agent contacting the lead (stops the no-response timer). */
-export const CONTACT_ACTIVITIES: ActivityType[] = ['call', 'whatsapp', 'email', 'meeting', 'viewing'];
+export const CONTACT_ACTIVITIES: ActivityType[] = ['call', 'whatsapp', 'email', 'meeting', 'viewing', 'chat'];
 
 /** Views of follow-up reminders: missed ones, ones due today (Dubai time), or both. */
 export const FOLLOW_UP_VIEWS = ['overdue', 'today', 'due'] as const;
@@ -68,7 +68,7 @@ export type RentFrequency = (typeof RENT_FREQUENCIES)[number];
 export const SEARCH_MAX_CHOICES = 20;
 
 /** What an alert to a staff member is about. */
-export const NOTIFICATION_KINDS = ['lead_assigned', 'lead_escalated_to_you', 'lead_escalated_away', 'lead_returned_to_pool', 'follow_up_due'] as const;
+export const NOTIFICATION_KINDS = ['lead_assigned', 'lead_escalated_to_you', 'lead_escalated_away', 'lead_returned_to_pool', 'follow_up_due', 'chat_waiting', 'chat_handover', 'viewing_requested', 'viewing_changed', 'viewing_soon'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 /** Where alerts can go. In-app is always on; WhatsApp is not connected yet. */
 export const NOTIFICATION_CHANNELS = ['email', 'whatsapp'] as const;

@@ -78,6 +78,7 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
         slug,
         profile: look.profile,
         branding: look.branding,
+        ...('settings' in look ? { settings: look.settings } : {}),
       })
       .returning();
     const tenantId = tenant.id;

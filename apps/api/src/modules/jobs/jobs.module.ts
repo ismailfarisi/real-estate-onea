@@ -13,12 +13,13 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { PoolModule } from '../pool/pool.module.js';
 import { PoolService } from '../pool/pool.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { StepsService } from '../steps/steps.service.js';
 import { UsersModule } from '../users/users.module.js';
 import { AgentLifecycleService } from '../users/agent-lifecycle.service.js';
 
 /**
  * Background work, once a minute: escalate leads nobody responded to, return unworked
- * pool leads, start/end scheduled leave. A Postgres advisory lock makes sure only one
+ * pool leads, start/end scheduled leave, and run timed steps (viewing reminders, chat follow-ups). A Postgres advisory lock makes sure only one
  * API instance runs it when several are deployed; every step is safe to re-run.
  */
 @Injectable()
@@ -35,6 +36,7 @@ export class JobsService {
     private readonly poolService: PoolService,
     private readonly lifecycle: AgentLifecycleService,
     private readonly notifications: NotificationsService,
+    private readonly steps: StepsService,
   ) {}
 
   @Interval(60_000)
@@ -71,7 +73,8 @@ export class JobsService {
       returned += await this.poolService.returnStaleLeads(id, now);
       reminded += await this.notifications.remindFollowUps(id, now);
     }
-    if (escalated || returned || reminded || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} followUpReminders=${reminded} leaveStarted=${leave.started} leaveEnded=${leave.ended}`);
+    const stepsDone = await this.steps.runDue(now);
+    if (stepsDone || escalated || returned || reminded || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} followUpReminders=${reminded} leaveStarted=${leave.started} leaveEnded=${leave.ended} steps=${stepsDone}`);
     return { escalated, returned, reminded, ...leave };
   }
 
