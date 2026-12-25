@@ -222,6 +222,9 @@ export class VoiceService implements OnModuleInit {
   }
 
   async forLead(actor: Actor, leadId: string, now = new Date()) {
+    // A lead in the pool belongs to nobody yet, so there is nobody to phone them. Whoever may open the
+    // lead gets that answer rather than a refusal, which would take the whole lead page down with it.
+    if ((await this.leads.load(this.db, actor.tenantId, leadId)).inPool) return { offered: false, consent: null, blocks: [], calls: [] };
     const lead = await this.lead(actor, leadId, 'leads.read');
     const { consent, earlier, blocks, s } = await this.standing(actor.tenantId, leadId, lead.phone, now);
     return { offered: s.voice.phone.enabled, consent: consent && { way: consent.way, words: consent.words, phone: consent.phone, givenAt: consent.givenAt, dncrCheckedAt: consent.dncrCheckedAt, revokedAt: consent.revokedAt }, blocks: blocks.map((b) => ({ code: b, text: CALL_BLOCK_WORDS[b] })), calls: earlier.map((c) => ({ id: c.id, state: c.state, end: c.end, about: c.about, at: c.createdAt, seconds: c.seconds, conversationId: c.conversationId })) };

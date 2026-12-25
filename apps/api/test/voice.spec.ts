@@ -229,6 +229,14 @@ describe.skipIf(!dbUp)('calls over the API', () => {
       [{ id: lead }] = await h.q(`update leads set phone = '050 999 8877' where id = (select id from leads where assigned_agent_id = $1 limit 1) returning id`, [saraId]);
     });
 
+    it('answers for every lead a person can open, the pool\'s included, so the lead page never breaks', async () => {
+      const ids = (await h.q('select id from leads')).map((r) => r.id as string);
+      for (const who of ['owner', 'tl', 'sara']) for (const id of ids) {
+        const [lead, calls] = await Promise.all([h.api(who, 'GET', `/leads/${id}`), h.api(who, 'GET', `/calls/leads/${id}`)]);
+        if (lead.status === 200) expect(calls.status, `${who} ${id}`).toBe(200);
+      }
+    });
+
     it('is off by default and says what is missing', async () => {
       const { body } = await h.api('sara', 'GET', `/calls/leads/${lead}`);
       expect(body.offered).toBe(false);
