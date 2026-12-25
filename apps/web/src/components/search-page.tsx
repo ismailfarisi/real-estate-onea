@@ -6,11 +6,12 @@ import { Homes, digits } from '@/components/home-card';
 import { ListIcon, MapIcon } from '@/components/icons';
 import { SlippyMap, type MapPin } from '@/components/map';
 import { SearchFilters, type Option } from '@/components/search-filters';
-import { getFacets, getSite, pub, type Facets, type SearchOptions, type SearchResult } from '@/lib/api';
+import { getFacets, pub, type Facets, type SearchOptions, type SearchResult } from '@/lib/api';
 import { activeCount, apiQuery, chips, clearedHref, filtersHref, parseFilters, type Filters } from '@/lib/filters';
 import { typeText } from '@/lib/format';
 import { mapConfig, pinFor } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd, parseSearchPath, searchHeading, searchPath, typeSlug, type Purpose, type SearchKey } from '@/lib/seo';
+import { getBrand } from '@/lib/brand';
 
 type Params = Promise<{ slug?: string[] }>;
 type Q = Promise<Record<string, string | string[] | undefined>>;
@@ -18,12 +19,13 @@ const PAGE_SIZE = 24;
 
 async function resolve(purposeSeg: string, params: Params) {
   const { slug = [] } = await params;
-  const [site, facets] = await Promise.all([getSite(), getFacets()]);
+  const [brand, facets] = await Promise.all([getBrand(), getFacets()]);
+  const { site } = brand;
   const areas = site?.areas ?? [];
   const key = parseSearchPath(purposeSeg, slug, areas.map((a) => a.slug));
   if (!key) notFound();
   const areaName = areas.find((a) => a.slug === key.area)?.name;
-  return { key, site, facets, areaName };
+  return { key, brand, site, facets, areaName };
 }
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -49,7 +51,7 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
   }
 
   async function Page({ params, searchParams }: { params: Params; searchParams: Q }) {
-    const { key, site, facets, areaName } = await resolve(purposeSeg, params);
+    const { key, brand, site, facets, areaName } = await resolve(purposeSeg, params);
     const sp = await searchParams;
     const page = Math.max(1, Math.min(500, Number(first(sp.page)) || 1));
     const view = first(sp.view) === 'map' ? 'map' : 'list';
@@ -91,7 +93,7 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
           <ol className="crumbs" aria-label="Breadcrumb">
             {crumbs.map((c, i) => <li key={c.path}>{i < crumbs.length - 1 ? <Link href={c.path}>{c.name}</Link> : <span aria-current="page">{c.name}</span>}</li>)}
           </ol>
-          <h1 className="display">{heading}.</h1>
+          <h1 className="display">{brand.stop(heading)}</h1>
           <nav className="purpose-pills" aria-label="Buy, rent or off-plan">
             {(['sale', 'rent', 'off_plan'] as Purpose[]).map((pp) => (
               <Link key={pp} href={searchPath({ ...key, purpose: pp })} aria-current={pp === key.purpose ? 'page' : undefined}>{pp === 'sale' ? 'Buy' : pp === 'rent' ? 'Rent' : 'Off-plan'}</Link>
@@ -152,14 +154,14 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
           )
         ) : (
           <div className="empty">
-            <h2 className="display sm">Nothing Matches Yet.</h2>
+            <h2 className="display sm">{brand.h('Nothing matches yet')}</h2>
             <p>Try a wider area or a different budget. Or tell us what you need and we’ll call you when it comes up.</p>
             <p><Link className="btn arrow" href="/contact">Speak to an Advisor</Link></p>
           </div>
         )}
 
         <section className="seo-copy">
-          <h2 className="display sm">About {heading}.</h2>
+          <h2 className="display sm">About {brand.stop(heading)}</h2>
           <p>
             {key.area ? `${areaName} is one of the communities our advisors cover every day. ` : 'Our advisors cover Dubai’s main communities every day. '}
             Every {key.purpose === 'rent' ? 'rental' : 'listing'} here is checked before it goes live, with its permit shown on the page.

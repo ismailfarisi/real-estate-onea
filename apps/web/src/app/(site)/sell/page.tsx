@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { ValuationForm } from '@/components/valuation-form';
-import { getSite } from '@/lib/api';
+import { getBrand } from '@/lib/brand';
 
 export const revalidate = 60;
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SellPage() {
-  const site = await getSite();
+  const { site, voice, h } = await getBrand();
   return (
     <main>
       <section className="hero short">
@@ -18,7 +18,7 @@ export default async function SellPage() {
         <img src="/placeholder/hero.svg" alt="" />
         <div className="wrap">
           <p className="eyebrow"><span className="n">01</span>Sell or let</p>
-          <h1 className="display xl">What Is Your Home Worth.</h1>
+          <h1 className="display xl">{h('What is your home worth')}</h1>
           <p className="lede">Tell us about it in three short steps. An advisor who knows the area will call to arrange a valuation, free and with no obligation.</p>
         </div>
       </section>
@@ -27,15 +27,13 @@ export default async function SellPage() {
         <div className="wrap detail">
           <article>
             <p className="eyebrow"><span className="n">02</span>Your valuation</p>
-            <h2 className="display">Request A Valuation.</h2>
+            <h2 className="display">{h('Request a valuation')}</h2>
             <div style={{ marginTop: 'var(--space-xl)' }}><ValuationForm areas={site?.areas ?? []} /></div>
           </article>
           <aside className="aside">
             <p className="label">What happens next</p>
             <ol className="numbered">
-              <li><b>Consult</b><p>We call you, ask about the home and your plans, and arrange a visit.</p></li>
-              <li><b>Strategy</b><p>A price based on recent sales and live listings nearby, and a plan to market it.</p></li>
-              <li><b>Close</b><p>Viewings, offers and paperwork, handled through to transfer at the Dubai Land Department.</p></li>
+              {voice.sellProcess.map((s) => <li key={s.title}><b>{s.title}</b><p>{s.text}</p></li>)}
             </ol>
           </aside>
         </div>

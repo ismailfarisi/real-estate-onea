@@ -6,7 +6,8 @@
   "exports": {
     "./tokens.css": "./tokens.css",
     "./base.css": "./base.css",
-    "./theme-onea.css": "./theme-onea.css"
+    "./theme-mono.css": "./theme-mono.css",
+    "./theme-harbour.css": "./theme-harbour.css"
   },
   "scripts": {
     "build": "echo 'nothing to build'"

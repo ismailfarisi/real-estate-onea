@@ -1,15 +1,15 @@
 import { EnquiryForm } from '@/components/enquiry';
-import { getSite } from '@/lib/api';
+import { getBrand } from '@/lib/brand';
 
 export const metadata = { title: 'Contact' };
 
 export default async function ContactPage() {
-  const site = await getSite();
+  const { site, h } = await getBrand();
   const p = site?.profile ?? {};
   return (
     <main className="wrap detail page-top">
       <div>
-        <h1 className="display">Speak To An Advisor.</h1>
+        <h1 className="display">{h('Speak to an advisor')}</h1>
         <p className="lede">Buying, renting, selling or letting. We’ll put you through to the agent who knows the area.</p>
         <dl className="facts">
           {p.phone ? <div><span>Phone</span><b>{p.phone}</b></div> : null}

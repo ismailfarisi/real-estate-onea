@@ -1,15 +1,17 @@
 import Link from 'next/link';
 import { pub, type Entry } from '@/lib/api';
 import { date } from '@/lib/format';
+import { getBrand } from '@/lib/brand';
 
 export const metadata = { title: 'Guides' };
 
 export default async function BlogPage() {
-  const posts = (await pub<Entry[]>('/content/blog')) ?? [];
+  const [list, { h }] = await Promise.all([pub<Entry[]>('/content/blog'), getBrand()]);
+  const posts = list ?? [];
   return (
     <main className="wrap">
       <header className="page-top">
-        <h1 className="display">Guides.</h1>
+        <h1 className="display">{h('Guides')}</h1>
         <p className="lede">Plain answers on buying, renting and investing in Dubai.</p>
       </header>
       <div className="posts" style={{ paddingBottom: 'var(--space-4xl)' }}>

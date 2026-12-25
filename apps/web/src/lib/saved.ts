@@ -2,13 +2,23 @@
 import { cleanSaved, toggleSlug } from '@re/shared';
 
 export { SAVED_MAX } from '@re/shared';
-export const SAVED_KEY = 'onea.saved';
+export const SAVED_KEY = 'homes.saved';
+/** Earlier versions of the site kept the list under a key named after the brokerage. */
+const OLD_KEY = /^[a-z0-9-]+\.saved$/;
 export const SAVED_EVENT = 'saved-change';
 
 export function readSaved(): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    return cleanSaved(JSON.parse(window.localStorage.getItem(SAVED_KEY) ?? '[]'));
+    const store = window.localStorage;
+    if (store.getItem(SAVED_KEY) === null) {
+      const old = Object.keys(store).find((k) => k !== SAVED_KEY && OLD_KEY.test(k));
+      if (old) {
+        store.setItem(SAVED_KEY, store.getItem(old)!);
+        store.removeItem(old);
+      }
+    }
+    return cleanSaved(JSON.parse(store.getItem(SAVED_KEY) ?? '[]'));
   } catch {
     return [];
   }

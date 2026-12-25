@@ -1,12 +1,11 @@
 /*
- * ONEA Properties theme for the public website, layered over tokens.css.
- * Taken from ONEA's own site (oneaproperties.com): near-black and white, a light grey for
- * alternating sections, square corners, one geometric sans, small uppercase letter-spaced
- * labels. No accent colour: emphasis comes from contrast, size and space.
+ * "mono", the website's default theme, layered over tokens.css: near-black and white, a light grey for
+ * alternating sections, square corners, one geometric sans, small uppercase letter-spaced labels.
+ * No accent colour: emphasis comes from contrast, size and space.
  * The admin panel doesn't load this file and keeps the default tokens.
  */
 :root {
-  /* Neutrals, almost without hue (ONEA is black and white) */
+  /* Neutrals, almost without hue */
   --paper: oklch(0.995 0.001 90);        /* #FFFFFF, a hair off pure white */
   --surface: oklch(0.995 0.001 90);
   --surface-sunk: oklch(0.962 0.001 90); /* mist #F2F2F2: alternating sections */
@@ -25,15 +24,24 @@
   --accent-strong: oklch(0.08 0 0);
   --accent-soft: var(--surface-sunk);
 
+  /* Where the ink goes: buttons and chosen options, dark bands and the footer, the header */
+  --action: var(--ink);
+  --action-strong: var(--brand-strong);
+  --on-action: var(--paper);
+  --dark: var(--ink);
+  --header: var(--dark);
+  --on-header: var(--paper);
+
   /* One geometric sans for everything: bold, tight headlines over light body text */
-  --font-body: var(--font-sans, 'Plus Jakarta Sans'), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-sans, 'Plus Jakarta Sans'), ui-sans-serif, system-ui, sans-serif;
+  --font-body: var(--font-text, var(--font-sans, 'Plus Jakarta Sans')), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading, var(--font-sans, 'Plus Jakarta Sans')), ui-sans-serif, system-ui, sans-serif;
 
   /* Calm, premium scale */
   --display-1: clamp(2.6rem, 1.5rem + 4.6vw, 5.6rem);
   --display-2: clamp(1.9rem, 1.3rem + 2.4vw, 3.2rem);
   --display-3: clamp(1.25rem, 1.08rem + 0.8vw, 1.7rem);
   --label: 0.72rem;
+  --label-case: uppercase;
   --tracking-label: 0.16em;
   --tracking-display: -0.035em;
 

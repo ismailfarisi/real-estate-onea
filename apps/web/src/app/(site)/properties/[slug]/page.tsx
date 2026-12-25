@@ -10,12 +10,13 @@ import { Homes, digits, initials } from '@/components/home-card';
 import { Bath, Bed, Phone, Size, WhatsApp } from '@/components/icons';
 import { SlippyMap } from '@/components/map';
 import { FloorPlans, Video } from '@/components/media';
-import { getSite, pub, type Listing, type SearchResult } from '@/lib/api';
+import { pub, type Listing, type SearchResult } from '@/lib/api';
 import { mortgage, MORTGAGE_RULES, minimumDeposit } from '@re/shared';
 import { aedNumber, beds, paragraphs, perSqft, price, PURPOSE_TEXT, typeText } from '@/lib/format';
 import { pic } from '@/lib/images';
 import { mapConfig } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd, PURPOSE_PATH, searchPath, typeSlug } from '@/lib/seo';
+import { getBrand } from '@/lib/brand';
 
 type Params = Promise<{ slug: string }>;
 
@@ -43,8 +44,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function PropertyPage({ params }: { params: Params }) {
   const l = await pub<Listing>(`/listings/${(await params).slug}`, {}, { fresh: true });
   if (!l) notFound();
-  const [site, similar, market] = await Promise.all([
-    getSite(),
+  const [{ site, headlines }, similar, market] = await Promise.all([
+    getBrand(),
     l.areaSlug ? pub<SearchResult>('/listings', { purpose: l.purpose, type: l.propertyType, area: l.areaSlug, pageSize: 4 }) : null,
     pub<Market>(`/listings/${l.slug}/market`).catch(() => null),
   ]);
@@ -289,7 +290,7 @@ export default async function PropertyPage({ params }: { params: Params }) {
       {others.length ? (
         <section className="band tight">
           <div className="band-head">
-            <div><p className="eyebrow">Similar homes</p><h2 className="display sm">More In {l.areaName}.</h2></div>
+            <div><p className="eyebrow">Similar homes</p><h2 className="display sm">{headlines === 'statement' ? `More In ${l.areaName}.` : `More in ${l.areaName}`}</h2></div>
             {l.areaSlug ? <Link className="text-link" href={searchPath({ purpose: l.purpose, type: l.propertyType, area: l.areaSlug })}>View all</Link> : null}
           </div>
           <Homes items={others.slice(0, 3)} phone={site?.profile.phone} whatsapp={digits(site?.profile.whatsapp)} />

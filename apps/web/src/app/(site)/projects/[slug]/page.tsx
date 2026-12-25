@@ -12,6 +12,7 @@ import { mapConfig } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd } from '@/lib/seo';
 import { pic } from '@/lib/images';
 import { Photo } from '@/components/photo';
+import { getBrand } from '@/lib/brand';
 
 type Params = Promise<{ slug: string }>;
 
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function ProjectPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const [p, site] = await Promise.all([pub<Entry>(`/content/project/${slug}`), getSite()]);
+  const [p, { site, h, stop }] = await Promise.all([pub<Entry>(`/content/project/${slug}`), getBrand()]);
   if (!p) notFound();
   const d = projectData(p.data);
   const area = site?.areas.find((a) => a.slug === d.areaSlug);
@@ -60,7 +61,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
         <Photo src={images[0] ?? '/placeholder/3.svg'} fetchPriority="high" />
         <div className="wrap">
           <p className="eyebrow"><Link href="/projects">Off-plan</Link>{d.developer ? ` · ${d.developer}` : ''}</p>
-          <h1 className="display xl">{p.title}.</h1>
+          <h1 className="display xl">{stop(p.title)}</h1>
           {p.excerpt ? <p className="lede">{p.excerpt}</p> : null}
           <p><a className="btn light arrow" href="#brochure">Download brochure</a></p>
         </div>
@@ -121,7 +122,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
             {d.brochureUrl ? (
               <div id="brochure">
                 <p className="label">Brochure</p>
-                <h2 className="display sm">Get The Brochure.</h2>
+                <h2 className="display sm">{h('Get the brochure')}</h2>
                 <BrochureForm project={p.slug} />
               </div>
             ) : (
@@ -135,7 +136,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
 
         {d.brochureUrl ? (
           <section className="band tight">
-            <div className="band-head"><div><p className="eyebrow">Questions</p><h2 className="display sm">Speak To An Off-Plan Advisor.</h2></div></div>
+            <div className="band-head"><div><p className="eyebrow">Questions</p><h2 className="display sm">{h('Speak to an off-plan advisor')}</h2></div></div>
             <div style={{ maxWidth: 640 }}><EnquiryForm purpose="off_plan" area={d.areaSlug} source={`project ${slug}`} prompt="Which unit sizes interest you?" /></div>
           </section>
         ) : null}

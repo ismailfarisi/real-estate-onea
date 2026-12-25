@@ -22,6 +22,7 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHead title="Website content" intro="Everything on the public website: pages, articles, area guides, off-plan projects, banners and the brokerage’s details. Agent profiles come from People.">
+        <Link className="btn" href="/content/branding">Look and wording</Link>
         <a className="btn" href={web} target="_blank" rel="noreferrer">Open the website</a>
       </PageHead>
 
@@ -78,6 +79,8 @@ export default async function ContentPage({ searchParams }: { searchParams: Prom
           <ActionForm action={saveSite}>
             <Field label="Brokerage name"><input name="name" defaultValue={site.name} required maxLength={200} /></Field>
             <Field label="Tagline"><input name="tagline" defaultValue={site.profile.tagline} /></Field>
+            <Field label="What you do" hint="A few words after the name, like “Dubai property specialists”."><input name="descriptor" defaultValue={site.profile.descriptor} maxLength={120} /></Field>
+            <Field label="Promise" hint="The large line on the homepage and About page."><input name="promise" defaultValue={site.profile.promise} maxLength={160} /></Field>
             <Field label="Phone"><input name="phone" defaultValue={site.profile.phone} pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
             <Field label="WhatsApp"><input name="whatsapp" defaultValue={site.profile.whatsapp} pattern={PHONE_PATTERN} title="A phone number with country code, like +971 50 123 4567" maxLength={LIMITS.phone} /></Field>
             <Field label="Email"><input name="email" type="email" defaultValue={site.profile.email} maxLength={LIMITS.email} /></Field>

@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { CONTENT_TYPES } from '@re/shared';
+import { BadRequestException, Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { brandingProblems, CONTENT_TYPES, type Branding } from '@re/shared';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { IsSlug, IsSmallJson } from '../../common/validation.js';
@@ -108,7 +108,18 @@ export class CmsService {
   }
 
   async site(tenantId: string) {
-    const [t] = await this.db.select({ name: tenants.name, slug: tenants.slug, domain: tenants.domain, profile: tenants.profile }).from(tenants).where(eq(tenants.id, tenantId));
+    const [t] = await this.db.select({ name: tenants.name, slug: tenants.slug, domain: tenants.domain, profile: tenants.profile, branding: tenants.branding }).from(tenants).where(eq(tenants.id, tenantId));
+    return t;
+  }
+
+  async saveBranding(actor: Actor, branding: Branding) {
+    const unknown = Object.keys(branding).filter((k) => !BRANDING_KEYS.includes(k));
+    const problems = { ...Object.fromEntries(unknown.map((k) => [k, 'is not a branding setting'])), ...brandingProblems(branding) };
+    if (Object.keys(problems).length) {
+      throw new BadRequestException({ message: Object.values(problems), errors: Object.entries(problems).map(([field, m]) => ({ field, messages: [m] })) });
+    }
+    const [t] = await this.db.update(tenants).set({ branding }).where(eq(tenants.id, actor.tenantId)).returning({ branding: tenants.branding });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'site.branding_updated', entity: 'tenant', entityId: actor.tenantId });
     return t;
   }
 
@@ -122,6 +133,13 @@ export class CmsService {
     return t;
   }
 }
+
+/** The website's look and wording. Sent whole: what's left out goes back to the theme's own. */
+class BrandingDto {
+  @IsSmallJson(4000, 3) branding: Branding;
+}
+
+const BRANDING_KEYS = ['theme', 'colors', 'font', 'headingFont', 'corners', 'headlines', 'logo', 'logoOnDark', 'icon', 'wording', 'notice', 'hideFromSearch'];
 
 @Controller('cms')
 class CmsController {
@@ -137,6 +155,12 @@ class CmsController {
   @RequirePermission('cms.manage')
   saveSite(@CurrentActor() actor: Actor, @Body() dto: SiteProfileDto) {
     return this.cms.saveSite(actor, dto);
+  }
+
+  @Put('branding')
+  @RequirePermission('cms.manage')
+  saveBranding(@CurrentActor() actor: Actor, @Body() dto: BrandingDto) {
+    return this.cms.saveBranding(actor, dto.branding);
   }
 
   @Get('entries')

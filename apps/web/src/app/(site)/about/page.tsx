@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Body } from '@/components/entry';
-import { getSite, pub, type Entry } from '@/lib/api';
+import { pub, type Entry } from '@/lib/api';
 import { Photo } from '@/components/photo';
 import { jsonLd } from '@/lib/seo';
+import { getBrand } from '@/lib/brand';
 
 export const revalidate = 60;
 
@@ -12,15 +13,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: page?.seo?.title || page?.title || 'About us', description: page?.seo?.description || page?.excerpt || undefined, alternates: { canonical: '/about' } };
 }
 
-const VALUES = [
-  ['Honest advice', 'We tell you what a home is worth and whether it suits you.'],
-  ['Client first', 'Your goals set the plan, not our listings.'],
-  ['Full transparency', 'Prices, fees and every step written down before you commit.'],
-  ['Selective by design', 'Fewer homes, each one checked.'],
-];
-
 export default async function AboutPage() {
-  const [page, faqs, site] = await Promise.all([pub<Entry>('/content/page/about'), pub<Entry[]>('/content/faq'), getSite()]);
+  const [page, faqs, { site, voice, h, stop }] = await Promise.all([pub<Entry>('/content/page/about'), pub<Entry[]>('/content/faq'), getBrand()]);
   const p = site?.profile ?? {};
   return (
     <main>
@@ -28,7 +22,7 @@ export default async function AboutPage() {
         <Photo src={page?.coverImage ?? '/placeholder/hero.svg'} />
         <div className="wrap">
           <p className="eyebrow"><span className="n">01</span>{p.descriptor ?? 'About us'}</p>
-          <h1 className="display xl">{p.promise ?? page?.title ?? 'About Us.'}</h1>
+          <h1 className="display xl">{p.promise || page?.title || h('About us')}</h1>
           {page?.excerpt ? <p className="lede">{page.excerpt}</p> : null}
         </div>
       </section>
@@ -37,7 +31,7 @@ export default async function AboutPage() {
         <div className="wrap detail">
           <article>
             <p className="eyebrow"><span className="n">02</span>Our story</p>
-            <h2 className="display">{page?.title ?? 'About Us'}.</h2>
+            <h2 className="display">{page?.title ? stop(page.title) : h('About us')}</h2>
             <div style={{ marginTop: 'var(--space-xl)' }}><Body text={page?.body} /></div>
           </article>
           <aside className="aside">
@@ -51,8 +45,8 @@ export default async function AboutPage() {
 
       <section className="band mist">
         <div className="wrap">
-          <div className="band-head"><div><p className="eyebrow"><span className="n">03</span>What we believe</p><h2 className="display">Our Values.</h2></div></div>
-          <ol className="numbered">{VALUES.map(([t, d]) => <li key={t}><b>{t}</b><p>{d}</p></li>)}</ol>
+          <div className="band-head"><div><p className="eyebrow"><span className="n">03</span>What we believe</p><h2 className="display">{h('Our values')}</h2></div></div>
+          <ol className="numbered">{voice.valuesShort.map((v) => <li key={v.title}><b>{v.title}</b><p>{v.text}</p></li>)}</ol>
         </div>
       </section>
 
@@ -65,7 +59,7 @@ export default async function AboutPage() {
           })} />
           <div className="wrap" style={{ maxWidth: 820 }}>
             <p className="eyebrow"><span className="n">04</span>Questions</p>
-            <h2 className="display">Questions People Ask Us.</h2>
+            <h2 className="display">{h('Questions people ask us')}</h2>
             <div className="prose faq" style={{ marginTop: 'var(--space-xl)' }}>
               {faqs.map((f) => (
                 <details key={f.id}>

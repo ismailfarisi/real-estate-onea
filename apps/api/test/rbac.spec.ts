@@ -81,6 +81,7 @@ const MATRIX: Array<[method: string, path: string, body: unknown, allowed: Who[]
   // Website content
   ['GET', '/cms/site', undefined, ['owner', 'admin', 'mkt']],
   ['PATCH', '/cms/site', { name: '' }, ['owner', 'admin', 'mkt']],
+  ['PUT', '/cms/branding', { branding: { theme: 'no-such-theme' } }, ['owner', 'admin', 'mkt']],
   ['GET', '/cms/entries', undefined, ['owner', 'admin', 'mkt']],
   ['GET', `/cms/entries/${X}`, undefined, ['owner', 'admin', 'mkt']],
   ['POST', '/cms/entries', {}, ['owner', 'admin', 'mkt']],

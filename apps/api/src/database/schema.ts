@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { DnsRecord, DomainStatus, LandingContent, LeadAttribution, NotificationPrefs } from '@re/shared';
+import type { Branding, DnsRecord, DomainStatus, LandingContent, LeadAttribution, NotificationPrefs } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -49,6 +49,8 @@ export const tenants = pgTable('tenants', {
   settings: jsonb('settings').notNull().default({}),
   /** Branding / contact details used by the website. */
   profile: jsonb('profile').notNull().default({}),
+  /** The website's theme, colours, fonts, logo and wording. Empty: the default look. */
+  branding: jsonb('branding').$type<Branding>().notNull().default({}),
   /** Keys for ad platforms and lead webhooks, encrypted (see common/secrets.ts). Never sent to a browser. */
   secrets: jsonb('secrets').$type<Record<string, string>>().notNull().default({}),
   createdAt: createdAt(),

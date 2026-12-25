@@ -45,7 +45,7 @@ export function listedOn(v: string | null) {
   return `Listed on ${date(v)}`;
 }
 
-/** A CMS paragraph that starts with "[Placeholder" is text ONEA still has to supply. */
+/** A CMS paragraph that starts with "[Placeholder" is text the brokerage still has to supply. */
 export const isPlaceholder = (p: string) => /^\[placeholder/i.test(p.trim());
 export const stripPlaceholder = (p: string) => p.replace(/^\[placeholder[^\]]*\]\s*/i, '');
 

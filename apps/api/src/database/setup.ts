@@ -1,7 +1,7 @@
 /**
  * Creates a real brokerage with its owner sign-in (no demo data). Run once per brokerage:
  *
- *   node dist/database/setup.js --slug onea --name "ONEA Properties" --owner-name "Owner Name" --owner-email owner@example.com
+ *   node dist/database/setup.js --slug example-homes --name "Example Homes" --owner-name "Owner Name" --owner-email owner@example.com
  *
  * The owner's first password is generated and printed once; they change it after signing in.
  * Refuses to touch a brokerage that already exists.
@@ -32,7 +32,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function checkSetup(i: SetupInput): string[] {
   const problems: string[] = [];
-  if (!SLUG.test(i.slug ?? '')) problems.push('--slug: lower-case letters, digits and dashes, e.g. onea');
+  if (!SLUG.test(i.slug ?? '')) problems.push('--slug: lower-case letters, digits and dashes, e.g. example-homes');
   if (!i.name?.trim() || i.name.length > 200) problems.push('--name: the brokerage name, up to 200 characters');
   if (!i.ownerName?.trim() || i.ownerName.length > 120) problems.push('--owner-name: the owner’s full name');
   if (!EMAIL.test(i.ownerEmail ?? '')) problems.push('--owner-email: a valid email address');

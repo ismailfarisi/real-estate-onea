@@ -10,6 +10,7 @@ import { getFacets, getSite, pub, type Entry, type SearchResult } from '@/lib/ap
 import { mapConfig } from '@/lib/map';
 import { abs, breadcrumbLd, jsonLd, searchHeading, searchPath, type Purpose } from '@/lib/seo';
 import { Photo } from '@/components/photo';
+import { getBrand } from '@/lib/brand';
 
 type Params = Promise<{ slug: string }>;
 
@@ -23,7 +24,7 @@ export default async function AreaPage({ params }: { params: Params }) {
   const guide = await pub<Entry>(`/content/area_guide/${slug}`);
   if (!guide) notFound();
   const areaSlug = String(guide.data.areaSlug ?? slug);
-  const [homes, site, facets] = await Promise.all([pub<SearchResult>('/listings', { area: areaSlug, pageSize: 6 }), getSite(), getFacets()]);
+  const [homes, { site, headlines, stop }, facets] = await Promise.all([pub<SearchResult>('/listings', { area: areaSlug, pageSize: 6 }), getBrand(), getFacets()]);
   const area = site?.areas.find((a) => a.slug === areaSlug);
   const name = area?.name ?? guide.title.replace(/^Living in /, '');
   const searches = (facets?.byArea ?? [])
@@ -52,7 +53,7 @@ export default async function AreaPage({ params }: { params: Params }) {
         <Photo src={guide.coverImage ?? '/placeholder/hero.svg'} fetchPriority="high" />
         <div className="wrap">
           <p className="eyebrow"><Link href="/areas">Area guide</Link></p>
-          <h1 className="display xl">{guide.title}.</h1>
+          <h1 className="display xl">{stop(guide.title)}</h1>
           {guide.excerpt ? <p className="lede">{guide.excerpt}</p> : null}
         </div>
       </section>
@@ -85,7 +86,7 @@ export default async function AreaPage({ params }: { params: Params }) {
         <section className="band mist">
           <div className="wrap">
             <div className="band-head">
-              <div><p className="eyebrow">On the market</p><h2 className="display sm">Homes In {name}.</h2></div>
+              <div><p className="eyebrow">On the market</p><h2 className="display sm">{headlines === 'statement' ? `Homes In ${name}.` : `Homes in ${name}`}</h2></div>
               <Link className="text-link" href={searchPath({ purpose: 'sale', area: areaSlug })}>View all</Link>
             </div>
             <Homes items={homes.items} phone={site?.profile.phone} whatsapp={digits(site?.profile.whatsapp)} />

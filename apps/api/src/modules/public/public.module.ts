@@ -182,7 +182,7 @@ export class PublicService {
       this.db.select({ name: areas.name, slug: areas.slug, latitude: areas.latitude, longitude: areas.longitude }).from(areas).where(eq(areas.tenantId, t.id)).orderBy(asc(areas.name)),
     ]);
     const settings = await this.settings.get(t.id);
-    return { name: t.name, profile: t.profile, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
+    return { name: t.name, profile: t.profile, branding: t.branding, banners, featured, areas: areaList, tracking: publicTracking(settings.tracking) };
   }
 
   async search(slug: string, q: SearchQuery) {

@@ -4,7 +4,8 @@
  *
  *   pnpm db:seed            # adds the demo brokerage if it isn't there
  *   pnpm db:seed --reset    # deletes and recreates it
- *   node dist/database/seed.js --slug onea --reset   # the same sample data under another brokerage
+ *   node dist/database/seed.js --slug sample --reset  # the same sample data under another brokerage
+ *   node dist/database/seed.js --brand onea --reset   # under another name and look (see demo-brands.ts)
  *
  * Under any slug but "demo" the users get a random password (printed once, or --password <it>),
  * since that brokerage may be on a public server.
@@ -21,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Actor } from '../common/actor.js';
 import { slugify } from '../common/util.js';
+import { DEMO_BRANDS, type DemoBrandName } from './demo-brands.js';
 import { DB, type Db } from './database.module.js';
 import { runMigrations } from './migrate.js';
 import { areas, contentEntries, leadStages, listings, teams, tenants, users } from './schema.js';
@@ -46,7 +48,9 @@ const LISTING_PHOTOS: Record<number, string[]> = {
   14: ['marina-bedroom', 'marina-living', 'kitchen'],
 };
 
-export async function seed({ reset = false, quiet = false, slug = 'demo', password }: { reset?: boolean; quiet?: boolean; slug?: string; password?: string } = {}) {
+export async function seed({ reset = false, quiet = false, slug = 'demo', brand = 'larkmoor', password }: { reset?: boolean; quiet?: boolean; slug?: string; brand?: DemoBrandName; password?: string } = {}) {
+  const look = DEMO_BRANDS[brand];
+  if (!look) throw new Error(`--brand must be one of: ${Object.keys(DEMO_BRANDS).join(', ')}`);
   const mailDomain = `${slug}.test`;
   const userPassword = password ?? (slug === 'demo' ? DEMO_PASSWORD : randomBytes(15).toString('base64url'));
   process.env.JOBS_ENABLED = 'false';
@@ -69,20 +73,10 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
     const [tenant] = await db
       .insert(tenants)
       .values({
-        // ONEA's public name, lines and office address come from oneaproperties.com.
-        // Phone, email, WhatsApp and the RERA ORN are placeholders until ONEA confirms them.
-        name: 'ONEA Properties',
+        name: look.name,
         slug,
-        profile: {
-          tagline: 'The Art Of The Right Move.',
-          descriptor: 'Dubai Real Estate Advisory',
-          promise: 'Above Expectations, Beyond Transactions.',
-          phone: '+971 4 000 0000',
-          email: 'hello@example.com',
-          address: 'Bay Square Building 1, Level 8, Office 804, Business Bay, Dubai',
-          whatsapp: '+971 50 000 0000',
-          reraOrn: '',
-        },
+        profile: look.profile,
+        branding: look.branding,
       })
       .returning();
     const tenantId = tenant.id;
@@ -188,7 +182,7 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
         L(3, 'Signature villa on the fronds', 'sale', 'villa', 18_900_000, 5, 6_200, 'palm-jumeirah', tlMarina.id, 'published'),
         L(4, 'Beachfront 3 bedroom in JBR', 'rent', 'apartment', 260_000, 3, 1_950, 'jbr', mei.id, 'published'),
         L(5, 'Burj view 1 bedroom, high floor', 'sale', 'apartment', 1_850_000, 1, 860, 'downtown-dubai', rahul.id, 'published'),
-        L(6, 'Canal-facing office, fitted', 'rent', 'office', 190_000, 0, 1_400, 'business-bay', fatima.id, 'published'),
+        L(6, 'Canal-facing office, fitted', 'rent', 'office', 190_000, 0, 1_400, 'business-bay', fatima.id, 'published', { bedrooms: null }),
         L(7, 'Family townhouse beside the park', 'sale', 'townhouse', 3_600_000, 4, 2_900, 'dubai-hills-estate', ivan.id, 'published'),
         L(8, 'Studio with pool view', 'rent', 'apartment', 52_000, 0, 420, 'jumeirah-village-circle', ivan.id, 'published'),
         L(9, 'Off-plan 2 bedroom, handover 2028', 'off_plan', 'apartment', 1_650_000, 2, 1_150, 'business-bay', tlDowntown.id, 'published', { completionStatus: 'off_plan', developer: 'Example Developments', handoverDate: '2028-Q2' }),
@@ -265,14 +259,10 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
     // ─── Website content ───────────────────────────────────────
     const now = new Date();
     await db.insert(contentEntries).values([
-      { tenantId, type: 'banner', slug: 'home-hero', coverImage: photo('hero'), title: 'The Art Of The Right Move.', excerpt: 'Dubai real estate advisory for buying, selling, renting and off-plan.', status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
+      { tenantId, type: 'banner', slug: 'home-hero', coverImage: photo('hero'), title: look.hero.title, excerpt: look.hero.excerpt, status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
       {
-        tenantId, type: 'page', slug: 'about', title: 'About ONEA', status: 'published', publishedAt: now, coverImage: photo('hero'),
-        excerpt: 'Dubai real estate advisory: honest advice, the client first, full transparency, selective by design.',
-        // ONEA's website doesn't publish its founding story, founders or figures. These lines stay
-        // marked as placeholders until ONEA supplies the real text.
-        body: '[Placeholder: ONEA to supply] When and why ONEA was founded, and by whom.\n\n## How we work\nWe advise first and sell second. Every move starts with a consultation, becomes a clear strategy, and is closed through to registration with the Dubai Land Department.\n\n## What we believe\nHonest advice. The client first. Full transparency. Selective by design.\n\n## Our team\n[Placeholder: ONEA to confirm] The number of advisors and the languages they speak.',
-        data: { placeholders: ['founding', 'founders', 'figures'] },
+        tenantId, type: 'page', slug: 'about', title: look.about.title, status: 'published', publishedAt: now, coverImage: photo('hero'),
+        excerpt: look.about.excerpt, body: look.about.body, data: 'data' in look.about ? look.about.data : {},
       },
       { tenantId, type: 'blog', slug: 'buying-in-dubai-first-steps', title: 'Buying in Dubai: the first five steps', excerpt: 'From mortgage pre-approval to the transfer day, what happens and when.', body: '## 1. Get pre-approved\nKnow your budget before you view.\n\n## 2. Pick your areas\nCommute, schools and service charges matter more than the view.\n\n## 3. View and offer\nYour agent drafts the offer and the Form F.\n\n## 4. Deposit and NOC\nA 10% deposit is usual; the developer issues the NOC.\n\n## 5. Transfer\nAt the trustee office, with the DLD fee paid.', status: 'published', publishedAt: now, authorId: marketing.id },
       { tenantId, type: 'area_guide', slug: 'dubai-marina', coverImage: photo('jbr-balcony'), title: 'Living in Dubai Marina', excerpt: 'Waterfront towers, the tram, and the beach a short walk away.', body: 'Dubai Marina suits people who want to walk to the water, cafés and the beach.\n\nExpect busier weekends and higher rents along the promenade.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-marina' } },
@@ -331,8 +321,8 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { reset: { type: 'boolean' }, slug: { type: 'string' }, password: { type: 'string' } } });
-  seed({ reset: values.reset, slug: values.slug, password: values.password }).catch((err) => {
+  const { values } = parseArgs({ options: { reset: { type: 'boolean' }, slug: { type: 'string' }, brand: { type: 'string' }, password: { type: 'string' } } });
+  seed({ reset: values.reset, slug: values.slug, brand: values.brand as DemoBrandName | undefined, password: values.password }).catch((err) => {
     console.error(err);
     process.exit(1);
   });

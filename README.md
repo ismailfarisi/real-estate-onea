@@ -7,14 +7,14 @@ A CRM and public website for Dubai brokerages, built for one brokerage first and
 - deals with commission splits and agent payouts
 - a CMS for the website, dashboards and agent KPIs
 - photo, floor plan, video and brochure uploads to local disk or any S3-compatible store
-- a public website in ONEA's black and white style, with SEO search pages, a list/map toggle, full listing media, structured off-plan project pages with brochure downloads, and a valuation request flow that feeds lead routing
+- a public website in the brokerage's own theme, colours, logo and wording, with SEO search pages, a list/map toggle, full listing media, structured off-plan project pages with brochure downloads, and a valuation request flow that feeds lead routing
 
 ```
 apps/api      NestJS API (Postgres, Drizzle ORM). All business rules live here.
 apps/admin    Next.js admin panel for owners, admins, team leaders, agents, listing coordinators and marketing.
 apps/web      Next.js public website: search, property pages, areas, off-plan projects, agents, guides, enquiries.
 packages/shared  Roles, permissions, enums and default settings shared by all three apps.
-packages/ui      Design tokens and base CSS (Impeccable principles) shared by both frontends, plus theme-onea.css for ONEA's website.
+packages/ui      Design tokens and base CSS (Impeccable principles) shared by both frontends, plus the website's themes (theme-mono.css, theme-harbour.css).
 ```
 
 ## Run it locally
@@ -28,6 +28,7 @@ pnpm build                      # builds shared, the API and both frontends
 pnpm db:migrate                 # creates the tables
 pnpm db:seed                    # demo brokerage "demo" with people, listings, leads and deals
                                 # (pnpm db:seed --reset wipes and recreates it)
+                                # the demo is an invented brokerage, Larkmoor Homes; --brand onea uses the first client's sample
 pnpm dev:api                    # http://localhost:4000
 pnpm dev:admin                  # http://localhost:3001
 pnpm dev:web                    # http://localhost:3000
@@ -150,9 +151,20 @@ Campaign pages are built in the admin panel under Landing pages and published on
 
 ## Design
 
-The public website uses ONEA's own look, from `packages/ui/theme-onea.css` layered over the shared tokens: black ink on white and a pale grey, no accent colour, square corners, Plus Jakarta Sans with bold tight headings and light body text, small uppercase labels, numbered section eyebrows, and hazy photos under dark gradients. The page patterns (search bar on the hero, list/map switch, card actions, gallery viewer, payment-plan steps, valuation stepper) are the common best practice across the leading Dubai brokerage sites, adapted rather than copied: no other brokerage's logos, images or text are used.
+### The website's look, per brokerage
 
-Still to confirm with ONEA before launch: the licence (ORN) number, phone, email and WhatsApp, the brand font and logo files, and the founding story, founders and figures. The About page shows these as dashed "Placeholder" boxes until they are filled in the admin panel.
+Everything that makes the website one brokerage's own is a setting, edited in the admin panel under **Website content → Look and wording** and stored on the brokerage (`tenants.branding`, rules in `packages/shared/src/branding.ts`):
+
+- **Theme.** `mono` (the default: black ink on white, square corners, spaced capitals, numbered section marks) or `harbour` (a light header, one colour for actions, soft corners, sentence-case labels). Each is one stylesheet in `packages/ui`; a new theme is a new file plus its name and defaults in `branding.ts`.
+- **Colours, fonts and corners** over the theme. Colours that would leave text or buttons hard to read are refused.
+- **Logo, dark-background logo and tab icon.** Without them the name is set as text and the icon is its first letter.
+- **Wording.** Two complete sets of homepage and page headlines (`advisory`, `plain`), and two headline styles ("Every Word Capitalised." or a plain sentence).
+- **A notice** across the top, and a switch that keeps search engines and AI crawlers away.
+- **Legal details** (licensed company, trade licence, privacy contact, how long enquiries are kept) that fill the marked gaps in the standard privacy notice and terms.
+
+A brokerage with nothing saved gets the `mono` look. Name, contact details, tagline and promise are under Website content; emails, portal feeds, page titles, structured data, `llms.txt` and the markdown pages all take the name from there. `branding.spec.ts` fails if a client's name appears anywhere in the product's code.
+
+The page patterns (search bar on the hero, list/map switch, card actions, gallery viewer, payment-plan steps, valuation stepper) are the common best practice across the leading Dubai brokerage sites, adapted rather than copied: no other brokerage's logos, images or text are used. The About page shows text a brokerage still has to supply as dashed "Placeholder" boxes.
 
 The admin panel keeps the original Impeccable design:
 

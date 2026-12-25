@@ -1,30 +1,17 @@
 import Link from 'next/link';
 import { Homes, digits } from '@/components/home-card';
 import { SearchBar } from '@/components/search-bar';
-import { getSite, pub, type Entry, projectData } from '@/lib/api';
+import { pub, type Entry, projectData } from '@/lib/api';
+import { getBrand } from '@/lib/brand';
 import { aedNumber } from '@/lib/format';
 import { Photo } from '@/components/photo';
 import { CARD_SIZES, CARD_WIDTHS } from '@/lib/images';
 
 export const revalidate = 60;
 
-const BRIEFS = [
-  { title: 'Buy', text: 'Tell us what you need and we’ll shortlist the homes worth seeing.', href: '/buy' },
-  { title: 'Sell', text: 'Get a valuation and a plan to sell at the right price.', href: '/sell' },
-  { title: 'Rent', text: 'Homes to rent across Dubai, viewed and negotiated for you.', href: '/rent' },
-  { title: 'Off-plan', text: 'New launches with payment plans, explained line by line.', href: '/projects' },
-];
-
-const VALUES = [
-  { title: 'Honest advice', text: 'We say what a home is worth and whether it suits you, even when that means waiting.' },
-  { title: 'Client first', text: 'Your goals set the plan, not our listings.' },
-  { title: 'Full transparency', text: 'Prices, fees and every step written down before you commit.' },
-  { title: 'Selective by design', text: 'Fewer homes, each one checked, so your time goes to the right ones.' },
-];
-
 export default async function Home() {
-  const [site, guides, projects, quotes] = await Promise.all([
-    getSite(),
+  const [{ site, voice, h, name }, guides, projects, quotes] = await Promise.all([
+    getBrand(),
     pub<Entry[]>('/content/area_guide'),
     pub<Entry[]>('/content/project'),
     pub<Entry[]>('/content/testimonial'),
@@ -32,6 +19,12 @@ export default async function Home() {
   const p = site?.profile ?? {};
   const hero = site?.banners.find((b) => b.slug === 'home-hero');
   const wa = digits(p.whatsapp);
+  const briefs = [
+    { title: 'Buy', text: voice.briefs.buy, href: '/buy' },
+    { title: 'Sell', text: voice.briefs.sell, href: '/sell' },
+    { title: 'Rent', text: voice.briefs.rent, href: '/rent' },
+    { title: 'Off-plan', text: voice.briefs.offPlan, href: '/projects' },
+  ];
 
   return (
     <main>
@@ -39,7 +32,7 @@ export default async function Home() {
         <Photo src={hero?.coverImage ?? '/placeholder/hero.svg'} fetchPriority="high" />
         <div className="wrap">
           <p className="eyebrow"><span className="n">01</span>{p.descriptor ?? 'Dubai real estate'}</p>
-          <h1 className="display xl">{hero?.title ?? p.tagline ?? site?.name}</h1>
+          <h1 className="display xl">{hero?.title ?? p.tagline ?? name}</h1>
           {hero?.excerpt ? <p className="lede">{hero.excerpt}</p> : null}
           <SearchBar areas={site?.areas ?? []} />
         </div>
@@ -49,12 +42,12 @@ export default async function Home() {
         <div className="wrap">
           <div className="band-head">
             <div>
-              <p className="eyebrow"><span className="n">02</span>Submit your brief</p>
-              <h2 className="display">What Would You Like To Do.</h2>
+              <p className="eyebrow"><span className="n">02</span>{voice.briefEyebrow}</p>
+              <h2 className="display">{h(voice.briefTitle)}</h2>
             </div>
           </div>
           <div className="tiles">
-            {BRIEFS.map((b, i) => (
+            {briefs.map((b, i) => (
               <Link key={b.title} href={b.href} className="tile">
                 <span className="n">{String(i + 1).padStart(2, '0')}</span>
                 <div><h3>{b.title}</h3><p>{b.text}</p></div>
@@ -71,7 +64,7 @@ export default async function Home() {
             <div className="band-head">
               <div>
                 <p className="eyebrow"><span className="n">03</span>Featured</p>
-                <h2 className="display">Selected Homes.</h2>
+                <h2 className="display">{h(voice.featuredTitle)}</h2>
               </div>
               <Link className="text-link" href="/buy">View all properties</Link>
             </div>
@@ -84,13 +77,13 @@ export default async function Home() {
         <div className="wrap">
           <div className="band-head">
             <div>
-              <p className="eyebrow"><span className="n">04</span>Why {site?.name?.split(' ')[0] ?? 'us'}</p>
-              <h2 className="display">{p.promise ?? 'Advice First.'}</h2>
+              <p className="eyebrow"><span className="n">04</span>Why {site ? name.split(' ')[0] : 'us'}</p>
+              <h2 className="display">{p.promise || h(voice.whyTitle)}</h2>
             </div>
             <Link className="text-link" href="/about">About us</Link>
           </div>
           <ol className="numbered">
-            {VALUES.map((v) => <li key={v.title}><b>{v.title}</b><p>{v.text}</p></li>)}
+            {voice.values.map((v) => <li key={v.title}><b>{v.title}</b><p>{v.text}</p></li>)}
           </ol>
         </div>
       </section>
@@ -100,13 +93,11 @@ export default async function Home() {
           <div className="band-head">
             <div>
               <p className="eyebrow"><span className="n">05</span>How we work</p>
-              <h2 className="display">From First Call To Keys.</h2>
+              <h2 className="display">{h(voice.processTitle)}</h2>
             </div>
           </div>
           <ol className="numbered">
-            <li><b>Consult</b><p>We listen first: your budget, timing and what the move is for.</p></li>
-            <li><b>Strategy</b><p>A clear plan: the right areas, the right price, the right moment.</p></li>
-            <li><b>Close</b><p>Offer, paperwork and transfer, handled through to registration with the Dubai Land Department.</p></li>
+            {voice.process.map((s) => <li key={s.title}><b>{s.title}</b><p>{s.text}</p></li>)}
           </ol>
         </div>
       </section>
@@ -117,7 +108,7 @@ export default async function Home() {
             <div className="band-head">
               <div>
                 <p className="eyebrow"><span className="n">06</span>Off-plan</p>
-                <h2 className="display">New Launches.</h2>
+                <h2 className="display">{h(voice.launchesTitle)}</h2>
               </div>
               <Link className="text-link" href="/projects">All projects</Link>
             </div>
@@ -146,7 +137,7 @@ export default async function Home() {
             <div className="band-head">
               <div>
                 <p className="eyebrow"><span className="n">07</span>Area guides</p>
-                <h2 className="display">Know Where You’re Moving.</h2>
+                <h2 className="display">{h(voice.guidesTitle)}</h2>
               </div>
               <Link className="text-link" href="/areas">All areas</Link>
             </div>
@@ -166,7 +157,7 @@ export default async function Home() {
       {quotes?.length ? (
         <section className="band">
           <div className="wrap">
-            <div className="band-head"><div><p className="eyebrow"><span className="n">08</span>Clients</p><h2 className="display">In Their Words.</h2></div></div>
+            <div className="band-head"><div><p className="eyebrow"><span className="n">08</span>Clients</p><h2 className="display">{h(voice.quotesTitle)}</h2></div></div>
             <div className="quotes">
               {quotes.slice(0, 3).map((q) => (
                 <figure key={q.id}><blockquote>“{q.body}”</blockquote><figcaption>{q.title}</figcaption></figure>
@@ -178,7 +169,7 @@ export default async function Home() {
 
       <section className="band ink tight">
         <div className="wrap cta-band">
-          <h2 className="display">Ready To Make The Right Move?</h2>
+          <h2 className="display">{h(voice.closingTitle)}</h2>
           <div className="actions">
             <Link href="/sell" className="btn light arrow">Get a Valuation</Link>
             <Link href="/contact" className="btn outline-light">Speak to an Advisor</Link>

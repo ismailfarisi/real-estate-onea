@@ -1,10 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Homes, digits } from '@/components/home-card';
-import { getSite, pub, type Entry, projectData, type SearchResult } from '@/lib/api';
+import { pub, type Entry, projectData, type SearchResult } from '@/lib/api';
 import { aedNumber } from '@/lib/format';
 import { Photo } from '@/components/photo';
 import { CARD_SIZES, CARD_WIDTHS } from '@/lib/images';
+import { getBrand } from '@/lib/brand';
 
 export const revalidate = 60;
 export const metadata: Metadata = {
@@ -14,12 +15,12 @@ export const metadata: Metadata = {
 };
 
 export default async function ProjectsPage() {
-  const [projects, homes, site] = await Promise.all([pub<Entry[]>('/content/project'), pub<SearchResult>('/listings', { purpose: 'off_plan', pageSize: 6 }), getSite()]);
+  const [projects, homes, { site, h }] = await Promise.all([pub<Entry[]>('/content/project'), pub<SearchResult>('/listings', { purpose: 'off_plan', pageSize: 6 }), getBrand()]);
   return (
     <main>
       <header className="wrap page-top">
         <p className="eyebrow"><span className="n">01</span>Off-plan</p>
-        <h1 className="display">New Launches, Explained.</h1>
+        <h1 className="display">{h('New launches, explained')}</h1>
         <p className="lede">Each project with its payment plan, unit types, handover date and developer set out, and the brochure to download.</p>
       </header>
       {projects?.length ? (
@@ -47,7 +48,7 @@ export default async function ProjectsPage() {
         <section className="band mist">
           <div className="wrap">
             <div className="band-head">
-              <div><p className="eyebrow"><span className="n">02</span>Available now</p><h2 className="display">Off-Plan Homes.</h2></div>
+              <div><p className="eyebrow"><span className="n">02</span>Available now</p><h2 className="display">{h('Off-plan homes')}</h2></div>
               <Link className="text-link" href="/off-plan">View all</Link>
             </div>
             <Homes items={homes.items} phone={site?.profile.phone} whatsapp={digits(site?.profile.whatsapp)} />
