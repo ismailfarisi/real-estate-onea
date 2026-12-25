@@ -51,6 +51,7 @@ const HOUR_AR = 'الحاديه عشره|الثانيه عشره|الواحده|
 export function spokenClock(text: string): string {
   const t = text.toLowerCase().replace(/ة/g, 'ه');
   return t
+    .replace(/(?<![a-z])(?:at )?(?:noon|midday)(?![a-z])/g, 'at 12:00 pm')
     .replace(new RegExp(`(?<![a-z])(half|quarter) (past|to) (${HOUR_EN}|\\d{1,2})(?![a-z\\d])`, 'g'), (_m, a: string, b: string, h: string) => {
       const n = HOURS[h] ?? Number(h);
       return b === 'to' ? `at ${n === 1 ? 12 : n - 1}:${a === 'half' ? '30' : '45'}` : `at ${n}:${a === 'half' ? '30' : '15'}`;

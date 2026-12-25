@@ -1,4 +1,5 @@
 /** Voice calls: speech in and out, the website call's limits, and the rules before anybody is phoned. */
+import { timeLabel } from '../src/modules/assistant/words.js';
 import { type CallCheck, callBlocks, heardToText, sayNumber, toSpeech, uaeNumber, yesOrNo } from '@re/shared';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AiService } from '../src/modules/ai/ai.service.js';
@@ -153,6 +154,21 @@ describe.skipIf(!dbUp)('calls over the API', () => {
     const done = await say(id, 'Lina Aziz, zero five zero, one one two, two three three four');
     expect(await h.q('select v.id from viewings v join leads l on l.id = v.lead_id where l.phone = $1', ['0501122334'])).toHaveLength(1);
     expect(done.say).toMatch(/0 5 0, 1 1 2, 2 3 3 4/);
+  });
+
+  it('takes a budget and a viewing time said in words', async () => {
+    const { id } = await live();
+    await say(id, 'I want to buy an apartment in Dubai Marina, budget two and a half million');
+    const chat = (await row(id)).conversation_id;
+    expect((await h.q('select needs from conversations where id = $1', [chat]))[0].needs).toMatchObject({ purpose: 'sale', budgetMax: 2_500_000 });
+    await say(id, 'can I view the first one');
+    await say(id, 'Omar Said, zero five zero, three three two, two three three nine');
+    const [{ choices }] = await h.q('select choices from conversation_messages where conversation_id = $1 and jsonb_array_length(choices) > 0 order by seq desc limit 1', [chat]);
+    expect(choices).toHaveLength(3);
+    // Three are read out, so the last one is the third.
+    await say(id, 'the last one works');
+    const [v] = await h.q('select starts_at from viewings where conversation_id = $1', [chat]);
+    expect(timeLabel(new Date(v.starts_at), 'en')).toBe(choices[2]);
   });
 
   it('answers the same words once, and nothing after the call is over', async () => {

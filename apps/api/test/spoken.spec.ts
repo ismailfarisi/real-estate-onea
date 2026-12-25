@@ -1,6 +1,6 @@
 /** What people say out loud or type loosely: amounts, and which viewing time they mean. */
 import { describe, expect, it } from 'vitest';
-import type { Lang } from '@re/shared';
+import { heardToText, type Lang } from '@re/shared';
 import type { Vocabulary } from '../src/modules/ai/ai.types.js';
 import { cleanNeeds } from '../src/modules/assistant/assistant.service.js';
 import { check, type Ground } from '../src/modules/assistant/grounding.js';
@@ -24,6 +24,8 @@ describe('amounts as people say them', () => {
   ])('%s', (said, want) => {
     expect(budget(`buy a home, ${said}`)).toEqual([null, want]);
     expect(budget(said)).toEqual([null, want]);
+    // The same through what tidies up a call's transcript.
+    expect(budget(heardToText(said))).toEqual([null, want]);
   });
 
   it.each([
@@ -101,6 +103,6 @@ describe('which viewing time someone means', () => {
   });
 
   it('reads an hour said in words', () => {
-    expect(['tomorrow at four', 'tomorrow at half past eleven', 'tomorrow four o\'clock', 'غدا الساعة الرابعة', 'tomorrow at ten thirty'].map((t) => readTime(t, now).at?.toISOString().slice(11, 16))).toEqual(['12:00', '07:30', '12:00', '12:00', '06:30']);
+    expect(['tomorrow at four', 'tomorrow at half past eleven', 'tomorrow four o\'clock', 'غدا الساعة الرابعة', 'tomorrow at ten thirty', 'tomorrow at noon'].map((t) => readTime(t, now).at?.toISOString().slice(11, 16))).toEqual(['12:00', '07:30', '12:00', '12:00', '06:30', '08:00']);
   });
 });

@@ -448,7 +448,8 @@ export class AssistantService implements OnModuleInit {
         const agentId = await this.agentFor(turn, h);
         const day = str('day') ? new Date(str('day')!) : undefined;
         const free = await this.viewings.free(turn.tenant.id, agentId, turn.now, { from: day && !Number.isNaN(day.getTime()) ? day : undefined, except: moving?.id });
-        const offers = spread(free);
+        // A call reads out three, so "the last one" has to be the third.
+        const offers = spread(free, turn.chat.channel === 'voice' ? 3 : 6);
         if (!offers.length) {
           await this.handOver(turn, `They want to see ${h.reference} and no viewing time is free`);
           turn.did.push(p.noTimes);

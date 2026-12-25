@@ -108,3 +108,19 @@ describe.skipIf(!dbUp)('branding API', () => {
     expect((await h.api('sara', 'PUT', '/cms/branding', { branding: {} })).status).toBe(403);
   });
 });
+
+describe('landing pages on a coloured or dark background', () => {
+  const css = readFileSync(join(import.meta.dirname, '../../web/src/app/(landing)/landing.css'), 'utf8');
+
+  it('keep the message inside a form readable, by setting its background along with its text', () => {
+    const forms = [...css.matchAll(/^([^{}\n]*\.form) \{([^}]*--ink-2:[^}]*)\}/gm)];
+    expect(forms.length).toBeGreaterThan(1);
+    for (const [, selector, body] of forms) {
+      const v = (name: string) => new RegExp(`${name}: (#[0-9a-f]{6})`).exec(body)?.[1];
+      expect(v('--surface-sunk'), selector).toBeDefined();
+      expect(contrastRatio(v('--ink-2')!, v('--surface-sunk')!), selector).toBeGreaterThan(4.5);
+    }
+  });
+
+  it('keep the photo counter white on its dark label', () => expect(css).toMatch(/\.lp \.swipe-count \{ color: #fff; \}/));
+});
