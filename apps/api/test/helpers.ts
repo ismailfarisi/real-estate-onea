@@ -13,6 +13,7 @@ import { afterAll, beforeAll, expect } from 'vitest';
 export const dbUrl = process.env.TEST_DATABASE_URL ?? 'postgres://postgres:postgres@localhost:5432/realestate_test';
 process.env.DATABASE_URL = dbUrl;
 process.env.JOBS_ENABLED = 'false';
+process.env.AI_PROVIDER ??= 'guided';
 
 async function reachable() {
   const c = new pg.Client({ connectionString: dbUrl, connectionTimeoutMillis: 2000 });

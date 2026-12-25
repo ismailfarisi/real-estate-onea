@@ -1,5 +1,6 @@
-import { Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import { CONTENT_TYPES } from '@re/shared';
+import { BadRequestException, Body, Controller, Delete, Get, Injectable, Module, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { dropTranslations } from '../translations/translations.service.js';
+import { brandingProblems, CONTENT_TYPES, type Branding } from '@re/shared';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { IsSlug, IsSmallJson } from '../../common/validation.js';
@@ -10,7 +11,7 @@ import { CurrentActor, RequirePermission } from '../../common/decorators.js';
 import { slugify } from '../../common/util.js';
 import { checkProjectData } from './project-data.js';
 import { InjectDb, type Db } from '../../database/database.module.js';
-import { contentEntries, tenants } from '../../database/schema.js';
+import { contentEntries, marketEvents, tenants } from '../../database/schema.js';
 
 class SeoDto {
   @IsOptional() @IsString() @MaxLength(70) title?: string;
@@ -96,6 +97,7 @@ export class CmsService {
         .values({ ...values, type: dto.type, title: dto.title, slug: values.slug!, tenantId: actor.tenantId, authorId: actor.id, publishedAt: dto.status === 'published' ? now : null })
         .returning();
     }
+    if (row.type === 'project' && row.status === 'published' && !current?.publishedAt) await this.db.insert(marketEvents).values({ tenantId: actor.tenantId, kind: 'launch', projectId: row.id, source: `Our project page ${row.title}`.slice(0, 200), at: now });
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: id ? 'content.updated' : 'content.created', entity: 'content', entityId: row.id, data: { type: row.type, status: row.status } });
     return row;
   }
@@ -103,12 +105,24 @@ export class CmsService {
   async remove(actor: Actor, id: string) {
     const gone = await this.db.delete(contentEntries).where(and(eq(contentEntries.id, id), eq(contentEntries.tenantId, actor.tenantId))).returning({ id: contentEntries.id });
     if (!gone.length) throw new NotFoundException();
+    await dropTranslations(this.db, actor.tenantId, 'content', id);
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'content.deleted', entity: 'content', entityId: id });
     return { ok: true };
   }
 
   async site(tenantId: string) {
-    const [t] = await this.db.select({ name: tenants.name, slug: tenants.slug, domain: tenants.domain, profile: tenants.profile }).from(tenants).where(eq(tenants.id, tenantId));
+    const [t] = await this.db.select({ name: tenants.name, slug: tenants.slug, domain: tenants.domain, profile: tenants.profile, branding: tenants.branding }).from(tenants).where(eq(tenants.id, tenantId));
+    return t;
+  }
+
+  async saveBranding(actor: Actor, branding: Branding) {
+    const unknown = Object.keys(branding).filter((k) => !BRANDING_KEYS.includes(k));
+    const problems = { ...Object.fromEntries(unknown.map((k) => [k, 'is not a branding setting'])), ...brandingProblems(branding) };
+    if (Object.keys(problems).length) {
+      throw new BadRequestException({ message: Object.values(problems), errors: Object.entries(problems).map(([field, m]) => ({ field, messages: [m] })) });
+    }
+    const [t] = await this.db.update(tenants).set({ branding }).where(eq(tenants.id, actor.tenantId)).returning({ branding: tenants.branding });
+    await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'site.branding_updated', entity: 'tenant', entityId: actor.tenantId });
     return t;
   }
 
@@ -122,6 +136,13 @@ export class CmsService {
     return t;
   }
 }
+
+/** The website's look and wording. Sent whole: what's left out goes back to the theme's own. */
+class BrandingDto {
+  @IsSmallJson(4000, 3) branding: Branding;
+}
+
+const BRANDING_KEYS = ['theme', 'colors', 'font', 'headingFont', 'corners', 'headlines', 'logo', 'logoOnDark', 'icon', 'wording', 'notice', 'hideFromSearch', 'languages'];
 
 @Controller('cms')
 class CmsController {
@@ -137,6 +158,12 @@ class CmsController {
   @RequirePermission('cms.manage')
   saveSite(@CurrentActor() actor: Actor, @Body() dto: SiteProfileDto) {
     return this.cms.saveSite(actor, dto);
+  }
+
+  @Put('branding')
+  @RequirePermission('cms.manage')
+  saveBranding(@CurrentActor() actor: Actor, @Body() dto: BrandingDto) {
+    return this.cms.saveBranding(actor, dto.branding);
   }
 
   @Get('entries')

@@ -4,7 +4,8 @@
  *
  *   pnpm db:seed            # adds the demo brokerage if it isn't there
  *   pnpm db:seed --reset    # deletes and recreates it
- *   node dist/database/seed.js --slug onea --reset   # the same sample data under another brokerage
+ *   node dist/database/seed.js --slug sample --reset  # the same sample data under another brokerage
+ *   node dist/database/seed.js --brand onea --reset   # under another name and look (see demo-brands.ts)
  *
  * Under any slug but "demo" the users get a random password (printed once, or --password <it>),
  * since that brokerage may be on a public server.
@@ -13,14 +14,18 @@
  */
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { DEFAULT_STAGES } from '@re/shared';
+import { DEFAULT_STAGES, TRANSLATABLE_ENTITIES } from '@re/shared';
 import bcrypt from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Actor } from '../common/actor.js';
+import type { InvestorsService as Investors } from '../modules/investors/investors.service.js';
 import { slugify } from '../common/util.js';
+import type { InventoryService as Inventory } from '../modules/inventory/inventory.service.js';
+import { demoArabic } from './demo-arabic.js';
+import { DEMO_BRANDS, type DemoBrandName } from './demo-brands.js';
 import { DB, type Db } from './database.module.js';
 import { runMigrations } from './migrate.js';
 import { areas, contentEntries, leadStages, listings, teams, tenants, users } from './schema.js';
@@ -46,13 +51,17 @@ const LISTING_PHOTOS: Record<number, string[]> = {
   14: ['marina-bedroom', 'marina-living', 'kitchen'],
 };
 
-export async function seed({ reset = false, quiet = false, slug = 'demo', password }: { reset?: boolean; quiet?: boolean; slug?: string; password?: string } = {}) {
+export async function seed({ reset = false, quiet = false, slug = 'demo', brand = 'larkmoor', password }: { reset?: boolean; quiet?: boolean; slug?: string; brand?: DemoBrandName; password?: string } = {}) {
+  const look = DEMO_BRANDS[brand];
+  if (!look) throw new Error(`--brand must be one of: ${Object.keys(DEMO_BRANDS).join(', ')}`);
   const mailDomain = `${slug}.test`;
   const userPassword = password ?? (slug === 'demo' ? DEMO_PASSWORD : randomBytes(15).toString('base64url'));
   process.env.JOBS_ENABLED = 'false';
   await runMigrations();
   const { AppModule } = await import('../app.module.js');
   const { LeadsService } = await import('../modules/leads/leads.service.js');
+  const { InventoryService } = await import('../modules/inventory/inventory.service.js');
+  const { InvestorsService } = await import('../modules/investors/investors.service.js');
   const { DealsService } = await import('../modules/deals/deals.service.js');
   const app = await NestFactory.createApplicationContext(AppModule, { logger: quiet ? false : ['error', 'warn'] });
   const db = app.get<Db>(DB);
@@ -69,20 +78,11 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
     const [tenant] = await db
       .insert(tenants)
       .values({
-        // ONEA's public name, lines and office address come from oneaproperties.com.
-        // Phone, email, WhatsApp and the RERA ORN are placeholders until ONEA confirms them.
-        name: 'ONEA Properties',
+        name: look.name,
         slug,
-        profile: {
-          tagline: 'The Art Of The Right Move.',
-          descriptor: 'Dubai Real Estate Advisory',
-          promise: 'Above Expectations, Beyond Transactions.',
-          phone: '+971 4 000 0000',
-          email: 'hello@example.com',
-          address: 'Bay Square Building 1, Level 8, Office 804, Business Bay, Dubai',
-          whatsapp: '+971 50 000 0000',
-          reraOrn: '',
-        },
+        profile: look.profile,
+        branding: look.branding,
+        ...('settings' in look ? { settings: look.settings } : {}),
       })
       .returning();
     const tenantId = tenant.id;
@@ -188,7 +188,7 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
         L(3, 'Signature villa on the fronds', 'sale', 'villa', 18_900_000, 5, 6_200, 'palm-jumeirah', tlMarina.id, 'published'),
         L(4, 'Beachfront 3 bedroom in JBR', 'rent', 'apartment', 260_000, 3, 1_950, 'jbr', mei.id, 'published'),
         L(5, 'Burj view 1 bedroom, high floor', 'sale', 'apartment', 1_850_000, 1, 860, 'downtown-dubai', rahul.id, 'published'),
-        L(6, 'Canal-facing office, fitted', 'rent', 'office', 190_000, 0, 1_400, 'business-bay', fatima.id, 'published'),
+        L(6, 'Canal-facing office, fitted', 'rent', 'office', 190_000, 0, 1_400, 'business-bay', fatima.id, 'published', { bedrooms: null }),
         L(7, 'Family townhouse beside the park', 'sale', 'townhouse', 3_600_000, 4, 2_900, 'dubai-hills-estate', ivan.id, 'published'),
         L(8, 'Studio with pool view', 'rent', 'apartment', 52_000, 0, 420, 'jumeirah-village-circle', ivan.id, 'published'),
         L(9, 'Off-plan 2 bedroom, handover 2028', 'off_plan', 'apartment', 1_650_000, 2, 1_150, 'business-bay', tlDowntown.id, 'published', { completionStatus: 'off_plan', developer: 'Example Developments', handoverDate: '2028-Q2' }),
@@ -265,14 +265,10 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
     // ─── Website content ───────────────────────────────────────
     const now = new Date();
     await db.insert(contentEntries).values([
-      { tenantId, type: 'banner', slug: 'home-hero', coverImage: photo('hero'), title: 'The Art Of The Right Move.', excerpt: 'Dubai real estate advisory for buying, selling, renting and off-plan.', status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
+      { tenantId, type: 'banner', slug: 'home-hero', coverImage: photo('hero'), title: look.hero.title, excerpt: look.hero.excerpt, status: 'published', publishedAt: now, data: { cta: 'Find a property', href: '/buy' } },
       {
-        tenantId, type: 'page', slug: 'about', title: 'About ONEA', status: 'published', publishedAt: now, coverImage: photo('hero'),
-        excerpt: 'Dubai real estate advisory: honest advice, the client first, full transparency, selective by design.',
-        // ONEA's website doesn't publish its founding story, founders or figures. These lines stay
-        // marked as placeholders until ONEA supplies the real text.
-        body: '[Placeholder: ONEA to supply] When and why ONEA was founded, and by whom.\n\n## How we work\nWe advise first and sell second. Every move starts with a consultation, becomes a clear strategy, and is closed through to registration with the Dubai Land Department.\n\n## What we believe\nHonest advice. The client first. Full transparency. Selective by design.\n\n## Our team\n[Placeholder: ONEA to confirm] The number of advisors and the languages they speak.',
-        data: { placeholders: ['founding', 'founders', 'figures'] },
+        tenantId, type: 'page', slug: 'about', title: look.about.title, status: 'published', publishedAt: now, coverImage: photo('hero'),
+        excerpt: look.about.excerpt, body: look.about.body, data: 'data' in look.about ? look.about.data : {},
       },
       { tenantId, type: 'blog', slug: 'buying-in-dubai-first-steps', title: 'Buying in Dubai: the first five steps', excerpt: 'From mortgage pre-approval to the transfer day, what happens and when.', body: '## 1. Get pre-approved\nKnow your budget before you view.\n\n## 2. Pick your areas\nCommute, schools and service charges matter more than the view.\n\n## 3. View and offer\nYour agent drafts the offer and the Form F.\n\n## 4. Deposit and NOC\nA 10% deposit is usual; the developer issues the NOC.\n\n## 5. Transfer\nAt the trustee office, with the DLD fee paid.', status: 'published', publishedAt: now, authorId: marketing.id },
       { tenantId, type: 'area_guide', slug: 'dubai-marina', coverImage: photo('jbr-balcony'), title: 'Living in Dubai Marina', excerpt: 'Waterfront towers, the tram, and the beach a short walk away.', body: 'Dubai Marina suits people who want to walk to the water, cafés and the beach.\n\nExpect busier weekends and higher rents along the promenade.', status: 'published', publishedAt: now, data: { areaSlug: 'dubai-marina' } },
@@ -322,6 +318,17 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
       { tenantId, type: 'faq', slug: 'fees', title: 'What fees should I expect when renting?', body: 'Usually a 5% agency fee, a security deposit of 5% (unfurnished) and Ejari registration.', status: 'published', publishedAt: now },
     ]);
 
+    // ─── Units from a developer's price lists ──────────────────
+    if (brand === 'larkmoor') await demoUnits(app.get(InventoryService), db, { id: admin.id, tenantId, role: 'admin', teamId: null, name: admin.name }, now);
+    if (brand === 'larkmoor') await demoInvestors(app.get(InvestorsService), db, { id: admin.id, tenantId, role: 'admin', teamId: null, name: admin.name }, withAgent.slice(3, 5).map((l) => l.id), now);
+
+    // ─── Arabic, for a brand that shows its website in it ──────
+    if ('languages' in look.branding && look.branding.languages.includes('ar')) {
+      const { TranslationsService } = await import('../modules/translations/translations.service.js');
+      const texts = app.get(TranslationsService);
+      for (const entity of TRANSLATABLE_ENTITIES) await texts.fillDemo(tenantId, 'ar', entity, (english) => demoArabic(entity, english));
+    }
+
     log(`\nSeeded brokerage "${slug}". Sign in to the admin panel with brokerage "${slug}" and:`);
     for (const u of [owner, admin, tlMarina, tlDowntown, coordinator, marketing, sara]) log(`  ${u.role.padEnd(20)} ${u.email}`);
     log(`  password for all:    ${userPassword}${password || slug === 'demo' ? '' : '  (shown once)'}\n`);
@@ -330,9 +337,47 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', passwo
   }
 }
 
+/** Three price lists for the sample canal project: last month's and last week's, approved, and today's, which waits. */
+async function demoUnits(inventory: Inventory, db: Db, admin: Actor, now: Date) {
+  const [project] = await db.select({ id: contentEntries.id }).from(contentEntries).where(and(eq(contentEntries.tenantId, admin.tenantId), eq(contentEntries.slug, 'example-canal-residences')));
+  const [bay] = await db.select({ id: areas.id }).from(areas).where(and(eq(areas.tenantId, admin.tenantId), eq(areas.slug, 'business-bay')));
+  const source = await inventory.saveSource(admin, { name: 'Canal Residences', developer: 'Example Developments', projectId: project.id, areaId: bay?.id, showOnSite: true, staleAfterDays: 90 });
+  const kinds = [{ beds: '1', size: 740, rate: 1_690 }, { beds: '2', size: 1_140, rate: 1_660 }, { beds: '3', size: 1_690, rate: 1_640 }];
+  const all = [4, 7, 11, 16, 21].flatMap((floor) => kinds.map((k, i) => ({ code: `${floor}0${i + 1}`, floor, beds: k.beds, size: k.size + floor * 2, price: Math.round(((k.size + floor * 2) * (k.rate + floor * 6)) / 1_000) * 1_000, view: i === 0 ? 'City' : 'Canal' })));
+  const sheet = (price: (u: (typeof all)[number], i: number) => number, state: (i: number) => string) => [['Unit No.', 'Type', 'Bedrooms', 'Total Area (sq.ft)', 'Selling Price (AED)', 'Status', 'Floor', 'View'], ...all.map((u, i) => [u.code, 'Apartment', u.beds, String(u.size), price(u, i).toLocaleString('en-US'), state(i), String(u.floor), u.view])];
+  const day = (n: number) => new Date(now.getTime() - n * 86_400_000);
+  const lists: [Date, string[][]][] = [
+    [day(38), sheet((u) => u.price, (i) => (i === 3 ? 'Reserved' : 'Available'))],
+    [day(6), sheet((u, i) => (i % 3 === 1 ? Math.round((u.price * 0.97) / 1_000) * 1_000 : u.price), (i) => (i === 3 ? 'Sold' : i === 8 ? 'Reserved' : 'Available'))],
+    [now, sheet((u, i) => (i % 3 === 1 ? Math.round((u.price * 0.97) / 1_000) * 1_000 : i === 14 ? Math.round((u.price * 1.21) / 1_000) * 1_000 : i === 12 ? u.price + 25_000 : u.price), (i) => (i === 3 || i === 8 ? 'Sold' : i === 5 ? 'Reserved' : 'Available'))],
+  ];
+  for (const [i, [at, table]] of lists.entries()) {
+    const b = await inventory.receive(admin.tenantId, source.id, table, { fileName: `Canal Residences ${at.toISOString().slice(0, 10)}.xlsx`, by: admin.id, now: at });
+    if (i < lists.length - 1) await inventory.decide(admin, b.id, { approve: true }, at);
+  }
+}
+
+/** Two investor profiles, sample service charges, and one comparison waiting to be read. */
+async function demoInvestors(investors: Investors, db: Db, admin: Actor, leadIds: string[], now: Date) {
+  const day = new Date(now.getTime() - 60 * 86_400_000).toISOString().slice(0, 10);
+  const places = await db.select({ id: areas.id, slug: areas.slug }).from(areas).where(eq(areas.tenantId, admin.tenantId));
+  for (const [slug, value] of [['dubai-marina', 17.5], ['business-bay', 16], ['downtown-dubai', 24], ['jumeirah-village-circle', 13]] as const) {
+    const area = places.find((a) => a.slug === slug);
+    if (area) await investors.addFigure(admin, { kind: 'service_charge', areaId: area.id, value, source: 'Sample figure, not a real one', asOf: day }, now);
+  }
+  const bay = places.find((a) => a.slug === 'business-bay');
+  if (bay) for (const [bedrooms, value] of [[1, 95_000], [2, 140_000], [3, 205_000]]) await investors.addFigure(admin, { kind: 'rent', areaId: bay.id, propertyType: 'apartment', bedrooms, value, source: 'Sample figure, not a real one', asOf: day }, now);
+  const profiles = [{ budgetMin: 1_000_000, budgetMax: 2_600_000, targetYield: 6, holdYears: 5, minBeds: 1, maxBeds: 2, alertsOk: true }, { budgetMax: 9_000_000, holdYears: 10, stage: 'off_plan' as const, areas: ['business-bay'] }];
+  for (const [i, leadId] of leadIds.entries()) {
+    const p = await investors.create(admin, leadId, profiles[i]);
+    const homes = (await investors.get(admin, p.id)).matches.slice(0, 3);
+    if (i === 0 && homes.length) await investors.report(admin, p.id, { listings: homes.filter((h) => h.kind === 'listing').map((h) => h.id), units: homes.filter((h) => h.kind === 'unit').map((h) => h.id) });
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const { values } = parseArgs({ options: { reset: { type: 'boolean' }, slug: { type: 'string' }, password: { type: 'string' } } });
-  seed({ reset: values.reset, slug: values.slug, password: values.password }).catch((err) => {
+  const { values } = parseArgs({ options: { reset: { type: 'boolean' }, slug: { type: 'string' }, brand: { type: 'string' }, password: { type: 'string' } } });
+  seed({ reset: values.reset, slug: values.slug, brand: values.brand as DemoBrandName | undefined, password: values.password }).catch((err) => {
     console.error(err);
     process.exit(1);
   });

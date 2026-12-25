@@ -78,6 +78,9 @@ export default async function SettingsPage() {
           <h3>Listings, commission and tracking</h3>
           <div className="form cols">
             <label className="check wide"><input type="checkbox" name="requireApproval" defaultChecked={s.listings.requireApproval} /> Listings need an admin’s approval before going live</label>
+            <label className="check wide"><input type="checkbox" name="handoverFilter" defaultChecked={s.listings.handoverFilter} /> Let visitors filter off-plan homes by handover year</label>
+            <Field label="Ask agents if a live listing is still available after (days)" hint="0 never asks." name="listings.staleAfterDays"><input name="staleAfterDays" type="number" min={0} max={365} defaultValue={s.listings.staleAfterDays} /></Field>
+            <Field label="With no answer, take it off the website after (more days)" hint="0 never does." name="listings.hideAfterDays"><input name="hideAfterDays" type="number" min={0} max={365} defaultValue={s.listings.hideAfterDays} /></Field>
             <Field label="Agent’s default share of commission (%)" name="commission.defaultAgentSharePercent"><input name="agentShare" type="number" min={0} max={100} defaultValue={s.commission.defaultAgentSharePercent} /></Field>
             <label className="check wide"><input type="checkbox" name="whatsappTracking" defaultChecked={s.integrations.whatsappTracking} /> Offer WhatsApp tracking to agents (optional for them)</label>
             <label className="check wide"><input type="checkbox" name="callTracking" defaultChecked={s.integrations.callTracking} /> Offer call tracking to agents (optional for them)</label>
@@ -244,5 +247,9 @@ const SECRET_WORDS: Record<(typeof TYPED_SECRET_KEYS)[number], { label: string; 
   tiktokAccessToken: { label: 'TikTok Events API token', hint: 'TikTok Events Manager, your pixel, Settings, Generate access token.' },
   pfApiKey: { label: 'Property Finder API key', hint: 'Enterprise API key from your Property Finder account manager (PF Expert).' },
   pfApiSecret: { label: 'Property Finder API secret', hint: 'Comes with the API key. Used to fetch full lead details.' },
+  aiKey: { label: 'AI model key', hint: 'From OpenRouter: Keys, Create key. Set a spending limit on it there too.' },
+  whatsappToken: { label: 'WhatsApp access token', hint: 'Meta Business settings, System users: a permanent token with whatsapp_business_messaging.' },
+  whatsappAppSecret: { label: 'WhatsApp app secret', hint: 'Your Meta app, App settings, Basic. Used to check that messages really come from Meta.' },
+  whatsappVerifyToken: { label: 'WhatsApp verify token', hint: 'Any phrase you choose; type the same one in the app’s webhook setup.' },
   pfWebhookSecret: { label: 'Property Finder webhook secret', hint: 'The secret you set when subscribing our webhook to lead events.' },
 };

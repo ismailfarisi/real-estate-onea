@@ -8,17 +8,20 @@ import { InjectDb, PG_POOL, type Db, type DbOrTx } from '../../database/database
 import { leadActivities, leads, tenants } from '../../database/schema.js';
 import { AssignmentService } from '../assignment/assignment.service.js';
 import { decideEscalation, responseDeadline } from '../assignment/engine.js';
+import { InventoryService } from '../inventory/inventory.service.js';
+import { InvestorsService } from '../investors/investors.service.js';
 import { LeadsService } from '../leads/leads.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PoolModule } from '../pool/pool.module.js';
 import { PoolService } from '../pool/pool.service.js';
 import { SettingsService } from '../settings/settings.service.js';
+import { StepsService } from '../steps/steps.service.js';
 import { UsersModule } from '../users/users.module.js';
 import { AgentLifecycleService } from '../users/agent-lifecycle.service.js';
 
 /**
  * Background work, once a minute: escalate leads nobody responded to, return unworked
- * pool leads, start/end scheduled leave. A Postgres advisory lock makes sure only one
+ * pool leads, start/end scheduled leave, and run timed steps (viewing reminders, chat follow-ups). A Postgres advisory lock makes sure only one
  * API instance runs it when several are deployed; every step is safe to re-run.
  */
 @Injectable()
@@ -35,6 +38,9 @@ export class JobsService {
     private readonly poolService: PoolService,
     private readonly lifecycle: AgentLifecycleService,
     private readonly notifications: NotificationsService,
+    private readonly steps: StepsService,
+    private readonly inventory: InventoryService,
+    private readonly investors: InvestorsService,
   ) {}
 
   @Interval(60_000)
@@ -70,8 +76,11 @@ export class JobsService {
       escalated += await this.escalateOverdue(id, now);
       returned += await this.poolService.returnStaleLeads(id, now);
       reminded += await this.notifications.remindFollowUps(id, now);
+      await this.inventory.planDaily(id, now);
+      await this.investors.plan(id, now);
     }
-    if (escalated || returned || reminded || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} followUpReminders=${reminded} leaveStarted=${leave.started} leaveEnded=${leave.ended}`);
+    const stepsDone = await this.steps.runDue(now);
+    if (stepsDone || escalated || returned || reminded || leave.started || leave.ended) this.log.log(`escalated=${escalated} returnedToPool=${returned} followUpReminders=${reminded} leaveStarted=${leave.started} leaveEnded=${leave.ended} steps=${stepsDone}`);
     return { escalated, returned, reminded, ...leave };
   }
 

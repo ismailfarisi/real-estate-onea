@@ -19,7 +19,7 @@ import {
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
-import type { DnsRecord, DomainStatus, LandingContent, LeadAttribution, NotificationPrefs } from '@re/shared';
+import type { CallEnd, CallState, ConsentWay, InvestorStage, MarketFigureKind, PropertyType, ReportItem, ReportState, BatchState, Branding, ChangeKind, RowProblem, UnitRow, UnitState, ChatAuthor, ChatChannel, ChatMessageState, ChatState, DnsRecord, Needs, ViewingState, DomainStatus, Lang, LandingContent, LeadAttribution, NotificationPrefs, TranslatableEntity, TranslationStatus } from '@re/shared';
 
 /** The text the website's keyword search matches; the trigram index is built on exactly this expression. */
 export const LISTING_TEXT = sql.raw(`lower(coalesce(title, '') || ' ' || coalesce(community, '') || ' ' || coalesce(building, ''))`);
@@ -49,6 +49,8 @@ export const tenants = pgTable('tenants', {
   settings: jsonb('settings').notNull().default({}),
   /** Branding / contact details used by the website. */
   profile: jsonb('profile').notNull().default({}),
+  /** The website's theme, colours, fonts, logo and wording. Empty: the default look. */
+  branding: jsonb('branding').$type<Branding>().notNull().default({}),
   /** Keys for ad platforms and lead webhooks, encrypted (see common/secrets.ts). Never sent to a browser. */
   secrets: jsonb('secrets').$type<Record<string, string>>().notNull().default({}),
   createdAt: createdAt(),
@@ -205,6 +207,10 @@ export const leads = pgTable(
     budgetMin: numeric('budget_min', { precision: 14, scale: 2 }),
     budgetMax: numeric('budget_max', { precision: 14, scale: 2 }),
     message: text('message'),
+    /** What they are looking for, as the property assistant wrote it down. */
+    needs: jsonb('needs').$type<Needs>().notNull().default({}),
+    /** The language of the page they wrote from, when it isn't English ("ar"). */
+    language: varchar('language', { length: 5 }).$type<Lang>(),
     listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
     areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
     stageId: uuid('stage_id').notNull().references(() => leadStages.id),
@@ -333,6 +339,8 @@ export const listings = pgTable(
     approvedById: uuid('approved_by_id').references(() => users.id, { onDelete: 'set null' }),
     approvedAt: timestamp('approved_at', { withTimezone: true }),
     rejectionReason: text('rejection_reason'),
+    /** When someone last said it is still available (approving it counts). */
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
     views: integer('views').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -424,6 +432,30 @@ export const contentEntries = pgTable(
   (t) => [uniqueIndex('content_tenant_type_slug').on(t.tenantId, t.type, t.slug)],
 );
 
+/**
+ * Text in the website's other languages, kept beside the English it was written from. One row per item
+ * and language. source holds a fingerprint of the English each field was translated from: when the
+ * English changes, that field goes back to English until someone brings the translation up to date.
+ */
+export const translations = pgTable(
+  'translations',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    entity: varchar('entity', { length: 20 }).$type<TranslatableEntity>().notNull(),
+    entityId: uuid('entity_id').notNull(),
+    lang: varchar('lang', { length: 5 }).$type<Lang>().notNull(),
+    fields: jsonb('fields').$type<Record<string, string>>().notNull().default({}),
+    source: jsonb('source').$type<Record<string, string>>().notNull().default({}),
+    status: varchar('status', { length: 10 }).$type<TranslationStatus>().notNull().default('machine'),
+    checkedById: uuid('checked_by_id').references(() => users.id, { onDelete: 'set null' }),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('translations_item').on(t.tenantId, t.entity, t.entityId, t.lang)],
+);
+
 // ─── Landing pages ──────────────────────────────────────────────────────────
 
 /**
@@ -480,6 +512,160 @@ export const landingDomains = pgTable(
 
 // ─── Audit ──────────────────────────────────────────────────────────────────
 
+/**
+ * A conversation with the property assistant: on the website, on WhatsApp or by voice. The lead is
+ * created once the visitor leaves a phone number or email; until then the chat stands on its own.
+ */
+export const conversations = pgTable(
+  'conversations',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    channel: varchar('channel', { length: 20 }).$type<ChatChannel>().notNull().default('website'),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    /** Hash of the key a website visitor's browser holds; the key itself is never stored. */
+    tokenHash: varchar('token_hash', { length: 64 }),
+    /** The other side's own id for the chat, such as a WhatsApp number or a call id. */
+    externalId: varchar('external_id', { length: 120 }),
+    state: varchar('state', { length: 20 }).$type<ChatState>().notNull().default('assistant'),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    /** The person it was handed to. Once there is a lead, the lead's agent has it. */
+    assignedAgentId: uuid('assigned_agent_id').references(() => users.id, { onDelete: 'set null' }),
+    handoverReason: varchar('handover_reason', { length: 300 }),
+    needs: jsonb('needs').$type<Needs>().notNull().default({}),
+    contact: jsonb('contact').$type<{ name?: string; phone?: string; email?: string }>().notNull().default({}),
+    /** The home whose page the chat was opened on. */
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
+    attribution: jsonb('attribution').$type<LeadAttribution>().notNull().default({}),
+    /** The visitor asked not to be messaged again. */
+    optedOut: boolean('opted_out').notNull().default(false),
+    lastVisitorAt: timestamp('last_visitor_at', { withTimezone: true }),
+    lastMessageAt: timestamp('last_message_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('conversations_token').on(t.tokenHash).where(sql`token_hash is not null`),
+    uniqueIndex('conversations_external').on(t.tenantId, t.channel, t.externalId).where(sql`external_id is not null`),
+    index('conversations_tenant_recent').on(t.tenantId, t.lastMessageAt),
+    index('conversations_lead').on(t.leadId),
+  ],
+);
+
+export const conversationMessages = pgTable(
+  'conversation_messages',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    conversationId: uuid('conversation_id').notNull().references(() => conversations.id, { onDelete: 'cascade' }),
+    /** Keeps the order when several are written in the same millisecond. */
+    seq: integer('seq').generatedAlwaysAsIdentity(),
+    author: varchar('author', { length: 20 }).$type<ChatAuthor>().notNull(),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    text: text('text').notNull(),
+    state: varchar('state', { length: 20 }).$type<ChatMessageState>().notNull().default('sent'),
+    /** Homes shown with the message. Their price is read from the listing each time, never kept here. */
+    homes: jsonb('homes').$type<{ id: string; price: string | null; why?: unknown[]; but?: unknown[] }[]>().notNull().default([]),
+    /** Short answers offered as buttons, such as viewing times. */
+    choices: jsonb('choices').$type<string[]>().notNull().default([]),
+    /** How it was written: the model, what it looked up, and why a first try was held back. */
+    trace: jsonb('trace').$type<Record<string, unknown>>().notNull().default({}),
+    /** The other side's id for a message that came in, so one delivered twice is answered once. */
+    externalId: varchar('external_id', { length: 200 }),
+    createdAt: createdAt(),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('conversation_messages_chat').on(t.conversationId, t.seq),
+    uniqueIndex('conversation_messages_external').on(t.tenantId, t.externalId).where(sql`external_id is not null`),
+    index('conversation_messages_waiting').on(t.tenantId, t.createdAt).where(sql`state = 'waiting'`),
+  ],
+);
+
+/** A visit to a home, asked for in a chat or added by staff. */
+export const viewings = pgTable(
+  'viewings',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    listingId: uuid('listing_id').notNull().references(() => listings.id, { onDelete: 'cascade' }),
+    agentId: uuid('agent_id').notNull().references(() => users.id),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+    endsAt: timestamp('ends_at', { withTimezone: true }).notNull(),
+    state: varchar('state', { length: 20 }).$type<ViewingState>().notNull().default('requested'),
+    /** Goes up each time the time or state changes, so a reminder for an old time is never sent. */
+    version: integer('version').notNull().default(1),
+    note: varchar('note', { length: 500 }),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('viewings_tenant_time').on(t.tenantId, t.startsAt),
+    index('viewings_agent_time').on(t.agentId, t.startsAt),
+    index('viewings_lead').on(t.leadId),
+    // An agent can't be in two places: one open viewing per agent and start time.
+    uniqueIndex('viewings_agent_slot').on(t.agentId, t.startsAt).where(sql`state in ('requested', 'confirmed')`),
+  ],
+);
+
+/**
+ * Work that is due later: a viewing reminder, a follow-up, an approval that ran out. This table is
+ * the record of what is due and what ran. Either Temporal or the API's minute job runs a step, and
+ * whichever claims the row first does it, so nothing runs twice.
+ */
+export const steps = pgTable(
+  'steps',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: varchar('kind', { length: 40 }).notNull(),
+    /** What it belongs to, such as viewing + its id. Cancelling by this drops everything still to come. */
+    entity: varchar('entity', { length: 40 }).notNull(),
+    entityId: uuid('entity_id').notNull(),
+    dedupeKey: varchar('dedupe_key', { length: 200 }).notNull(),
+    payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull(),
+    state: varchar('state', { length: 20 }).$type<'due' | 'running' | 'done' | 'cancelled' | 'failed'>().notNull().default('due'),
+    attempts: integer('attempts').notNull().default(0),
+    /** A run that hasn't finished by then is taken to have crashed and is tried again. */
+    leaseUntil: timestamp('lease_until', { withTimezone: true }),
+    ranBy: varchar('ran_by', { length: 20 }),
+    result: varchar('result', { length: 300 }),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('steps_dedupe').on(t.tenantId, t.dedupeKey),
+    index('steps_due').on(t.runAt).where(sql`state in ('due', 'running')`),
+    index('steps_entity').on(t.entity, t.entityId),
+  ],
+);
+
+/** One row per call to an AI model: what it was for, how much it used and what it cost. Never the text. */
+export const aiUsage = pgTable(
+  'ai_usage',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    purpose: varchar('purpose', { length: 30 }).notNull(),
+    model: varchar('model', { length: 120 }).notNull(),
+    inputTokens: integer('input_tokens').notNull().default(0),
+    outputTokens: integer('output_tokens').notNull().default(0),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6 }).notNull().default('0'),
+    /** The provider didn't say what it cost, so the cost is a cautious estimate. */
+    estimated: boolean('estimated').notNull().default(false),
+    ok: boolean('ok').notNull().default(true),
+    error: varchar('error', { length: 300 }),
+    ms: integer('ms').notNull().default(0),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('ai_usage_tenant_time').on(t.tenantId, t.createdAt)],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -508,6 +694,8 @@ export const notifications = pgTable(
     title: varchar('title', { length: 200 }).notNull(),
     body: varchar('body', { length: 500 }),
     leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'cascade' }),
+    /** The admin page it opens, when that isn't the lead. */
+    link: varchar('link', { length: 200 }),
     /** Stops the same alert twice (a follow-up reminder for one due time). */
     dedupeKey: varchar('dedupe_key', { length: 200 }),
     readAt: timestamp('read_at', { withTimezone: true }),
@@ -553,4 +741,262 @@ export const listingReferenceCounters = pgTable(
   'listing_reference_counters',
   { tenantId: tenantId(), year: integer('year').notNull(), value: integer('value').notNull().default(0) },
   (t) => [primaryKey({ columns: [t.tenantId, t.year] })],
+);
+
+// ─── Inventory: units from developers' price lists and feeds ─────────────
+
+/** Where units come from: one developer project, filled by uploaded price lists or by a feed. */
+export const inventorySources = pgTable(
+  'inventory_sources',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    name: varchar('name', { length: 160 }).notNull(),
+    developer: varchar('developer', { length: 160 }),
+    /** The project page these units belong to. */
+    projectId: uuid('project_id').references(() => contentEntries.id, { onDelete: 'set null' }),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'set null' }),
+    /** upload, or the key of a provider (see inventory/providers.ts). */
+    provider: varchar('provider', { length: 30 }).notNull().default('upload'),
+    feedUrl: varchar('feed_url', { length: 1000 }),
+    /** Encrypted. */
+    feedToken: text('feed_token'),
+    everyHours: integer('every_hours').notNull().default(24),
+    /** Each list has every unit still for sale, so a unit that is gone from it is off the market. */
+    fullList: boolean('full_list').notNull().default(true),
+    /** Units nobody confirmed for this long are no longer shown as available. */
+    staleAfterDays: integer('stale_after_days').notNull().default(14),
+    showOnSite: boolean('show_on_site').notNull().default(false),
+    active: boolean('active').notNull().default(true),
+    checkedAt: timestamp('checked_at', { withTimezone: true }),
+    lastError: varchar('last_error', { length: 300 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('inventory_sources_tenant').on(t.tenantId), index('inventory_sources_project').on(t.projectId)],
+);
+
+export const units = pgTable(
+  'units',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    sourceId: uuid('source_id').notNull().references(() => inventorySources.id, { onDelete: 'cascade' }),
+    /** The unit number as the developer writes it, and one spelling of it (with the building) for matching. */
+    code: varchar('code', { length: 40 }).notNull(),
+    key: varchar('key', { length: 220 }).notNull(),
+    building: varchar('building', { length: 160 }),
+    type: varchar('type', { length: 40 }),
+    bedrooms: integer('bedrooms'),
+    sizeSqft: integer('size_sqft'),
+    price: numeric('price', { precision: 14, scale: 2 }),
+    floor: varchar('floor', { length: 20 }),
+    view: varchar('view', { length: 120 }),
+    state: varchar('state', { length: 20 }).$type<UnitState>().notNull().default('available'),
+    /** The date of the last list or person that confirmed these details. */
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }).notNull(),
+    /** Our own listing of this unit: its price follows the unit, and it comes off the website when sold. */
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('units_source_key').on(t.sourceId, t.key), index('units_tenant_state').on(t.tenantId, t.state), index('units_listing').on(t.listingId)],
+);
+
+/** One price list or feed reading. Nothing in it reaches the units until a person approves it. */
+export const inventoryBatches = pgTable(
+  'inventory_batches',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    sourceId: uuid('source_id').notNull().references(() => inventorySources.id, { onDelete: 'cascade' }),
+    state: varchar('state', { length: 20 }).$type<BatchState>().notNull(),
+    fileName: varchar('file_name', { length: 200 }),
+    rowCount: integer('row_count').notNull(),
+    problems: jsonb('problems').$type<RowProblem[]>().notNull().default([]),
+    columns: jsonb('columns').$type<Record<string, string>>().notNull().default({}),
+    /** Units in the list exactly as we have them, or once its changes are made: confirmed again on approval. */
+    seenUnits: jsonb('seen_units').$type<string[]>().notNull().default([]),
+    /** The same changes give the same fingerprint, so a feed doesn't ask again every hour. */
+    fingerprint: varchar('fingerprint', { length: 64 }).notNull(),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('inventory_batches_tenant').on(t.tenantId, t.createdAt), index('inventory_batches_source').on(t.sourceId, t.createdAt)],
+);
+
+export const inventoryChanges = pgTable(
+  'inventory_changes',
+  {
+    id: id(),
+    batchId: uuid('batch_id').notNull().references(() => inventoryBatches.id, { onDelete: 'cascade' }),
+    unitId: uuid('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).$type<ChangeKind>().notNull(),
+    code: varchar('code', { length: 40 }).notNull(),
+    building: varchar('building', { length: 160 }),
+    before: jsonb('before').$type<Partial<UnitRow>>(),
+    after: jsonb('after').$type<Partial<UnitRow>>().notNull(),
+    warning: varchar('warning', { length: 300 }),
+    state: varchar('state', { length: 20 }).$type<'waiting' | 'applied' | 'skipped' | 'conflict'>().notNull().default('waiting'),
+  },
+  (t) => [index('inventory_changes_batch').on(t.batchId)],
+);
+
+/**
+ * What happened on the market we can see: new units, price and availability changes, and homes that came
+ * up for resale. The price history of a unit, and what investor alerts are made from.
+ */
+export const marketEvents = pgTable(
+  'market_events',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: varchar('kind', { length: 20 }).$type<'unit_new' | 'unit_price' | 'unit_state' | 'listing_new' | 'listing_price' | 'launch'>().notNull(),
+    unitId: uuid('unit_id').references(() => units.id, { onDelete: 'cascade' }),
+    listingId: uuid('listing_id').references(() => listings.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => contentEntries.id, { onDelete: 'cascade' }),
+    before: varchar('before', { length: 60 }),
+    after: varchar('after', { length: 60 }),
+    /** Whose figure it is, in words a client could read: "Developer price list, 3 May 2027". */
+    source: varchar('source', { length: 200 }).notNull(),
+    at: timestamp('at', { withTimezone: true }).notNull(),
+    /** When it was held against the investors' profiles. */
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
+  },
+  (t) => [index('market_events_new').on(t.tenantId, t.at).where(sql`scanned_at is null`), index('market_events_tenant').on(t.tenantId, t.at), index('market_events_unit').on(t.unitId, t.at)],
+);
+
+// ─── Investors ───────────────────────────────────────────────────────────
+
+/** What an investor wants, kept on their lead: contact details, owner and history stay there. */
+export const investors = pgTable(
+  'investors',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    budgetMin: numeric('budget_min', { precision: 14, scale: 2 }),
+    budgetMax: numeric('budget_max', { precision: 14, scale: 2 }),
+    targetYield: numeric('target_yield', { precision: 4, scale: 1 }),
+    areas: jsonb('areas').$type<string[]>().notNull().default([]),
+    types: jsonb('types').$type<PropertyType[]>().notNull().default([]),
+    minBeds: integer('min_beds'),
+    maxBeds: integer('max_beds'),
+    stage: varchar('stage', { length: 20 }).$type<InvestorStage>().notNull().default('any'),
+    holdYears: integer('hold_years'),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    note: varchar('note', { length: 1000 }),
+    /** Drafts are made for them when something new fits. */
+    active: boolean('active').notNull().default(true),
+    /** When, and to whom, they said yes to alerts. Without it an alert can't be sent to them. */
+    alertsOkAt: timestamp('alerts_ok_at', { withTimezone: true }),
+    alertsOkById: uuid('alerts_ok_by_id').references(() => users.id, { onDelete: 'set null' }),
+    /** chat: filled in from what they told the assistant. */
+    origin: varchar('origin', { length: 20 }).$type<'staff' | 'chat'>().notNull().default('staff'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('investors_lead').on(t.leadId), index('investors_tenant').on(t.tenantId)],
+);
+
+/** A comparison or an alert. Written as a draft; a person approves it before it goes anywhere. */
+export const investorReports = pgTable(
+  'investor_reports',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    investorId: uuid('investor_id').notNull().references(() => investors.id, { onDelete: 'cascade' }),
+    kind: varchar('kind', { length: 20 }).$type<'report' | 'alert'>().notNull(),
+    state: varchar('state', { length: 20 }).$type<ReportState>().notNull().default('waiting'),
+    title: varchar('title', { length: 200 }).notNull(),
+    text: text('text').notNull(),
+    items: jsonb('items').$type<ReportItem[]>().notNull(),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    /** Which model put the figures into words, or "built-in". */
+    writtenBy: varchar('written_by', { length: 120 }).notNull(),
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedById: uuid('decided_by_id').references(() => users.id, { onDelete: 'set null' }),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+    /** email, or self: the advisor sent it their own way. */
+    sentBy: varchar('sent_by', { length: 20 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index('investor_reports_investor').on(t.investorId, t.createdAt), index('investor_reports_waiting').on(t.tenantId).where(sql`state = 'waiting'`)],
+);
+
+/** Service charges, rents and price levels from outside sources, typed in by the team with where they are from. */
+export const marketFigures = pgTable(
+  'market_figures',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    kind: varchar('kind', { length: 20 }).$type<MarketFigureKind>().notNull(),
+    areaId: uuid('area_id').references(() => areas.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => contentEntries.id, { onDelete: 'cascade' }),
+    building: varchar('building', { length: 160 }),
+    propertyType: varchar('property_type', { length: 40 }),
+    bedrooms: integer('bedrooms'),
+    /** Rent: AED a year. The others: AED per sq ft (a year, for the service charge). */
+    value: numeric('value', { precision: 14, scale: 2 }).notNull(),
+    source: varchar('source', { length: 160 }).notNull(),
+    asOf: varchar('as_of', { length: 10 }).notNull(),
+    addedById: uuid('added_by_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('market_figures_tenant').on(t.tenantId, t.kind)],
+);
+
+// ─── Voice calls ─────────────────────────────────────────────────────────
+
+/** One voice call. What was said is in its conversation, like any chat. */
+export const calls = pgTable(
+  'calls',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    direction: varchar('direction', { length: 10 }).$type<'web' | 'phone'>().notNull(),
+    state: varchar('state', { length: 20 }).$type<CallState>().notNull().default('starting'),
+    end: varchar('end_reason', { length: 20 }).$type<CallEnd>(),
+    conversationId: uuid('conversation_id').references(() => conversations.id, { onDelete: 'set null' }),
+    leadId: uuid('lead_id').references(() => leads.id, { onDelete: 'set null' }),
+    room: varchar('room', { length: 80 }).notNull(),
+    language: varchar('language', { length: 5 }).$type<Lang>().notNull().default('en'),
+    /** Phone calls: what it is about, and whether they agreed to go on. */
+    about: varchar('about', { length: 160 }),
+    agreed: boolean('agreed').notNull().default(false),
+    asked: integer('asked').notNull().default(0),
+    /** The recording's own id, for a phone call. Website calls aren't recorded. */
+    recordingId: varchar('recording_id', { length: 120 }),
+    startedById: uuid('started_by_id').references(() => users.id, { onDelete: 'set null' }),
+    maxSeconds: integer('max_seconds').notNull(),
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    seconds: integer('seconds').notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('calls_room').on(t.room), index('calls_tenant').on(t.tenantId, t.createdAt), index('calls_lead').on(t.leadId, t.createdAt)],
+);
+
+/** Someone's yes to being phoned: how they gave it, in what words, and who wrote it down. */
+export const callConsents = pgTable(
+  'call_consents',
+  {
+    id: id(),
+    tenantId: tenantId(),
+    leadId: uuid('lead_id').notNull().references(() => leads.id, { onDelete: 'cascade' }),
+    phone: varchar('phone', { length: 30 }).notNull(),
+    way: varchar('way', { length: 20 }).$type<ConsentWay>().notNull(),
+    words: varchar('words', { length: 500 }).notNull(),
+    givenAt: timestamp('given_at', { withTimezone: true }).notNull(),
+    recordedById: uuid('recorded_by_id').references(() => users.id, { onDelete: 'set null' }),
+    /** When someone last looked the number up in the Do Not Call Registry and it wasn't there. */
+    dncrCheckedAt: timestamp('dncr_checked_at', { withTimezone: true }),
+    dncrCheckedById: uuid('dncr_checked_by_id').references(() => users.id, { onDelete: 'set null' }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('call_consents_lead').on(t.leadId, t.createdAt)],
 );

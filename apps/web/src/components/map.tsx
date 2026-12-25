@@ -1,6 +1,7 @@
 'use client';
 
-import Link from 'next/link';
+import Link from './link';
+import { useI18n } from '@/lib/i18n/client';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface MapPin { id: string; lat: number; lng: number; label: string; href?: string; title?: string; image?: string; sub?: string }
@@ -38,7 +39,9 @@ function fit(pins: MapPin[], w: number, h: number, maxZoom: number) {
  * A small slippy map over raster tiles (OpenStreetMap by default; any provider's tile address,
  * with its key, can be set in MAP_TILE_URL). No map library: tiles are plain images and pins are links.
  */
-export function SlippyMap({ pins, tileUrl, attribution, maxZoom = 16, className = '', label = 'Map' }: { pins: MapPin[]; tileUrl: string; attribution: string; maxZoom?: number; className?: string; label?: string }) {
+export function SlippyMap({ pins, tileUrl, attribution, maxZoom = 16, className = '', label }: { pins: MapPin[]; tileUrl: string; attribution: string; maxZoom?: number; className?: string; label?: string }) {
+  const { t } = useI18n();
+  const name = label ?? t('Map');
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<{ center: { lat: number; lng: number }; zoom: number } | null>(null);
@@ -63,7 +66,7 @@ export function SlippyMap({ pins, tileUrl, attribution, maxZoom = 16, className 
 
   const zoomBy = useCallback((d: number) => setView((v) => (v ? { ...v, zoom: Math.max(3, Math.min(maxZoom, v.zoom + d)) } : v)), [maxZoom]);
 
-  if (!view) return <div ref={box} className={`map ${className}`} role="region" aria-label={label} />;
+  if (!view) return <div ref={box} className={`map ${className}`} dir="ltr" role="region" aria-label={name} />;
 
   const z = view.zoom;
   const c = project(view.center.lat, view.center.lng, z);
@@ -85,8 +88,9 @@ export function SlippyMap({ pins, tileUrl, attribution, maxZoom = 16, className 
     <div
       ref={box}
       className={`map ${className}${dragging ? ' dragging' : ''}`}
+      dir="ltr"
       role="region"
-      aria-label={label}
+      aria-label={name}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('button, a')) return;
         drag.current = { x: e.clientX, y: e.clientY, cx: c.x, cy: c.y, moved: false };
@@ -140,8 +144,8 @@ export function SlippyMap({ pins, tileUrl, attribution, maxZoom = 16, className 
         </Link>
       ) : null}
       <div className="zoom">
-        <button type="button" onClick={() => zoomBy(1)} aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => zoomBy(-1)} aria-label="Zoom out">−</button>
+        <button type="button" onClick={() => zoomBy(1)} aria-label={t('Zoom in')}>+</button>
+        <button type="button" onClick={() => zoomBy(-1)} aria-label={t('Zoom out')}>−</button>
       </div>
       <div className="attrib">{attribution}</div>
     </div>

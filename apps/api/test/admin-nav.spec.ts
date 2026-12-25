@@ -23,8 +23,8 @@ describe('admin navigation', () => {
   it('gives an owner every place, grouped into Work and Brokerage', () => {
     const groups = navFor(owner, 3);
     expect(groups.map((g) => g.label)).toEqual(['Work', 'Brokerage']);
-    expect(hrefs(groups[0].items)).toEqual(['/', '/notifications', '/leads', '/pool', '/listings', '/deals']);
-    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing', '/settings', '/activity']);
+    expect(hrefs(groups[0].items)).toEqual(['/', '/notifications', '/leads', '/pool', '/chats', '/viewings', '/investors', '/listings', '/inventory', '/deals']);
+    expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing', '/assistant', '/settings', '/activity']);
     expect(groups[0].items.find((i) => i.href === '/notifications')?.badge).toBe(3);
   });
 
@@ -38,7 +38,7 @@ describe('admin navigation', () => {
 
   it('shows marketing only what marketing may open', () => {
     const groups = navFor(marketing, 0);
-    expect(hrefs(groups[0].items)).toEqual(['/notifications', '/listings']);
+    expect(hrefs(groups[0].items)).toEqual(['/notifications', '/listings', '/inventory']);
     expect(hrefs(groups[1].items)).toEqual(['/people', '/content', '/landing']);
     expect(hrefs(tabsFor(groups))).toEqual(['/notifications']);
     expect(newMenuFor(marketing)).toEqual([]);

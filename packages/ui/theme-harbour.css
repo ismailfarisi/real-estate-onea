@@ -1,0 +1,91 @@
+/*
+ * "harbour": a light header, one colour for actions, soft corners and plain sentence-case labels.
+ * Chosen with data-theme="harbour" on <html>; the brokerage's own colours are set over it in lib/brand.ts.
+ */
+:root[data-theme='harbour'] {
+  --paper: oklch(0.995 0.002 210);
+  --surface: oklch(0.995 0.002 210);
+  --surface-sunk: oklch(0.967 0.008 205);
+  --line: oklch(0.915 0.01 210);
+  --line-strong: oklch(0.82 0.016 212);
+  --ink: oklch(0.26 0.028 225);
+  --ink-2: oklch(0.42 0.026 222);
+  --ink-3: oklch(0.52 0.022 220);
+
+  --brand: #0b5563;
+  --brand-strong: oklch(0.35 0.064 212);
+  --brand-soft: oklch(0.945 0.02 205);
+  --brand-ink: #ffffff;
+  --accent: oklch(0.72 0.145 70);
+  --accent-strong: oklch(0.62 0.14 62);
+  --accent-soft: oklch(0.95 0.04 80);
+
+  --action: var(--brand);
+  --action-strong: var(--brand-strong);
+  --on-action: var(--brand-ink);
+  --dark: #0a3440;
+  --header: var(--paper);
+  --on-header: var(--ink);
+
+  --font-body: var(--font-text), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+
+  --display-1: clamp(2.4rem, 1.6rem + 3.4vw, 4.4rem);
+  --display-2: clamp(1.75rem, 1.35rem + 1.7vw, 2.6rem);
+  --display-3: clamp(1.2rem, 1.08rem + 0.55vw, 1.5rem);
+  --label: 0.875rem;
+  --label-case: none;
+  --tracking-label: 0;
+  --tracking-display: -0.02em;
+
+  --overlay: linear-gradient(180deg, oklch(0.25 0.04 220 / 0.1) 0%, oklch(0.25 0.04 220 / 0.35) 45%, oklch(0.22 0.04 220 / 0.84) 100%);
+  --focus: 0 0 0 2px var(--paper), 0 0 0 4px var(--brand);
+}
+/* Corners are the brokerage's choice, on any theme. */
+:root[data-corners='square'] { --radius-sm: 0; --radius-md: 0; --radius-lg: 0; }
+:root[data-corners='soft'] { --radius-sm: 6px; --radius-md: 8px; --radius-lg: 14px; }
+:root[data-corners='round'] { --radius-sm: 10px; --radius-md: 999px; --radius-lg: 22px; }
+
+[data-corners='soft'] :is(.btn, input, select, textarea, .icon-btn, .note, .pager a, .pager span, .check.pill span, .chips li, .chips a, .permit .code, .stepper .choices span, .map .pin, .map .zoom button, .card .count, .avatar),
+[data-corners='round'] :is(.btn, .icon-btn, .pager a, .pager span, .check.pill span, .chips li, .chips a, .stepper .choices span, .map .pin, .card .count, .avatar) { border-radius: var(--radius-md); }
+[data-corners='round'] :is(input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea, .note, .permit .code, .map .zoom button) { border-radius: var(--radius-sm); }
+:is([data-corners='soft'], [data-corners='round']) .card .tag { border-radius: var(--radius-sm); }
+:is([data-corners='soft'], [data-corners='round']) :is(.card, .project-card, .area-tile, .aside, .calc, .mortgage, .video, .map, .empty, .permit, .plans a, .consent, .compare, .searchbar, .filters-more, .purpose-pills, .view-switch, .tile, .gallery) { border-radius: var(--radius-lg); }
+:is([data-corners='soft'], [data-corners='round']) :is(.purpose-pills, .view-switch, .gallery, .video, .plans a, .project-card, .area-tile, .card) { overflow: hidden; }
+:is([data-corners='soft'], [data-corners='round']) .searchbar .seg label:first-child span { border-start-start-radius: var(--radius-lg); border-end-start-radius: var(--radius-lg); }
+:is([data-corners='soft'], [data-corners='round']) .searchbar :is(select, input[type='search'], .btn) { border-radius: 0; }
+:is([data-corners='soft'], [data-corners='round']) .searchbar .btn { border-start-end-radius: var(--radius-lg); border-end-end-radius: var(--radius-lg); }
+
+/* What makes harbour more than a recolour: no numbered section marks, separate tiles, a quieter weight. */
+[data-theme='harbour'] body { font-weight: 400; letter-spacing: 0; }
+[data-theme='harbour'] .eyebrow { color: var(--accent-strong); }
+[data-theme='harbour'] :is(.eyebrow .n, .tile .n) { display: none; }
+[data-theme='harbour'] :is(.hero, .band.ink) .eyebrow { color: var(--accent); }
+[data-theme='harbour'] .top { border-bottom: 1px solid var(--line); }
+[data-theme='harbour'] .top .btn.outline-light { background: var(--action); border-color: var(--action); color: var(--on-action); }
+[data-theme='harbour'] .burger nav .btn.light { background: var(--action); border-color: var(--action); color: var(--on-action); }
+[data-theme='harbour'] .menu a { font-size: 0.95rem; opacity: 1; }
+[data-theme='harbour'] .logo b { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; text-transform: none; color: var(--brand); }
+[data-theme='harbour'] .logo span { font-size: 0.8rem; font-weight: 500; letter-spacing: 0; text-transform: none; margin-top: 1px; }
+[data-theme='harbour'] .foot .logo b { color: var(--paper); }
+[data-theme='harbour'] .display { line-height: 1.12; }
+[data-theme='harbour'] .hero { min-height: min(78vh, 720px); }
+[data-theme='harbour'] .hero h1 { max-width: 18ch; }
+[data-theme='harbour'] .tiles { gap: var(--space-md); border: 0; }
+[data-theme='harbour'] .tile { min-height: 190px; border: 1px solid var(--line); background: var(--surface-sunk); }
+[data-theme='harbour'] .tile .go { color: var(--brand); }
+[data-theme='harbour'] .tile:hover { background: var(--brand-soft); color: var(--ink); border-color: var(--brand); }
+[data-theme='harbour'] .tile:hover p { color: var(--ink-2); }
+[data-theme='harbour'] .card .tag { font-size: 0.78rem; background: var(--brand); color: var(--brand-ink); }
+[data-theme='harbour'] .card:hover { border-color: var(--brand); }
+[data-theme='harbour'] .aside { border-color: var(--line-strong); }
+[data-theme='harbour'] .text-link { color: var(--brand); }
+[data-theme='harbour'] .band.ink .text-link { color: inherit; }
+[data-theme='harbour'] .numbered li { border-color: color-mix(in oklab, currentColor 22%, transparent); }
+[data-theme='harbour'] .numbered li::before { content: ''; width: 28px; height: 4px; border-radius: 2px; background: var(--accent); }
+[data-theme='harbour'] .placeholder::before { color: var(--accent-strong); }
+[data-theme='harbour'] .map .layer img { filter: none; }
+@media (max-width: 760px) { [data-theme='harbour'] .logo b { font-size: 1.2rem; } [data-theme='harbour'] .logo span { font-size: 0.7rem; } }
+/* .foot is also the site footer's class: a card's own foot stays light. */
+[data-theme='harbour'] .card .foot { background: none; color: inherit; }
+[data-theme='harbour'] .band-head .display { max-width: 28ch; }

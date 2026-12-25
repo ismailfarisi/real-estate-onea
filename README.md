@@ -7,14 +7,14 @@ A CRM and public website for Dubai brokerages, built for one brokerage first and
 - deals with commission splits and agent payouts
 - a CMS for the website, dashboards and agent KPIs
 - photo, floor plan, video and brochure uploads to local disk or any S3-compatible store
-- a public website in ONEA's black and white style, with SEO search pages, a list/map toggle, full listing media, structured off-plan project pages with brochure downloads, and a valuation request flow that feeds lead routing
+- a public website in the brokerage's own theme, colours, logo and wording, with SEO search pages, a list/map toggle, full listing media, structured off-plan project pages with brochure downloads, and a valuation request flow that feeds lead routing
 
 ```
 apps/api      NestJS API (Postgres, Drizzle ORM). All business rules live here.
 apps/admin    Next.js admin panel for owners, admins, team leaders, agents, listing coordinators and marketing.
 apps/web      Next.js public website: search, property pages, areas, off-plan projects, agents, guides, enquiries.
 packages/shared  Roles, permissions, enums and default settings shared by all three apps.
-packages/ui      Design tokens and base CSS (Impeccable principles) shared by both frontends, plus theme-onea.css for ONEA's website.
+packages/ui      Design tokens and base CSS (Impeccable principles) shared by both frontends, plus the website's themes (theme-mono.css, theme-harbour.css).
 ```
 
 ## Run it locally
@@ -28,6 +28,7 @@ pnpm build                      # builds shared, the API and both frontends
 pnpm db:migrate                 # creates the tables
 pnpm db:seed                    # demo brokerage "demo" with people, listings, leads and deals
                                 # (pnpm db:seed --reset wipes and recreates it)
+                                # the demo is an invented brokerage, Larkmoor Homes; --brand onea uses the first client's sample
 pnpm dev:api                    # http://localhost:4000
 pnpm dev:admin                  # http://localhost:3001
 pnpm dev:web                    # http://localhost:3000
@@ -150,9 +151,29 @@ Campaign pages are built in the admin panel under Landing pages and published on
 
 ## Design
 
-The public website uses ONEA's own look, from `packages/ui/theme-onea.css` layered over the shared tokens: black ink on white and a pale grey, no accent colour, square corners, Plus Jakarta Sans with bold tight headings and light body text, small uppercase labels, numbered section eyebrows, and hazy photos under dark gradients. The page patterns (search bar on the hero, list/map switch, card actions, gallery viewer, payment-plan steps, valuation stepper) are the common best practice across the leading Dubai brokerage sites, adapted rather than copied: no other brokerage's logos, images or text are used.
+### The website's look, per brokerage
 
-Still to confirm with ONEA before launch: the licence (ORN) number, phone, email and WhatsApp, the brand font and logo files, and the founding story, founders and figures. The About page shows these as dashed "Placeholder" boxes until they are filled in the admin panel.
+Everything that makes the website one brokerage's own is a setting, edited in the admin panel under **Website content → Look and wording** and stored on the brokerage (`tenants.branding`, rules in `packages/shared/src/branding.ts`):
+
+- **Theme.** `mono` (the default: black ink on white, square corners, spaced capitals, numbered section marks) or `harbour` (a light header, one colour for actions, soft corners, sentence-case labels). Each is one stylesheet in `packages/ui`; a new theme is a new file plus its name and defaults in `branding.ts`.
+- **Colours, fonts and corners** over the theme. Colours that would leave text or buttons hard to read are refused.
+- **Logo, dark-background logo and tab icon.** Without them the name is set as text and the icon is its first letter.
+- **Wording.** Two complete sets of homepage and page headlines (`advisory`, `plain`), and two headline styles ("Every Word Capitalised." or a plain sentence).
+- **A notice** across the top, and a switch that keeps search engines and AI crawlers away.
+- **Legal details** (licensed company, trade licence, privacy contact, how long enquiries are kept) that fill the marked gaps in the standard privacy notice and terms.
+
+A brokerage with nothing saved gets the `mono` look. Name, contact details, tagline and promise are under Website content; emails, portal feeds, page titles, structured data, `llms.txt` and the markdown pages all take the name from there. `branding.spec.ts` fails if a client's name appears anywhere in the product's code.
+
+### The website in other languages
+
+English is the language a brokerage writes in. Arabic can be switched on per brokerage under **Look and wording → Languages**; until then nothing changes. Arabic pages live under `/ar` with a right-to-left layout, `hreflang` links, their own sitemap entries and a language link in the header.
+
+- **The site's own words** are written in English in the code and wrapped in `t('…')`. `apps/web/src/lib/i18n/ar.ts` maps each to Arabic, with the plural forms Arabic needs. `languages.spec.ts` fails when a text has no Arabic. **This Arabic was written by software: have an Arabic speaker read it, then set `REVIEWED` in that file.**
+- **Content** (brokerage details, areas, listings, pages, projects, advisors) has separate fields per language, in the `translations` table, edited under **Website content → Other languages**. Each is marked "needs a speaker's check" until someone who speaks the language ticks it, and long texts say so on the website. If the English changes, that field goes back to English until its translation is brought up to date.
+- **To add a language:** add it to `LANGS` in `packages/shared/src/languages.ts`, copy `ar.ts`, and list the new file in `dictionaries.ts`. Stylesheets already use start and end instead of left and right.
+- Landing pages keep their own language setting. The standard privacy notice and terms stay in English: legal text isn't translated by software.
+
+The page patterns (search bar on the hero, list/map switch, card actions, gallery viewer, payment-plan steps, valuation stepper) are the common best practice across the leading Dubai brokerage sites, adapted rather than copied: no other brokerage's logos, images or text are used. The About page shows text a brokerage still has to supply as dashed "Placeholder" boxes.
 
 The admin panel keeps the original Impeccable design:
 
@@ -197,6 +218,55 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 - `alerts.spec.ts`: one alert per kind of failure with a count of repeats, no alerts for 4xx answers, the API surviving a lost database connection.
 - `setup.spec.ts`: creating a brokerage and its owner on a fresh production database.
 - `listing-page.spec.ts`: the listing page's figures: mortgage maths and minimum deposits, rent annualising, median and yield, the market endpoint against seeded rentals (and that drafts and the listing itself are left out), resized photo addresses and which hosts are allowed, the saved-homes list and its lookup.
+
+### The property assistant
+
+Visitors can describe the home they want, or chat, in English or Arabic. The assistant (`apps/api/src/modules/assistant`)
+writes down what they want on the lead, shows matching homes with the reasons, sets up viewings and passes
+the chat to a named person. Staff see it under Chats, and can approve every reply before it goes out.
+
+- **Facts:** matching, prices and viewing times come from code reading live listings (`match.ts`). A
+  model only writes the sentences, and `grounding.ts` checks each one: a price, number, promise, link,
+  booking or availability that isn't in the data is held back, asked for once more, and then replaced by the
+  built-in replies. Text in a listing or a message can't change that.
+- **Models:** one interface (`modules/ai`) with OpenRouter and the built-in rules behind it. Every call is
+  logged with its cost, and stops at the month's budget.
+- **Timed work:** reminders and follow-ups are rows in `steps`, run by the minute job or by Temporal
+  (`apps/worker`), once each.
+- **Off by default:** nothing shows until `AI_PROVIDER` is set and the assistant is switched on.
+
+### Voice calls
+
+The assistant also takes calls from the website (`apps/voice`, `modules/voice`). The agent in the call only
+listens and speaks: each turn goes to the API, which answers with the chat's own rules, facts and booking
+steps, worded for the ear. With approval on, it only takes a message. Limits per call and per day are under
+Assistant. Phoning a lead is off by default and needs everything `callBlocks` (`packages/shared/src/voice.ts`)
+asks for. Setup is in `deploy/README.md`, Voice calls.
+
+To test a real call: start `livekit-server --dev`, then
+`LIVEKIT_TEST_URL=ws://127.0.0.1:7880 pnpm --filter @re/voice test`.
+
+### Developers' price lists
+
+Under Inventory, each developer project has its own price list: someone uploads an Excel or CSV file, or a
+feed is read on a schedule (`modules/inventory/providers.ts`: a CSV link or a JSON feed; a data platform is
+added there from its own documentation). `packages/shared/src/inventory.ts` reads the list, whatever its column order,
+and leaves out and reports any row that isn't clear. The differences wait for an admin, line by line, and
+expire after a week. Approved prices show on the project page with the date they were checked; units nobody
+has confirmed for a while stop showing. A listing made from a unit follows its price and comes off the
+website when it sells. Listing checks finds likely duplicates, and can ask agents whether old listings are
+still available (off until set under Settings).
+
+### Investors
+
+A lead who buys to invest can have a profile: budget, target yield, areas, bedrooms, how long they keep it.
+`packages/shared/src/investor.ts` works out every figure (price per sq ft, estimated rent and yield,
+service charge, price change) and carries its source and date with it; what isn't on record is said to be
+so. Rents and price levels come from the brokerage's own live listings, or from outside figures the team
+adds with their source. New launches, price changes and resales are held against the profiles and become
+drafts. A person reads each one, prices are checked again when they approve it, and an alert is emailed only to someone
+who agreed to get them. A model may write the sentences, and they are used only when every figure in
+them is ours and none of it is advice. Alerts are off until switched on under Investors.
 
 ### Leads coming in from portals and ad lead forms
 

@@ -128,6 +128,18 @@ describe.skipIf(!dbUp)('website listing filters', () => {
     }
   });
 
+  it('finds off-plan homes by handover year, and offers the filter only when it is switched on', async () => {
+    const off = (q: string) => h.api('', 'GET', `/public/demo/listings?purpose=off_plan&${q}`).then((r) => r.body.items.filter((x: { title: string }) => !x.title.includes('Filtertest')).length);
+    expect([await off('handoverBy=2027'), await off('handoverBy=2028')]).toEqual([0, 1]);
+    const sale = async (q: string) => (await h.api('', 'GET', `/public/demo/listings?purpose=sale${q}`)).body.total;
+    expect(await sale('&completion=ready&handoverBy=2027')).toBe(await sale('&completion=ready'));
+    expect((await h.api('', 'GET', '/public/demo/listings?handoverBy=soon')).status).toBe(400);
+    const years = async () => (await h.api('', 'GET', '/public/demo/listings/options?purpose=off_plan')).body.handoverYears;
+    expect(await years()).toContain(2028);
+    expect((await h.api('owner', 'PATCH', '/settings', { listings: { handoverFilter: false } })).status).toBe(200);
+    expect(await years()).toBeUndefined();
+  });
+
   it('refuses values the filters do not know', async () => {
     for (const q of [
       'type=castle', 'type=apartment,castle', 'area=Dubai%20Marina', 'area=a%27%20or%201%3D1', 'furnished=sometimes', 'completion=soon',

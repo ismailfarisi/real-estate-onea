@@ -52,6 +52,8 @@ function validate(s: TenantSettings) {
   if (!['team_leader', 'round_robin', 'pool'].includes(s.agentExit.onTerminate)) errors.push('agentExit.onTerminate is invalid');
   if (!['keep', 'team_leader', 'round_robin'].includes(s.agentExit.onLeave)) errors.push('agentExit.onLeave is invalid');
   if (s.commission.defaultAgentSharePercent < 0 || s.commission.defaultAgentSharePercent > 100) errors.push('commission.defaultAgentSharePercent must be 0 to 100');
+  if (s.viewings.from >= s.viewings.to) errors.push('Viewings have to end later than they start');
+  if (s.whatsapp.enabled && !s.whatsapp.phoneNumberId) errors.push('Add the WhatsApp phone number ID before switching WhatsApp on');
   const t = s.tracking;
   if (t.meta.enabled && !t.meta.pixelId) errors.push('Add the Meta pixel ID before switching Meta on');
   if (t.tiktok.enabled && !t.tiktok.pixelId) errors.push('Add the TikTok pixel code before switching TikTok on');

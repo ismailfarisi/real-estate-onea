@@ -15,6 +15,8 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/admin/package.json apps/admin/
+COPY apps/worker/package.json apps/worker/
+COPY apps/voice/package.json apps/voice/
 COPY packages/shared/package.json packages/shared/
 COPY packages/ui/package.json packages/ui/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
@@ -51,6 +53,59 @@ EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://localhost:'+(process.env.API_PORT||4000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "dist/main.js"]
+
+# ---------- Temporal worker (optional; see docker-compose.temporal.yml) ----------
+FROM api-build AS worker-build
+RUN pnpm --filter @re/worker build
+
+FROM base AS worker-deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/worker/package.json apps/worker/
+COPY packages/shared/package.json packages/shared/
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod --filter @re/worker...
+
+FROM node:22-bookworm-slim AS worker
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=worker-deps /repo/node_modules ./node_modules
+COPY --from=worker-deps /repo/apps/api/node_modules ./apps/api/node_modules
+COPY --from=worker-deps /repo/apps/worker/node_modules ./apps/worker/node_modules
+COPY --from=source /repo/packages/shared/package.json ./packages/shared/
+COPY --from=source /repo/packages/shared/dist ./packages/shared/dist
+COPY --from=api-build /repo/apps/api/package.json ./apps/api/
+COPY --from=api-build /repo/apps/api/dist ./apps/api/dist
+COPY --from=worker-build /repo/apps/worker/package.json ./apps/worker/
+COPY --from=worker-build /repo/apps/worker/dist ./apps/worker/dist
+USER node
+WORKDIR /app/apps/worker
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:9465').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/main.js"]
+
+# ---------- Voice agent (optional; see docker-compose.voice.yml) ----------
+FROM source AS voice-build
+RUN pnpm --filter @re/voice build
+
+FROM base AS voice-deps
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY apps/voice/package.json apps/voice/
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile --prod --filter @re/voice
+
+FROM node:22-bookworm-slim AS voice
+ENV NODE_ENV=production
+# The calling library checks certificates with the system's own list, which the slim image leaves out.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && apt-get clean
+WORKDIR /app
+COPY --from=voice-deps /repo/node_modules ./node_modules
+COPY --from=voice-deps /repo/apps/voice/node_modules ./apps/voice/node_modules
+COPY --from=voice-build /repo/apps/voice/package.json ./apps/voice/
+COPY --from=voice-build /repo/apps/voice/dist ./apps/voice/dist
+USER node
+WORKDIR /app/apps/voice
+HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:9466').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+CMD ["node", "dist/main.js", "start"]
 
 # ---------- Website ----------
 FROM source AS web-build

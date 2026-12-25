@@ -3,6 +3,10 @@
  * --lp-primary for buttons and accents, --paper for the background, --ink for text, --lp-font.
  */
 .lp {
+  /* The shared buttons and bands follow the page's own text colour, not the main site's theme. */
+  --action: var(--ink);
+  --on-action: var(--paper);
+  --dark: var(--ink);
   --surface-sunk: color-mix(in oklab, var(--ink) 5%, var(--paper));
   --line: color-mix(in oklab, var(--ink) 12%, var(--paper));
   --ink-2: color-mix(in oklab, var(--ink) 78%, var(--paper));

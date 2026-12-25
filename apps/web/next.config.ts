@@ -2,12 +2,12 @@ import path from 'node:path';
 import type { NextConfig } from 'next';
 import { DEVICE_SIZES, IMAGE_SIZES, imageHosts } from './src/lib/images';
 
-/** Safe defaults for every page; listings can be shared but the site is never framed by another site. */
+/** Safe defaults for every page (the microphone is for calls with the assistant, and the visitor is still asked); listings can be shared but the site is never framed by another site. */
 const SECURITY_HEADERS = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  { key: 'Permissions-Policy', value: 'camera=(), microphone=(), payment=(), geolocation=()' },
+  { key: 'Permissions-Policy', value: 'camera=(), microphone=(self), payment=(), geolocation=()' },
   ...(process.env.NODE_ENV === 'production' ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
 ];
 

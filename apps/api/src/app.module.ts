@@ -16,6 +16,9 @@ import { DatabaseModule, InjectDb, type Db } from './database/database.module.js
 import { AssignmentModule } from './modules/assignment/assignment.module.js';
 import { AccountsModule } from './modules/auth/accounts.service.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { AiModule } from './modules/ai/ai.service.js';
+import { AssistantModule } from './modules/assistant/assistant.controller.js';
+import { StepsModule } from './modules/steps/steps.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { CmsModule } from './modules/cms/cms.module.js';
 import { LandingModule } from './modules/landing/landing.module.js';
@@ -27,11 +30,15 @@ import { NotificationsModule } from './modules/notifications/notifications.contr
 import { OutboxModule } from './modules/outbox/outbox.service.js';
 import { TrackingModule } from './modules/tracking/tracking.module.js';
 import { LeadsModule } from './modules/leads/leads.module.js';
+import { InventoryModule } from './modules/inventory/inventory.controller.js';
+import { InvestorsModule } from './modules/investors/investors.controller.js';
+import { VoiceModule } from './modules/voice/voice.controller.js';
 import { ListingsModule } from './modules/listings/listings.module.js';
 import { PoolModule } from './modules/pool/pool.module.js';
 import { PublicModule } from './modules/public/public.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
+import { TranslationsModule } from './modules/translations/translations.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
 /** Migrations shipped with this build (drizzle/meta/_journal.json), or null when the file isn't there. */
@@ -117,11 +124,18 @@ class HealthController implements BeforeApplicationShutdown {
     LeadsModule,
     PoolModule,
     ListingsModule,
+    InventoryModule,
+    InvestorsModule,
+    VoiceModule,
     DealsModule,
     CmsModule,
+    TranslationsModule,
     LandingModule,
     MediaModule,
     ReportsModule,
+    StepsModule,
+    AiModule,
+    AssistantModule,
     PublicModule,
     InboundModule,
     JobsModule,

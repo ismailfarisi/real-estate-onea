@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
+import { DEFAULT_LANG, LANGS, localePath, type Lang } from '@re/shared';
 import { getFacets, pub, type AgentCard, type Entry } from '@/lib/api';
+import { getBrand } from '@/lib/brand';
 import { abs, searchPath, type Purpose } from '@/lib/seo';
 
 export const revalidate = 3600;
@@ -27,5 +29,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (const g of guides ?? []) out.push({ url: abs(`/areas/${g.slug}`), lastModified: new Date(g.publishedAt), changeFrequency: 'monthly', priority: 0.6 });
   for (const b of posts ?? []) out.push({ url: abs(`/blog/${b.slug}`), lastModified: new Date(b.publishedAt), changeFrequency: 'monthly', priority: 0.5 });
   for (const a of agents ?? []) out.push({ url: abs(`/agents/${a.slug}`), changeFrequency: 'weekly', priority: 0.4 });
-  return out;
+  // The same page in the site's other languages, as search engines ask for it.
+  const { languages } = await getBrand();
+  if (!languages.length) return out;
+  const locales: Lang[] = [DEFAULT_LANG, ...languages];
+  return out.flatMap((e) => {
+    const path = e.url.slice(abs('/').length - 1) || '/';
+    const all = { languages: Object.fromEntries(locales.map((l) => [LANGS[l].locale, abs(localePath(l, path))])) };
+    return locales.map((l) => ({ ...e, url: abs(localePath(l, path)), alternates: all }));
+  });
 }

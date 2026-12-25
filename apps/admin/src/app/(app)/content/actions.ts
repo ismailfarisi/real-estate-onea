@@ -3,12 +3,34 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { api } from '@/lib/api';
-import { attempt, lines, num, str, type FormState } from '@/lib/actions';
+import { BRAND_COLOR_KEYS, EXTRA_LANGS } from '@re/shared';
+import { attempt, bool, lines, num, str, type FormState } from '@/lib/actions';
 
 export async function saveSite(_: FormState, fd: FormData): Promise<FormState> {
-  const profile = Object.fromEntries(['tagline', 'phone', 'whatsapp', 'email', 'address', 'reraOrn'].map((k) => [k, str(fd, k) ?? '']));
+  const profile = Object.fromEntries(['tagline', 'descriptor', 'promise', 'phone', 'whatsapp', 'email', 'address', 'reraOrn'].map((k) => [k, str(fd, k) ?? '']));
   const res = await attempt(() => api('/cms/site', { method: 'PATCH', body: { name: str(fd, 'name'), profile } }), 'Website details saved.');
   revalidatePath('/content');
+  return res;
+}
+
+/** The website's look: only what was chosen is sent, the rest stays the theme's own. */
+export async function saveBranding(_: FormState, fd: FormData): Promise<FormState> {
+  const colors = compact(Object.fromEntries(BRAND_COLOR_KEYS.map((k) => [k, str(fd, `colors.${k}`)])));
+  const branding = compact({
+    ...Object.fromEntries(['theme', 'corners', 'font', 'headingFont', 'logo', 'logoOnDark', 'icon', 'wording', 'headlines', 'notice'].map((k) => [k, str(fd, k)])),
+    colors: Object.keys(colors).length ? colors : undefined,
+    hideFromSearch: bool(fd, 'hideFromSearch') || undefined,
+    languages: EXTRA_LANGS.some((l) => bool(fd, `lang.${l}`)) ? EXTRA_LANGS.filter((l) => bool(fd, `lang.${l}`)) : undefined,
+  });
+  const res = await attempt(() => api('/cms/branding', { method: 'PUT', body: { branding } }), 'Saved. The website shows it within a minute.');
+  revalidatePath('/content/branding');
+  return res;
+}
+
+export async function saveLegal(_: FormState, fd: FormData): Promise<FormState> {
+  const profile = Object.fromEntries(['legalName', 'tradeLicence', 'registeredAddress', 'privacyEmail', 'retention'].map((k) => [k, str(fd, k) ?? '']));
+  const res = await attempt(() => api('/cms/site', { method: 'PATCH', body: { profile } }), 'Legal details saved.');
+  revalidatePath('/content/branding');
   return res;
 }
 

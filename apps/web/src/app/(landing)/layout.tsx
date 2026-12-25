@@ -1,6 +1,6 @@
 import { Cairo, Cormorant_Garamond, Inter, Lora, Montserrat, Playfair_Display, Plus_Jakarta_Sans, Tajawal } from 'next/font/google';
 import '@re/ui/tokens.css';
-import '@re/ui/theme-onea.css';
+import '@re/ui/theme-mono.css';
 import '@re/ui/base.css';
 import '../(site)/site.css';
 import './landing.css';

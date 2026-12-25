@@ -8,7 +8,7 @@ import { markRead, savePrefs } from './actions';
 
 export const metadata = { title: 'Alerts' };
 
-interface Alert { id: string; kind: string; title: string; body: string | null; leadId: string | null; readAt: string | null; createdAt: string }
+interface Alert { id: string; kind: string; title: string; body: string | null; leadId: string | null; link: string | null; readAt: string | null; createdAt: string }
 
 const KIND_WORDS: Record<NotificationKind, string> = {
   lead_assigned: 'A new lead is given to me',
@@ -16,6 +16,14 @@ const KIND_WORDS: Record<NotificationKind, string> = {
   lead_escalated_away: 'A lead of mine is passed on because I didn’t respond in time',
   lead_returned_to_pool: 'A lead I claimed goes back to the pool',
   follow_up_due: 'A follow-up I set is due',
+  chat_waiting: 'The assistant wrote a reply that waits for my approval',
+  chat_handover: 'A chat is passed to me, or a visitor writes in one I have',
+  viewing_requested: 'Someone asks for a viewing',
+  viewing_changed: 'A viewing of mine is moved or cancelled',
+  viewing_soon: 'A viewing of mine is coming up',
+  import_waiting: 'A developer’s price list waits for approval, or a feed can’t be read',
+  investor_waiting: 'A draft for an investor of mine is ready to read',
+  listing_stale: 'Listings of mine need a check that they are still available',
 };
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ page?: string; unread?: string }> }) {
@@ -45,7 +53,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
           {list.data.map((a) => (
             <li key={a.id} className={a.readAt ? '' : 'unread'}>
               <div>
-                <b style={{ fontWeight: 500 }}>{a.leadId ? <Link href={`/leads/${a.leadId}`}>{a.title}</Link> : a.title}</b>
+                <b style={{ fontWeight: 500 }}>{a.link || a.leadId ? <Link href={a.link ?? `/leads/${a.leadId}`}>{a.title}</Link> : a.title}</b>
                 {a.body ? <p>{a.body}</p> : null}
                 <small className="muted">{when(a.createdAt)}</small>
               </div>

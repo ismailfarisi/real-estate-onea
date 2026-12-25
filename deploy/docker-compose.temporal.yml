@@ -1,0 +1,67 @@
+# Optional: Temporal, for the timed work (viewing reminders, chat follow-ups, approvals that wait).
+# Without it the API's own minute job does the same work, so add this only on a server with room:
+# about 1 GB of memory free for Temporal and its worker. Use it on top of the main file:
+#   docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.temporal.yml --env-file deploy/.env up -d --build
+# It follows Temporal's guide for small self-hosted services: one server container, with its state in
+# the Postgres that is already here. See deploy/README.md, Temporal.
+x-temporal-db: &temporal-db
+  DB: postgres12
+  DB_PORT: "5432"
+  POSTGRES_SEEDS: postgres
+  POSTGRES_USER: ${POSTGRES_USER:-onea}
+  POSTGRES_PWD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+  SQL_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+
+services:
+  api:
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+
+  # Creates and updates Temporal's own two databases, then stops. Safe to run again.
+  temporal-schema:
+    image: temporalio/admin-tools:${TEMPORAL_VERSION:-1.33.0}
+    environment: *temporal-db
+    entrypoint: ["/bin/sh", "/temporal-schema.sh"]
+    volumes: ["./temporal-schema.sh:/temporal-schema.sh:ro"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  temporal:
+    image: temporalio/server:${TEMPORAL_VERSION:-1.33.0}
+    restart: unless-stopped
+    environment:
+      <<: *temporal-db
+      BIND_ON_IP: 0.0.0.0
+      # Can't be changed after the first start.
+      NUM_HISTORY_SHARDS: "512"
+    # Reached only by the API and the worker on this private network: no ports are published.
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "7233"]
+      interval: 10s
+      timeout: 3s
+      start_period: 30s
+      retries: 30
+    depends_on:
+      temporal-schema: { condition: service_completed_successfully }
+
+  temporal-namespace:
+    image: temporalio/admin-tools:${TEMPORAL_VERSION:-1.33.0}
+    environment: { TEMPORAL_ADDRESS: "temporal:7233" }
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["temporal operator namespace describe -n default || temporal operator namespace create -n default --retention 7d"]
+    depends_on:
+      temporal: { condition: service_healthy }
+    restart: "no"
+
+  # The same settings as the API, with the worker's own image and command.
+  worker:
+    extends: { file: docker-compose.prod.yml, service: api }
+    build: { context: .., dockerfile: deploy/Dockerfile, target: worker }
+    image: onea-worker:${RELEASE:-latest}
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      NODE_OPTIONS: --max-old-space-size=192
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      temporal-namespace: { condition: service_completed_successfully }

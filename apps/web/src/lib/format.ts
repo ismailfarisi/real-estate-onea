@@ -1,15 +1,31 @@
-const aed = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 });
-const d = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' });
+import { DEFAULT_LANG, LANGS } from '@re/shared';
+import { EN, type I18n } from './i18n/core';
 
-export function price(p: string | null, purpose: string, freq: string | null) {
-  if (!p) return 'Price on request';
-  const v = `AED ${aed.format(Number(p))}`;
-  return purpose === 'rent' ? `${v} / ${freq === 'monthly' ? 'month' : freq === 'weekly' ? 'week' : freq === 'daily' ? 'day' : 'year'}` : v;
+// These take the page's language last; without it they write English (landing pages, markdown copies).
+const aed = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 });
+const dates = new Map<string, Intl.DateTimeFormat>();
+
+const RENT_PER: Record<string, string> = { monthly: '{price} / month', weekly: '{price} / week', daily: '{price} / day' };
+export function price(p: string | null, purpose: string, freq: string | null, i: I18n = EN) {
+  if (!p) return i.t('Price on request');
+  const v = money(Number(p), i);
+  return purpose === 'rent' ? i.t(RENT_PER[freq ?? ''] ?? '{price} / year', { price: v }) : v;
 }
-export const date = (v: string) => d.format(new Date(v));
-export const beds = (n: number | null) => (n === null ? null : n === 0 ? 'Studio' : `${n} bed${n === 1 ? '' : 's'}`);
+/** An amount in dirhams. */
+export const money = (n: number, i: I18n = EN) => i.t('AED {n}', { n: aed.format(Math.round(n)) });
+export const sqft = (n: number, i: I18n = EN) => i.t('{n} sq ft', { n: n.toLocaleString('en-AE') });
+export function date(v: string, i: I18n = EN) {
+  let f = dates.get(i.lang);
+  if (!f) {
+    f = new Intl.DateTimeFormat(i.lang === DEFAULT_LANG ? 'en-GB' : `${LANGS[i.lang].locale}-u-nu-latn`, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' });
+    dates.set(i.lang, f);
+  }
+  return f.format(new Date(v));
+}
+export const beds = (n: number | null, i: I18n = EN) => (n === null ? null : n === 0 ? i.t('Studio') : i.tn(n, '{n} bed', '{n} beds'));
 export const PURPOSE_TEXT: Record<string, string> = { sale: 'For sale', rent: 'For rent', off_plan: 'Off-plan' };
-export const typeText = (t: string) => t.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+/** A stored value as words: "off_plan" is "Off plan". */
+export const typeText = (t: string, i: I18n = EN) => i.t(t.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()));
 
 /** Very small text formatter for CMS bodies: blank line = paragraph, "## " = heading. */
 export function paragraphs(body: string | null | undefined) {
@@ -30,22 +46,22 @@ const aedShort = new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 });
 export const aedNumber = (n: number) => aedShort.format(Math.round(n));
 
 /** Asking price per square foot, for sales only. */
-export function perSqft(p: string | null, size: number | null, purpose: string) {
+export function perSqft(p: string | null, size: number | null, purpose: string, i: I18n = EN) {
   if (!p || !size || purpose === 'rent') return null;
-  return `AED ${aedShort.format(Math.round(Number(p) / size))} / sq ft`;
+  return i.t('{price} / sq ft', { price: money(Number(p) / size, i) });
 }
 
 /** Days since a date, as "Listed today / yesterday / 5 days ago / on 3 March 2026". */
-export function listedOn(v: string | null) {
+export function listedOn(v: string | null, i: I18n = EN) {
   if (!v) return null;
   const days = Math.floor((Date.now() - new Date(v).getTime()) / 86_400_000);
-  if (days <= 0) return 'Listed today';
-  if (days === 1) return 'Listed yesterday';
-  if (days < 30) return `Listed ${days} days ago`;
-  return `Listed on ${date(v)}`;
+  if (days <= 0) return i.t('Listed today');
+  if (days === 1) return i.t('Listed yesterday');
+  if (days < 30) return i.tn(days, 'Listed {n} day ago', 'Listed {n} days ago');
+  return i.t('Listed on {date}', { date: date(v, i) });
 }
 
-/** A CMS paragraph that starts with "[Placeholder" is text ONEA still has to supply. */
+/** A CMS paragraph that starts with "[Placeholder" is text the brokerage still has to supply. */
 export const isPlaceholder = (p: string) => /^\[placeholder/i.test(p.trim());
 export const stripPlaceholder = (p: string) => p.replace(/^\[placeholder[^\]]*\]\s*/i, '');
 

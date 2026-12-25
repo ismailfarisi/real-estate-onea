@@ -1,4 +1,5 @@
 import { contains } from '../../common/search.js';
+import { dropTranslations } from '../translations/translations.service.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { and, asc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
@@ -238,6 +239,7 @@ export class UsersService {
       this.db.select({ d: sql<number>`count(*)::int` }).from(leads).where(and(eq(leads.tenantId, actor.tenantId), eq(leads.areaId, id))),
     ]);
     if (l || d) throw new BadRequestException(`${l} ${l === 1 ? 'listing' : 'listings'} and ${d} ${d === 1 ? 'lead' : 'leads'} use this area, so it can't be deleted`);
+    await dropTranslations(this.db, actor.tenantId, 'area', id);
     await this.db.delete(areas).where(and(eq(areas.id, id), eq(areas.tenantId, actor.tenantId)));
     await this.audit.record({ tenantId: actor.tenantId, actorId: actor.id, action: 'area.deleted', entity: 'area', entityId: id, data: { name: area.name } });
     return { deleted: true };

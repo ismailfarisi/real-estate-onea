@@ -1,6 +1,6 @@
 import { contains } from '../../common/search.js';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { CONTACT_ACTIVITIES, dubaiDay, isPhone, scopeFor, sourceFromAttribution, type ActivityType, type FollowUpView, type LeadAttribution } from '@re/shared';
+import { CONTACT_ACTIVITIES, dubaiDay, isPhone, scopeFor, sourceFromAttribution, type ActivityType, type FollowUpView, type LeadAttribution, type Lang } from '@re/shared';
 import { isEmail } from 'class-validator';
 import { and, asc, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, lte, or, sql, type SQL } from 'drizzle-orm';
 import { allows } from '../../common/access.js';
@@ -23,6 +23,8 @@ export interface LeadOrigin {
   tenantId: string;
   /** Where the lead came from: campaign tags, ad click IDs, consent (website, portals, ad forms). */
   attribution?: LeadAttribution;
+  /** The language of the page they wrote from, when it isn't English. */
+  language?: Lang;
   /**
    * The portal's or ad platform's own ID for this lead (e.g. "meta:123"). A lead sent twice with the
    * same ID is only created once; webhooks are often retried.
@@ -109,6 +111,7 @@ export class LeadsService {
           attribution: origin.attribution ?? {},
           externalRef: origin.externalRef ?? null,
           sourceDetail: dto.sourceDetail,
+          language: origin.language ?? null,
           purpose: dto.purpose,
           budgetMin: dto.budgetMin?.toString(),
           budgetMax: dto.budgetMax?.toString(),

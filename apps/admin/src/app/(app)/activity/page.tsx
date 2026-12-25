@@ -39,6 +39,8 @@ const WORDS: Record<string, string> = {
   'user.sign_in_blocked': 'Blocked someone’s sign-in',
   'user.sign_in_unblocked': 'Let someone sign in again',
   'user.unlocked': 'Unlocked someone',
+  'site.updated': 'Changed the website’s details',
+  'site.branding_updated': 'Changed the website’s look and wording',
   'user.terminated': 'Ended someone’s access',
 };
 const describe = (a: string) => WORDS[a] ?? a.replace(/[._]/g, ' ').replace(/^\w/, (c) => c.toUpperCase());

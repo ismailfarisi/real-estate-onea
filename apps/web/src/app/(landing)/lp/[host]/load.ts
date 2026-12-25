@@ -31,6 +31,6 @@ export function landingMetadata(r: Awaited<ReturnType<typeof loadLanding>>, path
     openGraph: { title, description: seo.description, siteName: site, type: 'website', url, ...(seo.image ? { images: [seo.image] } : {}) },
     twitter: { card: seo.image ? 'summary_large_image' : 'summary', title, description: seo.description },
     robots: content.seo.noindex || sub?.seo?.noindex ? { index: false, follow: false } : undefined,
-    ...(content.branding.logo ? { icons: { icon: content.branding.logo } } : {}),
+    icons: { icon: content.branding.logo || '/icon.svg' },
   };
 }

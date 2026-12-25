@@ -50,6 +50,48 @@
       "when": 1797648398376,
       "tag": "0006_accounts_security",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798218205519,
+      "tag": "0007_branding",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798219058337,
+      "tag": "0008_translations",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798221131074,
+      "tag": "0009_assistant",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798222762596,
+      "tag": "0010_inventory",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798223585513,
+      "tag": "0011_investors",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798224200480,
+      "tag": "0012_voice",
+      "breakpoints": true
     }
   ]
 }

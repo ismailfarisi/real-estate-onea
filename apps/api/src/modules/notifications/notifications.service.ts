@@ -8,7 +8,9 @@ import { OutboxService } from '../outbox/outbox.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { sendEmail, type Email } from './email.js';
 
-type Recipient = { userId: string; kind: NotificationKind };
+/** The alerts whose words are written from the lead itself; the others come with their own. */
+type LeadAlert = 'lead_assigned' | 'lead_escalated_to_you' | 'lead_escalated_away' | 'lead_returned_to_pool' | 'follow_up_due';
+type Recipient = { userId: string; kind: LeadAlert };
 type Lead = { id: string; name: string; source: string; message: string | null; followUpAt?: Date | null; followUpNote?: string | null };
 
 const SOURCE_WORDS: Record<string, string> = {
@@ -53,7 +55,21 @@ export class NotificationsService implements OnModuleInit {
     for (const r of recipients) await this.notify(tx, a.tenantId, r, lead, a.data);
   }
 
-  private text(kind: NotificationKind, lead: Lead, data: Record<string, unknown>): { title: string; body: string } {
+  /**
+   * Tells one person something the assistant or the viewing diary needs them to know. link is the
+   * admin page it opens. Returns false when the same alert was already sent.
+   */
+  async tell(tx: DbOrTx, a: { tenantId: string; userId: string; kind: NotificationKind; title: string; body: string; link: string; leadId?: string | null; dedupeKey?: string }) {
+    return this.save(tx, a);
+  }
+
+  /** The owner and admins, for something that belongs to nobody yet. */
+  async managers(tx: DbOrTx, tenantId: string) {
+    const rows = await tx.select({ id: users.id }).from(users).where(and(eq(users.tenantId, tenantId), inArray(users.role, ['owner', 'admin']), eq(users.status, 'active')));
+    return rows.map((r) => r.id);
+  }
+
+  private text(kind: LeadAlert, lead: Lead, data: Record<string, unknown>): { title: string; body: string } {
     const name = lead.name.slice(0, 120);
     const minutes = Number(data.after) || null;
     switch (kind) {
@@ -74,19 +90,25 @@ export class NotificationsService implements OnModuleInit {
 
   /** Saves one alert and queues its email. Returns false when the same alert was already sent. */
   private async notify(tx: DbOrTx, tenantId: string, r: Recipient, lead: Lead, data: Record<string, unknown>, dedupeKey?: string) {
+    return this.save(tx, { tenantId, userId: r.userId, kind: r.kind, ...this.text(r.kind, lead, data), leadId: lead.id, dedupeKey });
+  }
+
+  private async save(tx: DbOrTx, a: { tenantId: string; userId: string; kind: NotificationKind; title: string; body: string; link?: string; leadId?: string | null; dedupeKey?: string }) {
     const [user] = await tx
       .select({ id: users.id, email: users.email, status: users.status, prefs: users.notificationPrefs })
       .from(users)
-      .where(and(eq(users.id, r.userId), eq(users.tenantId, tenantId)));
+      .where(and(eq(users.id, a.userId), eq(users.tenantId, a.tenantId)));
     if (!user || user.status === 'terminated') return false;
-    const { title, body } = this.text(r.kind, lead, data);
-    const [row] = await tx.insert(notifications).values({ tenantId, userId: user.id, kind: r.kind, title, body, leadId: lead.id, dedupeKey: dedupeKey ?? null }).onConflictDoNothing().returning({ id: notifications.id });
+    const title = a.title.slice(0, 200);
+    const body = a.body.slice(0, 500);
+    const [row] = await tx.insert(notifications).values({ tenantId: a.tenantId, userId: user.id, kind: a.kind, title, body, leadId: a.leadId ?? null, link: a.link ?? null, dedupeKey: a.dedupeKey ?? null }).onConflictDoNothing().returning({ id: notifications.id });
     if (!row) return false;
-    for (const channel of await this.channelsFor(tx, tenantId, user.prefs, r.kind)) {
+    const open = a.link ? `Open it: ${config.adminUrl}${a.link}` : `Open the lead: ${config.adminUrl}/leads/${a.leadId}`;
+    for (const channel of await this.channelsFor(tx, a.tenantId, user.prefs, a.kind)) {
       if (channel === 'email') {
         await this.outbox.enqueue(tx, {
-          tenantId, channel: 'email', dedupeKey: `email:${row.id}`, leadId: lead.id,
-          payload: { to: user.email, subject: title, text: `${body}\n\nOpen the lead: ${config.adminUrl}/leads/${lead.id}\n\nYou can choose which alerts you get by email on the Alerts page.` },
+          tenantId: a.tenantId, channel: 'email', dedupeKey: `email:${row.id}`, leadId: a.leadId ?? null,
+          payload: { to: user.email, subject: title, text: `${body}\n\n${open}\n\nYou can choose which alerts you get by email on the Alerts page.` },
         });
       }
       // A WhatsApp channel slots in here once a provider is connected: queue a 'whatsapp' message

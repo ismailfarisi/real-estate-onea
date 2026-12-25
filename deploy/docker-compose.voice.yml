@@ -1,0 +1,33 @@
+# Optional: calls with the property assistant, through LiveKit. Add it on a server with about 1.5 GB of
+# memory free. Use it on top of the main file (and of docker-compose.temporal.yml, if you run that):
+#   docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.voice.yml --env-file deploy/.env up -d --build
+# The voice agent only calls out, to LiveKit and to the API, so no port is published. See deploy/README.md, Voice calls.
+x-livekit: &livekit
+  LIVEKIT_URL: ${LIVEKIT_URL:?set LIVEKIT_URL}
+  LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET}
+  VOICE_AGENT_SECRET: ${VOICE_AGENT_SECRET:?set VOICE_AGENT_SECRET}
+
+services:
+  api:
+    environment:
+      <<: *livekit
+      LIVEKIT_PUBLIC_URL: ${LIVEKIT_PUBLIC_URL:-}
+      LIVEKIT_SIP_TRUNK: ${LIVEKIT_SIP_TRUNK:-}
+      VOICE_RECORDING_BUCKET: ${VOICE_RECORDING_BUCKET:-}
+
+  voice:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: voice }
+    image: onea-voice:${RELEASE:-latest}
+    restart: unless-stopped
+    environment:
+      <<: *livekit
+      API_URL: http://api:4000
+      VOICE_STT: ${VOICE_STT:-deepgram/nova-3}
+      VOICE_TTS: ${VOICE_TTS:-cartesia/sonic-3.5}
+      VOICE_TTS_VOICE_EN: ${VOICE_TTS_VOICE_EN:-}
+      VOICE_TTS_VOICE_AR: ${VOICE_TTS_VOICE_AR:-}
+    depends_on:
+      api: { condition: service_healthy }
+    # Calls going on are allowed to finish when a new version comes up.
+    stop_grace_period: 5m

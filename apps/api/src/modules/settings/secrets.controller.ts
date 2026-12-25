@@ -21,6 +21,10 @@ export class SecretsDto {
   @Token() pfApiKey?: string;
   @Token() pfApiSecret?: string;
   @Token() pfWebhookSecret?: string;
+  @Token() aiKey?: string;
+  @Token() whatsappToken?: string;
+  @Token() whatsappAppSecret?: string;
+  @Token() whatsappVerifyToken?: string;
 }
 
 @Controller('settings')

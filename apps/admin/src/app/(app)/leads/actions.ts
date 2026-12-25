@@ -167,3 +167,26 @@ export async function deleteLead(_: FormState, fd: FormData): Promise<FormState>
   revalidatePath('/leads');
   redirect('/leads');
 }
+
+/** The form's time is Dubai's, which has no daylight saving. */
+export async function recordConsent(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'leadId')!;
+  const at = str(fd, 'givenAt');
+  const res = await attempt(() => api(`/calls/leads/${id}/consent`, { method: 'POST', body: { way: str(fd, 'way'), words: str(fd, 'words'), givenAt: at ? `${at.slice(0, 16)}:00+04:00` : undefined } }), 'Written down.');
+  revalidatePath(`/leads/${id}`);
+  return res;
+}
+
+export async function changeConsent(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'leadId')!;
+  const res = await attempt(() => api(`/calls/leads/${id}/consent`, { method: 'PATCH', body: str(fd, 'what') === 'revoke' ? { revoke: true } : { dncrClear: true } }), 'Saved.');
+  revalidatePath(`/leads/${id}`);
+  return res;
+}
+
+export async function phoneLead(_: FormState, fd: FormData): Promise<FormState> {
+  const id = str(fd, 'leadId')!;
+  const res = await attempt(() => api(`/calls/leads/${id}/dial`, { method: 'POST', body: { about: str(fd, 'about'), language: str(fd, 'language') } }), 'Calling them now.');
+  revalidatePath(`/leads/${id}`);
+  return res;
+}

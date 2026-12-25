@@ -13,7 +13,7 @@ export function configureApp(app: Awaited<ReturnType<typeof NestFactory.create>>
   // A bulk lead import of 10,000+ rows is a few megabytes; the default 100 kB would refuse it.
   // Lead webhooks keep the exact bytes received, so Meta's signature over them can be checked.
   const keepRaw = (req: { url?: string; rawBody?: Buffer }, _res: unknown, buf: Buffer) => {
-    if (req.url?.includes('/inbound/')) req.rawBody = buf;
+    if (/\/inbound\/|\/assistant\/whatsapp/.test(req.url ?? '')) req.rawBody = buf;
   };
   (app as NestExpressApplication).useBodyParser('json', { limit: config.bodyLimit, verify: keepRaw } as never);
   app.enableCors({ origin: config.corsOrigins, credentials: true, exposedHeaders: ['x-request-id'] });
