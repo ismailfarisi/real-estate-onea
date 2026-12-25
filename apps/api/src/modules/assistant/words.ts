@@ -50,6 +50,9 @@ export function reasonText(r: FitReason, lang: Lang): string {
 }
 
 /** "2 bedroom apartments in Dubai Marina up to AED 2,000,000", to say back what was understood. */
+/** The same wishes with buy or rent filled in from the budget, for saying back. */
+export const withAssumed = (n: Needs, assumed: 'buy' | 'rent' | null): Needs => (assumed ? { ...n, purpose: assumed === 'rent' ? 'rent' : 'sale' } : n);
+
 export function needsText(n: Needs, lang: Lang, areaNames: Map<string, string>): string {
   const ar = lang === 'ar';
   const beds = n.minBeds === undefined && n.maxBeds === undefined ? '' : n.maxBeds === 0 ? (ar ? 'استوديو' : 'studio') : n.minBeds !== undefined && n.maxBeds !== undefined && n.minBeds !== n.maxBeds ? (ar ? `${n.minBeds} إلى ${n.maxBeds} غرف نوم` : `${n.minBeds} to ${n.maxBeds} bedroom`) : n.maxBeds === undefined ? (ar ? `${bedsText(n.minBeds!, lang)} أو أكثر` : `${n.minBeds}+ bedroom`) : ar ? bedsText(n.maxBeds, lang) : `${n.maxBeds} bedroom`;
@@ -82,6 +85,7 @@ const EN = {
   askContact: 'Please leave your name and a phone number or email, so the advisor can confirm with you.',
   askContactForHuman: (who: string | null) => `${who ? `${who} can` : 'One of our advisors can'} take this from here. Please leave your name and a phone number or email so they can reach you.`,
   times: (home: string) => `These times are free for ${home}. Which one suits you?`,
+  whichTime: 'Which of these times suits you?',
   noTimes: 'I can\'t see a free time in the next two weeks, so I\'ve asked an advisor to arrange one with you.',
   whichHome: 'Which home would you like to see? Tell me its number or reference.',
   requested: (home: string, at: string, who: string) => `I've asked ${who} to show you ${home} on ${at}. They'll confirm the time with you.`,
@@ -125,6 +129,7 @@ const AR: Phrases = {
   askContact: 'يرجى ترك اسمك ورقم هاتفك أو بريدك الإلكتروني حتى يؤكد المستشار الموعد معك.',
   askContactForHuman: (who) => `${who ? `سيتابع معك ${who}` : 'سيتابع معك أحد مستشارينا'}. يرجى ترك اسمك ورقم هاتفك أو بريدك الإلكتروني للتواصل معك.`,
   times: (home) => `هذه المواعيد متاحة لمعاينة ${home}. أيها يناسبك؟`,
+  whichTime: 'أي هذه المواعيد يناسبك؟',
   noTimes: 'لا أرى موعدًا متاحًا خلال الأسبوعين القادمين، وقد طلبت من أحد مستشارينا أن يرتب موعدًا معك.',
   whichHome: 'أي عقار ترغب في معاينته؟ اذكر رقمه أو رمزه المرجعي.',
   requested: (home, at, who) => `طلبت من ${who} أن يعرض عليك ${home} يوم ${at}، وسيتم تأكيد الموعد معك.`,

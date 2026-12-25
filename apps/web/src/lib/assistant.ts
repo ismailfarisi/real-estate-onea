@@ -13,7 +13,7 @@ export interface ChatHome {
 }
 export interface ChatMessage { n: number; from: 'visitor' | 'assistant' | 'staff'; name: string | null; text: string; at: string; homes: ChatHome[]; choices: string[] }
 export interface ChatView { state: 'assistant' | 'staff' | 'closed'; waiting: boolean; lead: boolean; messages: ChatMessage[] }
-export interface Found { understood: boolean; by: 'ai' | 'rules'; needs: Needs; says: string | null; exactTotal: number; homes: ChatHome[] }
+export interface Found { understood: boolean; by: 'ai' | 'rules'; needs: Needs; /** Taken from the budget when they didn't say whether to buy or rent. */ assumed: 'buy' | 'rent' | null; says: string | null; exactTotal: number; homes: ChatHome[] }
 
 /** A model can take a while to answer, longer than a page read is allowed. */
 const TIMEOUT_MS = 90_000;

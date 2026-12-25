@@ -1,5 +1,6 @@
 import { isPhone, LIMITS, type Needs, type PropertyType, type Purpose } from '@re/shared';
 import type { Vocabulary } from '../ai/ai.types.js';
+import { spokenAmounts } from './spoken-amounts.js';
 
 /**
  * Reads what someone wrote in English or Arabic into search terms, by rules. It runs the described
@@ -47,26 +48,19 @@ const NUMBER_WORDS: Record<string, number> = {
 
 export interface Money { value: number; from: number; to: number; marked: boolean }
 
-const MULTIPLIER = '(million|mln|mil|mn|m|thousand|k|مليون|ملايين|الف|الاف)';
-/** Every amount in a text: "1.5m", "AED 950,000", "150k", "مليون درهم". marked: it carried a currency or a "million". */
+/** Every amount in a text, in digits or words: "1.5m", "AED 950,000", "two and a half million", "مليونين ونصف". marked: it carried a currency or a "million". */
 export function amounts(raw: string): Money[] {
   const t = plain(raw);
+  const said = spokenAmounts(t);
   const out: Money[] = [];
-  const re = new RegExp(`(aed|dhs?|usd|\\$|€|£|درهم|دولار)?\\s*(?<![\\p{L}\\p{N}.,+])(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)\\s*(?:${MULTIPLIER}(?![\\p{L}\\p{N}]))?\\s*(aed|dhs?|usd|dirhams?|dollars?|درهما?|دولار)?`, 'gu');
+  const re = /(aed|dhs?|usd|\$|€|£|درهم|دولار)?\s*(?<![\p{L}\p{N}.,+])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s*(aed|dhs?|usd|dirhams?|dollars?|درهما?|دولار)?/gu;
   for (const m of t.matchAll(re)) {
-    const n = Number(m[2].replace(/,/g, ''));
-    const unit = m[3];
-    const by = !unit ? 1 : /^(million|mln|mil|mn|m|مليون|ملايين)$/.test(unit) ? 1e6 : 1e3;
-    out.push({ value: Math.round(n * by * 100) / 100, from: m.index, to: m.index + m[0].length, marked: !!(m[1] || m[4] || unit) });
+    const from = m.index;
+    const to = m.index + m[0].length;
+    if (said.some((x) => from < x.to && to > x.from)) continue;
+    out.push({ value: Number(m[2].replace(/,/g, '')), from, to, marked: !!(m[1] || m[3]) });
   }
-  // "a million", "two million", "مليون ونصف", with no digits.
-  const words = /(?<![\p{L}\p{N}.])(?:(a|one|two|three|four|five|six|seven|half a)\s+)?(million|مليونين|مليون ونصف|مليون)(?![\p{L}\p{N}])/gu;
-  for (const m of t.matchAll(words)) {
-    if (/\d\s*$/.test(t.slice(0, m.index))) continue;
-    const k = m[1] === 'half a' ? 0.5 : (NUMBER_WORDS[m[1] ?? ''] ?? 1);
-    out.push({ value: (m[2] === 'مليونين' ? 2 : m[2] === 'مليون ونصف' ? 1.5 : k) * 1e6, from: m.index, to: m.index + m[0].length, marked: true });
-  }
-  return out.sort((a, b) => a.from - b.from);
+  return [...out, ...said].sort((x, y) => x.from - y.from);
 }
 
 const UP_TO = /(under|below|up to|less than|no more than|not more than|max(?:imum)?|within|at most|budget(?: is| of| around| about)?|اقل من|حتي|لا يتجاوز|لا تتجاوز|بحدود|حدود|ميزانيتي|ميزانيه|بميزانيه)\W*(?:of|is|about|around|هي)?\W*(?:aed|dhs?)?\s*$/;
@@ -110,7 +104,7 @@ export function understand(raw: string, vocab: Vocabulary): Understood {
 
   // ── what they want ──
   const purpose: Purpose | undefined = any(rest, ['off plan', 'off-plan', 'offplan', 'under construction', 'new launch', 'على الخارطة', 'قيد الإنشاء']) ? 'off_plan'
-    : any(rest, ['rent', 'rental', 'renting', 'lease', 'to let', 'per year', 'a year', 'per month', 'a month', 'إيجار', 'للايجار', 'استئجار', 'سنويا', 'شهريا']) ? 'rent'
+    : any(rest, ['rent', 'rental', 'renting', 'lease', 'to let', 'per year', 'a year', 'per month', 'a month', 'monthly', 'yearly', 'annually', 'إيجار', 'للايجار', 'استئجار', 'سنويا', 'شهريا']) ? 'rent'
     : any(rest, ['buy', 'buying', 'purchase', 'for sale', 'invest', 'investment', 'own', 'شراء', 'للبيع', 'أشتري', 'تملك', 'استثمار']) ? 'sale' : undefined;
   if (purpose) needs.purpose = purpose;
   if (any(rest, ['invest', 'investment', 'investor', 'roi', 'yield', 'استثمار', 'مستثمر', 'عائد'])) needs.use = 'invest';
@@ -144,20 +138,25 @@ export function understand(raw: string, vocab: Vocabulary): Understood {
 
   // Budget. Sizes, bedrooms and years are not money.
   const monthly = any(rest, ['per month', 'a month', 'monthly', '/month', 'شهريا', 'في الشهر']);
-  const money = amounts(rest).filter((m) => (m.marked || m.value >= (monthly ? 1000 : 10_000)) && m.value >= 500 && !/^\s*(sq|sqft|square|قدم|metre|meter|m2|bed|br)/.test(rest.slice(m.to)));
-  if (money.length >= 2 && /^\s*(?:aed|dhs?)?\s*(?:-|to|and|–|الي|و)\s*(?:aed|dhs?)?\s*$/.test(rest.slice(money[0].to, money[1].from))) {
-    // "1 to 2 million": the first takes the second's unit.
-    const [a, b] = money;
-    needs.budgetMin = Math.min(a.value, b.value);
-    needs.budgetMax = Math.max(a.value, b.value);
-  } else if (money.length) {
-    const small = /(\d+(?:\.\d+)?)\s*(?:-|to|–|الي)\s*(?=\d+(?:\.\d+)?\s*(?:million|m|mn|مليون|k|الف))/.exec(rest);
+  const every = amounts(rest);
+  const money = every.filter((m) => (m.marked || m.value >= (monthly ? 1000 : 10_000)) && m.value >= 500 && !/^\s*(sq|sqft|square|قدم|metre|meter|m2|bed|br)/.test(rest.slice(m.to)));
+  const RANGE = /^\s*(?:aed|dhs?)?\s*(?:-|to|till|or|–|الي|او|و)\s*(?:aed|dhs?)?\s*$/;
+  const isRange = (a: Money, b: Money) => {
+    const gap = rest.slice(a.to, b.from);
+    return RANGE.test(gap) || (/^\s*and\s*(?:aed|dhs?)?\s*$/.test(gap) && (a.marked || /between\s*(?:aed|dhs?)?\s*$/.test(rest.slice(0, a.from))));
+  };
+  if (money.length) {
     const m = money[0];
+    const prior = every[every.indexOf(m) - 1];
     const before = rest.slice(0, m.from);
-    if (small && m.value >= 1000 && +small[1] < 1000) {
-      const unit = m.value >= 1e6 ? 1e6 : 1e3;
-      needs.budgetMin = +small[1] * unit;
+    if (money[1] && isRange(m, money[1])) {
+      needs.budgetMin = Math.min(m.value, money[1].value);
+      needs.budgetMax = Math.max(m.value, money[1].value);
+    } else if (prior && !prior.marked && prior.value < 1000 && m.value >= 1000 && isRange(prior, m)) {
+      // "1 to 2 million", "between one and two million": the first takes the second's unit.
+      needs.budgetMin = prior.value * (m.value >= 1e6 ? 1e6 : 1e3);
       needs.budgetMax = m.value;
+      if (needs.budgetMin >= needs.budgetMax) delete needs.budgetMin;
     } else if (AT_LEAST.test(before) && !UP_TO.test(before)) needs.budgetMin = m.value;
     else needs.budgetMax = m.value;
   }

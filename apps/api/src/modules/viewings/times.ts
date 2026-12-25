@@ -41,9 +41,28 @@ export function spread(slots: Date[], max = 6): Date[] {
   return out.slice(0, max);
 }
 
+const HOURS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  الواحده: 1, الثانيه: 2, الثالثه: 3, الرابعه: 4, الخامسه: 5, السادسه: 6, السابعه: 7, الثامنه: 8, التاسعه: 9, العاشره: 10, 'الحاديه عشره': 11, 'الثانيه عشره': 12,
+};
+const HOUR_EN = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
+const HOUR_AR = 'الحاديه عشره|الثانيه عشره|الواحده|الثانيه|الثالثه|الرابعه|الخامسه|السادسه|السابعه|الثامنه|التاسعه|العاشره';
+/** Hours said in words, as a call hears them: "at four", "half past eleven", "الساعة الرابعة والنصف". */
+export function spokenClock(text: string): string {
+  const t = text.toLowerCase().replace(/ة/g, 'ه');
+  return t
+    .replace(new RegExp(`(?<![a-z])(half|quarter) (past|to) (${HOUR_EN}|\\d{1,2})(?![a-z\\d])`, 'g'), (_m, a: string, b: string, h: string) => {
+      const n = HOURS[h] ?? Number(h);
+      return b === 'to' ? `at ${n === 1 ? 12 : n - 1}:${a === 'half' ? '30' : '45'}` : `at ${n}:${a === 'half' ? '30' : '15'}`;
+    })
+    .replace(new RegExp(`(?<![a-z])(${HOUR_EN}|(?<![\\d:.])\\d{1,2}(?= ?o'?clock))(?: (thirty|fifteen|forty five))? ?(?:o'?clock|(?=[ap]\\.?m(?![a-z])))`, 'g'), (_m, h: string, x?: string) => `at ${HOURS[h] ?? h}${x ? `:${x === 'thirty' ? '30' : x === 'fifteen' ? '15' : '45'}` : ''} `)
+    .replace(new RegExp(`(?<![a-z])(at|around|about|by) (${HOUR_EN})(?: (thirty|fifteen|forty five))?(?![a-z])(?! (?:million|thousand|bed|of|hundred|point|and))`, 'g'), (_m, a: string, h: string, x?: string) => `${a} ${HOURS[h]}${x ? `:${x === 'thirty' ? '30' : x === 'fifteen' ? '15' : '45'}` : ''}`)
+    .replace(new RegExp(`(?:الساعه|ساعه) (${HOUR_AR})(?: (والنصف|ونصف|والربع|وربع))?`, 'g'), (_m, h: string, x?: string) => `الساعه ${HOURS[h]}${x ? (x.includes('نصف') ? ':30' : ':15') : ''}`);
+}
+
 /** Reads a time someone typed ("tomorrow at 4pm", "Saturday 11", "غدا الساعة 4") as a moment in Dubai. */
 export function readTime(text: string, now: Date): { day?: Date; at?: Date } {
-  const t = text.toLowerCase();
+  const t = spokenClock(text);
   const iso = /(\d{4}-\d{2}-\d{2})[t ](\d{2}:\d{2})/.exec(t);
   if (iso) return { at: new Date(`${iso[1]}T${iso[2]}:00+04:00`), day: dayStart(new Date(`${iso[1]}T12:00:00+04:00`)) };
   const today = dayStart(now).getTime();
@@ -65,7 +84,7 @@ export function readTime(text: string, now: Date): { day?: Date; at?: Date } {
       if (w) day = today + (((w[1] - new Date(today + OFFSET).getUTCDay() + 7) % 7) || 7) * DAY;
     }
   }
-  const clock = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|ص|م|صباحا|مساء)/.exec(t) ?? /(?:\bat|الساعة|الساعه)\s*(\d{1,2})(?::(\d{2}))?()/.exec(t);
+  const clock = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|صباحا|مساء|ص|م)(?![\p{L}])/u.exec(t) ?? /(?:\bat|الساعة|الساعه)\s*(\d{1,2})(?::(\d{2}))?()/.exec(t);
   if (!clock) return day === undefined ? {} : { day: new Date(day) };
   let h = Number(clock[1]);
   const pm = /^(p|م)/.test(clock[3] ?? '');
