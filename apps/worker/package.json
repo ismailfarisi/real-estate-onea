@@ -1,0 +1,26 @@
+{
+  "name": "@re/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node dist/bundle.js",
+    "start": "node --env-file-if-exists=../../.env dist/main.js",
+    "typecheck": "pnpm --filter @re/api build && tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@nestjs/core": "^12.6.3",
+    "@re/api": "workspace:*",
+    "@temporalio/activity": "^1.28.0",
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/worker": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

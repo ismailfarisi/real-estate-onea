@@ -219,6 +219,22 @@ With `REQUIRE_DB=1` a missing database fails the run instead of skipping the int
 - `setup.spec.ts`: creating a brokerage and its owner on a fresh production database.
 - `listing-page.spec.ts`: the listing page's figures: mortgage maths and minimum deposits, rent annualising, median and yield, the market endpoint against seeded rentals (and that drafts and the listing itself are left out), resized photo addresses and which hosts are allowed, the saved-homes list and its lookup.
 
+### The property assistant
+
+Visitors can describe the home they want, or chat, in English or Arabic. The assistant (`apps/api/src/modules/assistant`)
+writes down what they want on the lead, shows matching homes with the reasons, sets up viewings and passes
+the chat to a named person. Staff see it under Chats, and can approve every reply before it goes out.
+
+- **Facts:** matching, prices and viewing times come from code reading live listings (`match.ts`). A
+  model only writes the sentences, and `grounding.ts` checks each one: a price, number, promise, link,
+  booking or availability that isn't in the data is held back, asked for once more, and then replaced by the
+  built-in replies. Text in a listing or a message can't change that.
+- **Models:** one interface (`modules/ai`) with OpenRouter and the built-in rules behind it. Every call is
+  logged with its cost, and stops at the month's budget.
+- **Timed work:** reminders and follow-ups are rows in `steps`, run by the minute job or by Temporal
+  (`apps/worker`), once each.
+- **Off by default:** nothing shows until `AI_PROVIDER` is set and the assistant is switched on.
+
 ### Leads coming in from portals and ad lead forms
 
 `POST /inbound/{brokerage}/leads/{source}` takes leads from `property_finder`, `bayut`, `dubizzle`, `meta_ads` or `tiktok_ads`. It needs the brokerage's inbound key (made in Settings, Lead sources) as `?key=`, an `x-api-key` header or a bearer token. The body is one lead or up to 50; flat fields, nested `contact`/`property` objects and label/value arrays are all read. A `reference` that matches a listing sends the lead to that listing's agent, and each portal's own lead ID makes a resend harmless. Three more ways in, from most to least reliable:

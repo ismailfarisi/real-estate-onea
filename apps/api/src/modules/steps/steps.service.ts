@@ -1,4 +1,4 @@
-import { Global, Injectable, Logger, Module } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { and, asc, eq, gt, inArray, lte, notInArray, or, sql } from 'drizzle-orm';
 import { alerts } from '../../common/alerts.js';
 import { config } from '../../config.js';
@@ -120,7 +120,3 @@ export class StepsService {
     return this.db.selectDistinct({ entity: steps.entity, entityId: steps.entityId }).from(steps).where(and(eq(steps.state, 'due'), gt(steps.runAt, new Date(0)))).limit(limit);
   }
 }
-
-@Global()
-@Module({ providers: [StepsService], exports: [StepsService] })
-export class StepsModule {}

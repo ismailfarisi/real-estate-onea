@@ -33,6 +33,12 @@ x-api-env: &api-env
   EMAIL_API_KEY: ${EMAIL_API_KEY:-}
   EMAIL_FROM: ${EMAIL_FROM:-}
   ADMIN_URL: https://${ADMIN_DOMAIN}
+  SITE_URL: https://${WEB_DOMAIN}
+  # The property assistant: off, guided (built-in replies, no cost) or openrouter (needs a key and a model)
+  AI_PROVIDER: ${AI_PROVIDER:-off}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_BASE_URL: ${AI_BASE_URL:-https://openrouter.ai/api/v1}
   # Sign-in protection and password links (defaults shown). Reset and invitation emails need EMAIL_PROVIDER.
   LOGIN_MAX_FAILURES: ${LOGIN_MAX_FAILURES:-8}
   LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}

@@ -60,6 +60,48 @@ Migrations run first on every release. To go back, start the previous `RELEASE` 
 (`RELEASE=<old> docker compose … up -d`). Migrations only add to the database, so the previous
 version keeps working after them.
 
+## The property assistant
+
+Off by default. To use it, set `AI_PROVIDER` in `deploy/.env` and restart the API, then switch it on in the
+admin panel under Assistant.
+
+- `AI_PROVIDER=guided`: built-in replies by fixed rules. No account, no cost. Good for a demo and as the
+  fallback.
+- `AI_PROVIDER=openrouter`: a real model. Needs `AI_API_KEY` (openrouter.ai, Keys; set a credit limit on
+  the key) and `AI_MODEL` (the name as OpenRouter writes it, one that supports tools). A brokerage can also
+  save its own key under Settings, and choose its model and monthly budget under Assistant. Chats are
+  sent only to model hosts that don't keep or train on them. When the budget is used up or the model
+  fails, the built-in replies answer.
+
+WhatsApp needs a Meta app with WhatsApp Business: its keys go under Settings, its phone number ID under
+Assistant, and its webhook address is `https://<API domain>/public/<tenant>/assistant/whatsapp`.
+
+## Temporal (optional)
+
+Viewing reminders, chat follow-ups and approvals that wait are "steps" in the database with a time. By
+default the API's minute job runs them. With Temporal connected, Temporal waits for the right moment and
+its worker runs them to the second, with a history you can look at. Either way a step is claimed in the
+database first, so it is done once. If Temporal goes down, the minute job picks up anything five minutes
+late, and nothing is lost.
+
+    docker compose -f deploy/docker-compose.prod.yml -f deploy/docker-compose.temporal.yml --env-file deploy/.env up -d --build
+
+- **Memory:** in a small test the worker used about 240 MB and a single Temporal server about 150 MB at
+  rest, and more under load, plus some extra for Postgres. Allow 1 GB on top of the rest. The 1 GB AWS
+  server can't take it; use at least 2 GB, or Temporal Cloud.
+- **Where its state is:** two more databases (`temporal`, `temporal_visibility`) in the same Postgres. The
+  daily backup copies the app's database only. That is enough: after a restore, the worker starts every
+  waiting timetable again from the app's own table.
+- **Access:** no port is published, so only the API and the worker reach it. Keep it that way; it has no
+  sign-in of its own here.
+- **Updating:** set `TEMPORAL_VERSION` and go up one minor version at a time. The schema step runs first.
+- **Taking it away:** leave out the second file and run `up -d --remove-orphans`. The minute job carries on.
+
+What stays with the API and never goes to Temporal: lead escalation, pool returns, leave, agents' own
+follow-up reminders, and sending emails and WhatsApp messages (the outbox).
+
+The code was tested against a real Temporal server. These container files have been checked but not started.
+
 ## Backups
 
 - Every day at `BACKUP_HOUR` (3 am Dubai time by default) the `backup` service saves the database
