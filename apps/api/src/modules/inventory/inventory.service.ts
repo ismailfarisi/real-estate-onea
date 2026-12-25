@@ -9,7 +9,7 @@ import { decryptSecret, encryptSecret } from '../../common/secrets.js';
 import { contains } from '../../common/search.js';
 import { page } from '../../common/util.js';
 import { InjectDb, type Db, type DbOrTx } from '../../database/database.module.js';
-import { areas, contentEntries, inventoryBatches, inventoryChanges, inventorySources, listings, marketEvents, tenants, units, users } from '../../database/schema.js';
+import { areas, contentEntries, inventoryBatches, inventoryChanges, inventorySources, listings, marketEvents, units, users } from '../../database/schema.js';
 import { ListingsService } from '../listings/listings.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { SettingsService } from '../settings/settings.service.js';
@@ -83,6 +83,10 @@ export class InventoryService implements OnModuleInit {
         waitingBatchId: waiting.find((w) => w.sourceId === s.id)?.id ?? null,
       };
     });
+  }
+
+  projects(actor: Actor) {
+    return this.db.select({ id: contentEntries.id, slug: contentEntries.slug, title: contentEntries.title }).from(contentEntries).where(and(eq(contentEntries.tenantId, actor.tenantId), eq(contentEntries.type, 'project'))).orderBy(asc(contentEntries.title));
   }
 
   private sourceView({ feedToken, ...s }: Source) {

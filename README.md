@@ -235,6 +235,17 @@ the chat to a named person. Staff see it under Chats, and can approve every repl
   (`apps/worker`), once each.
 - **Off by default:** nothing shows until `AI_PROVIDER` is set and the assistant is switched on.
 
+### Developers' price lists
+
+Under Inventory, each developer project has its own price list: someone uploads an Excel or CSV file, or a
+feed is read on a schedule (`modules/inventory/providers.ts`: a CSV link or a JSON feed; a data platform is
+added there from its own documentation). `packages/shared/src/inventory.ts` reads the list, whatever its column order,
+and leaves out and reports any row that isn't clear. The differences wait for an admin, line by line, and
+expire after a week. Approved prices show on the project page with the date they were checked; units nobody
+has confirmed for a while stop showing. A listing made from a unit follows its price and comes off the
+website when it sells. Listing checks finds likely duplicates, and can ask agents whether old listings are
+still available (off until set under Settings).
+
 ### Leads coming in from portals and ad lead forms
 
 `POST /inbound/{brokerage}/leads/{source}` takes leads from `property_finder`, `bayut`, `dubizzle`, `meta_ads` or `tiktok_ads`. It needs the brokerage's inbound key (made in Settings, Lead sources) as `?key=`, an `x-api-key` header or a bearer token. The body is one lead or up to 50; flat fields, nested `contact`/`property` objects and label/value arrays are all read. A `reference` that matches a listing sends the lead to that listing's agent, and each portal's own lead ID makes a resend harmless. Three more ways in, from most to least reliable:

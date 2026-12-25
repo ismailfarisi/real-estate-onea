@@ -109,6 +109,29 @@ export default async function ProjectPage({ params }: { params: Params }) {
               </section>
             ) : null}
 
+            {p.units?.items.length ? (
+              <section id="units">
+                <h2 className="label">{t('Homes for sale now')}</h2>
+                <div className="table-scroll">
+                  <table className="units">
+                    <thead><tr><th scope="col">{t('Bedrooms')}</th><th scope="col">{t('Type')}</th><th scope="col">{t('Size (sq ft)')}</th><th scope="col">{t('Floor')}</th><th scope="col">{t('Price')}</th></tr></thead>
+                    <tbody>
+                      {p.units.items.slice(0, 20).map((u, k) => (
+                        <tr key={k}>
+                          <td>{u.bedrooms !== null ? beds(u.bedrooms, i) : '–'}</td>
+                          <td>{u.type ? typeText(u.type, i) : '–'}</td>
+                          <td>{u.sizeSqft ? u.sizeSqft.toLocaleString('en-AE') : '–'}</td>
+                          <td>{u.floor ?? '–'}</td>
+                          <td>{money(u.price, i)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="muted">{t('{count} homes in all. Prices are from the developer’s list, last checked on {date}, and can change before you book.', { count: p.units.total, date: new Intl.DateTimeFormat(i.lang === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' }).format(new Date(p.units.checkedAt)) })}</p>
+              </section>
+            ) : null}
+
             {images.length > 1 ? <section><h2 className="label">{t('Gallery')}</h2><Gallery images={images.map((src) => pic(src))} title={p.title} /></section> : null}
             {d.amenities?.length ? <section><h2 className="label">{t('Amenities')}</h2><ul className="chips">{d.amenities.map((a) => <li key={a}>{t(a)}</li>)}</ul></section> : null}
             {d.floorPlans?.length ? <section id="plans"><h2 className="label">{t('Floor plans')}</h2><FloorPlans plans={d.floorPlans} i={i} /></section> : null}

@@ -52,6 +52,7 @@ const MATRIX: Array<[method: string, path: string, body: unknown, allowed: Who[]
   // Inventory
   ['GET', '/inventory/sources', undefined, EVERYONE],
   ['GET', '/inventory/providers', undefined, MANAGERS],
+  ['GET', '/inventory/projects', undefined, MANAGERS],
   ['POST', '/inventory/sources', {}, MANAGERS],
   ['PATCH', `/inventory/sources/${X}`, {}, MANAGERS],
   ['POST', `/inventory/sources/${X}/lists`, { table: [['Unit', 'Price'], ['101', '1,000,000']] }, ['owner', 'admin', 'coord']],

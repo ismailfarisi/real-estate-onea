@@ -12,7 +12,7 @@ export async function saveSettings(_: FormState, fd: FormData): Promise<FormStat
     pool: { dailyClaimCap: num(fd, 'dailyClaimCap'), returnAfterHours: num(fd, 'returnAfterHours') },
     duplicates: { strategy: str(fd, 'dupStrategy'), matchWindowDays: num(fd, 'matchWindowDays') },
     agentExit: { onTerminate: str(fd, 'onTerminate'), onLeave: str(fd, 'onLeave'), pauseAssignmentsOnLeave: bool(fd, 'pauseOnLeave') },
-    listings: { requireApproval: bool(fd, 'requireApproval') },
+    listings: { requireApproval: bool(fd, 'requireApproval'), staleAfterDays: num(fd, 'staleAfterDays'), hideAfterDays: num(fd, 'hideAfterDays') },
     commission: { defaultAgentSharePercent: num(fd, 'agentShare') },
     integrations: { whatsappTracking: bool(fd, 'whatsappTracking'), callTracking: bool(fd, 'callTracking') },
   };

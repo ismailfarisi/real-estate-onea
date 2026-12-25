@@ -16,12 +16,13 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { DEFAULT_STAGES, TRANSLATABLE_ENTITIES } from '@re/shared';
 import bcrypt from 'bcryptjs';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import type { Actor } from '../common/actor.js';
 import { slugify } from '../common/util.js';
+import type { InventoryService as Inventory } from '../modules/inventory/inventory.service.js';
 import { demoArabic } from './demo-arabic.js';
 import { DEMO_BRANDS, type DemoBrandName } from './demo-brands.js';
 import { DB, type Db } from './database.module.js';
@@ -58,6 +59,7 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
   await runMigrations();
   const { AppModule } = await import('../app.module.js');
   const { LeadsService } = await import('../modules/leads/leads.service.js');
+  const { InventoryService } = await import('../modules/inventory/inventory.service.js');
   const { DealsService } = await import('../modules/deals/deals.service.js');
   const app = await NestFactory.createApplicationContext(AppModule, { logger: quiet ? false : ['error', 'warn'] });
   const db = app.get<Db>(DB);
@@ -314,6 +316,9 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
       { tenantId, type: 'faq', slug: 'fees', title: 'What fees should I expect when renting?', body: 'Usually a 5% agency fee, a security deposit of 5% (unfurnished) and Ejari registration.', status: 'published', publishedAt: now },
     ]);
 
+    // ─── Units from a developer's price lists ──────────────────
+    if (brand === 'larkmoor') await demoUnits(app.get(InventoryService), db, { id: admin.id, tenantId, role: 'admin', teamId: null, name: admin.name }, now);
+
     // ─── Arabic, for a brand that shows its website in it ──────
     if ('languages' in look.branding && look.branding.languages.includes('ar')) {
       const { TranslationsService } = await import('../modules/translations/translations.service.js');
@@ -326,6 +331,26 @@ export async function seed({ reset = false, quiet = false, slug = 'demo', brand 
     log(`  password for all:    ${userPassword}${password || slug === 'demo' ? '' : '  (shown once)'}\n`);
   } finally {
     await app.close();
+  }
+}
+
+/** Three price lists for the sample canal project: last month's and last week's, approved, and today's, which waits. */
+async function demoUnits(inventory: Inventory, db: Db, admin: Actor, now: Date) {
+  const [project] = await db.select({ id: contentEntries.id }).from(contentEntries).where(and(eq(contentEntries.tenantId, admin.tenantId), eq(contentEntries.slug, 'example-canal-residences')));
+  const [bay] = await db.select({ id: areas.id }).from(areas).where(and(eq(areas.tenantId, admin.tenantId), eq(areas.slug, 'business-bay')));
+  const source = await inventory.saveSource(admin, { name: 'Canal Residences', developer: 'Example Developments', projectId: project.id, areaId: bay?.id, showOnSite: true, staleAfterDays: 90 });
+  const kinds = [{ beds: '1', size: 740, rate: 1_690 }, { beds: '2', size: 1_140, rate: 1_660 }, { beds: '3', size: 1_690, rate: 1_640 }];
+  const all = [4, 7, 11, 16, 21].flatMap((floor) => kinds.map((k, i) => ({ code: `${floor}0${i + 1}`, floor, beds: k.beds, size: k.size + floor * 2, price: Math.round(((k.size + floor * 2) * (k.rate + floor * 6)) / 1_000) * 1_000, view: i === 0 ? 'City' : 'Canal' })));
+  const sheet = (price: (u: (typeof all)[number], i: number) => number, state: (i: number) => string) => [['Unit No.', 'Type', 'Bedrooms', 'Total Area (sq.ft)', 'Selling Price (AED)', 'Status', 'Floor', 'View'], ...all.map((u, i) => [u.code, 'Apartment', u.beds, String(u.size), price(u, i).toLocaleString('en-US'), state(i), String(u.floor), u.view])];
+  const day = (n: number) => new Date(now.getTime() - n * 86_400_000);
+  const lists: [Date, string[][]][] = [
+    [day(38), sheet((u) => u.price, (i) => (i === 3 ? 'Reserved' : 'Available'))],
+    [day(6), sheet((u, i) => (i % 3 === 1 ? Math.round((u.price * 0.97) / 1_000) * 1_000 : u.price), (i) => (i === 3 ? 'Sold' : i === 8 ? 'Reserved' : 'Available'))],
+    [now, sheet((u, i) => (i % 3 === 1 ? Math.round((u.price * 0.97) / 1_000) * 1_000 : i === 14 ? Math.round((u.price * 1.21) / 1_000) * 1_000 : i === 12 ? u.price + 25_000 : u.price), (i) => (i === 3 || i === 8 ? 'Sold' : i === 5 ? 'Reserved' : 'Available'))],
+  ];
+  for (const [i, [at, table]] of lists.entries()) {
+    const b = await inventory.receive(admin.tenantId, source.id, table, { fileName: `Canal Residences ${at.toISOString().slice(0, 10)}.xlsx`, by: admin.id, now: at });
+    if (i < lists.length - 1) await inventory.decide(admin, b.id, { approve: true }, at);
   }
 }
 

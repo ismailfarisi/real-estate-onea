@@ -20,6 +20,12 @@ export class InventoryController {
     return PROVIDERS.map(({ key, label, hint }) => ({ key, label, hint }));
   }
 
+  /** The project pages units can belong to. */
+  @Get('projects') @RequirePermission('listings.approve')
+  projects(@CurrentActor() actor: Actor) {
+    return this.inventory.projects(actor);
+  }
+
   @Post('sources') @RequirePermission('listings.approve')
   add(@CurrentActor() actor: Actor, @Body() dto: SourceDto) {
     return this.inventory.saveSource(actor, dto);

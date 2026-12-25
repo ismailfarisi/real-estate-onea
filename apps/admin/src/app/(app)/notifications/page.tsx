@@ -21,6 +21,8 @@ const KIND_WORDS: Record<NotificationKind, string> = {
   viewing_requested: 'Someone asks for a viewing',
   viewing_changed: 'A viewing of mine is moved or cancelled',
   viewing_soon: 'A viewing of mine is coming up',
+  import_waiting: 'A developer’s price list waits for approval, or a feed can’t be read',
+  listing_stale: 'Listings of mine need a check that they are still available',
 };
 
 export default async function AlertsPage({ searchParams }: { searchParams: Promise<{ page?: string; unread?: string }> }) {

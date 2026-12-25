@@ -135,7 +135,7 @@ describe.skipIf(!dbUp)('inventory over the API', () => {
     expect(await units()).toEqual({});
     expect((await publicProject()).units).toBeUndefined();
     expect((await h.api('coord', 'POST', `/inventory/lists/${r.body.id}/decision`, { approve: true })).status).toBe(403);
-    const bell = await h.q(`select n.kind, u.email from notifications n join users u on u.id = n.user_id where n.kind = 'import_waiting'`);
+    const bell = await h.q(`select n.kind, u.email from notifications n join users u on u.id = n.user_id where n.kind = 'import_waiting' and n.title like '%Test Towers%'`);
     expect(bell.map((b) => b.email).sort()).toEqual(['admin@demo.test', 'owner@demo.test']);
     expect((await yes(r.body.id)).body).toEqual({ applied: 3, skipped: 0, conflicts: 0 });
     expect(Object.keys(await units())).toEqual(['101', '102', '201']);
@@ -209,7 +209,7 @@ describe.skipIf(!dbUp)('inventory over the API', () => {
     const steps = h.get(StepsService);
     const at = (days: number) => new Date(Date.now() + days * 86_400_000 + 60_000);
     await steps.runDue(at(1));
-    expect((await h.q(`select count(*)::int n from notifications where title like '%still waits'`))[0].n).toBe(2);
+    expect((await h.q(`select count(*)::int n from notifications where title = 'The Test Towers price list still waits'`))[0].n).toBe(2);
     await steps.runDue(at(7));
     expect((await yes(r.body.id)).body.message).toMatch(/waited too long/);
   });

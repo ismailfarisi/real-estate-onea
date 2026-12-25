@@ -6,9 +6,10 @@ import { getAgents, getAreas } from '@/lib/data';
 import { day, label } from '@/lib/format';
 import { can, getSession } from '@/lib/session';
 import { approveListing, archiveListing, deleteListing, duplicateListing, rejectListing, restoreListing, saveListing, submitListing } from '../actions';
+import { confirmListing } from '../../inventory/actions';
 import { ListingFields, type ListingValues } from '../listing-form';
 
-type Listing = ListingValues & { id: string; reference: string; status: string; agentId: string; rejectionReason: string | null; approvedAt: string | null; views: number; missingForApproval: string[]; slug: string };
+type Listing = ListingValues & { id: string; reference: string; status: string; agentId: string; rejectionReason: string | null; approvedAt: string | null; checkedAt: string | null; views: number; missingForApproval: string[]; slug: string };
 
 const MISSING: Record<string, string> = { permitNumber: 'the advertising permit', 'contract.type': 'the contract type', 'contract.expiresAt': 'the contract end date', price: 'the price', images: 'at least one photo' };
 
@@ -80,9 +81,11 @@ export default async function ListingPage({ params }: { params: Promise<{ id: st
             <h3>Approval</h3>
             <dl className="facts">
               <dt>Approved</dt><dd>{day(l.approvedAt)}</dd>
+              {l.status === 'published' ? <><dt>Last checked</dt><dd>{day(l.checkedAt ?? l.approvedAt)}</dd></> : null}
               <dt>Contract ends</dt><dd>{l.contract?.expiresAt ? day(l.contract.expiresAt) : '—'}</dd>
               <dt>Permit</dt><dd>{l.permitNumber ?? '—'}</dd>
             </dl>
+            {mayEdit && l.status === 'published' ? <ActionForm action={confirmListing} className=""><input type="hidden" name="id" value={l.id} /><Submit small variant="plain">Still available today</Submit></ActionForm> : null}
           </section>
           {approver && l.status === 'pending_approval' ? (
             <section className="panel">
