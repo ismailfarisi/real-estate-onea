@@ -74,6 +74,18 @@ describe.skipIf(!dbUp)('the property assistant', () => {
       expect(body.needs).toMatchObject({ purpose: 'rent', areas: ['dubai-marina'] });
       expect(body.says).toMatch(/للإيجار/);
     });
+    it('matches the handover year, and says when a home is later', async () => {
+      const find = async (q: string) => (await h.api('', 'POST', `${A}/search`, { q })).body;
+      const by28 = await find('off-plan 2 bedroom in Business Bay ready by 2028');
+      expect(by28.needs).toMatchObject({ readyBy: 2028 });
+      expect(by28.homes[0]).toMatchObject({ reference: expect.stringMatching(/-O-/), why: expect.arrayContaining(['Handover 2028-Q2']), but: [] });
+      const by27 = await find('off-plan 2 bedroom in Business Bay ready by 2027');
+      expect(by27.exactTotal).toBe(0);
+      expect(by27.homes[0].but).toEqual(['Handover 2028-Q2, later than you asked for']);
+      // Buying something that is ready later means off-plan homes count too, and finished ones still do.
+      const buy = await find('buy a 2 bedroom ready by 2028');
+      expect(new Set(buy.homes.map((x: { purpose: string }) => x.purpose))).toEqual(new Set(['sale', 'off_plan']));
+    });
     it('says so when it understood nothing, instead of guessing', async () => {
       const { body } = await h.api('', 'POST', `${A}/search`, { q: 'qwerty zxcvb' });
       expect(body).toMatchObject({ understood: false, homes: [], says: null });

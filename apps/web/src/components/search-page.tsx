@@ -111,6 +111,7 @@ export function searchRoute(purposeSeg: 'buy' | 'rent' | 'off-plan') {
           areas={areaOptions(site?.areas ?? [], facets, key, filters)}
           types={typeOptions(facets, key, filters, i)}
           amenities={amenityOptions(options, filters, i)}
+          handoverYears={options?.handoverYears}
           total={res?.total ?? 0}
           view={view}
           clearHref={clearAll}

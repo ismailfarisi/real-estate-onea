@@ -78,6 +78,7 @@ export default async function SettingsPage() {
           <h3>Listings, commission and tracking</h3>
           <div className="form cols">
             <label className="check wide"><input type="checkbox" name="requireApproval" defaultChecked={s.listings.requireApproval} /> Listings need an admin’s approval before going live</label>
+            <label className="check wide"><input type="checkbox" name="handoverFilter" defaultChecked={s.listings.handoverFilter} /> Let visitors filter off-plan homes by handover year</label>
             <Field label="Ask agents if a live listing is still available after (days)" hint="0 never asks." name="listings.staleAfterDays"><input name="staleAfterDays" type="number" min={0} max={365} defaultValue={s.listings.staleAfterDays} /></Field>
             <Field label="With no answer, take it off the website after (more days)" hint="0 never does." name="listings.hideAfterDays"><input name="hideAfterDays" type="number" min={0} max={365} defaultValue={s.listings.hideAfterDays} /></Field>
             <Field label="Agent’s default share of commission (%)" name="commission.defaultAgentSharePercent"><input name="agentShare" type="number" min={0} max={100} defaultValue={s.commission.defaultAgentSharePercent} /></Field>

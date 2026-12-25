@@ -19,6 +19,7 @@ export const SEARCH_PARAMS = [
   { name: 'maxSize', description: 'Biggest size in square feet', schema: { type: 'integer', minimum: 0 } },
   { name: 'furnished', description: 'furnished, unfurnished or partly (comma-separated); not for off-plan', schema: { type: 'string' } },
   { name: 'completion', description: 'ready or off_plan (sale only)', schema: { type: 'string', enum: ['ready', 'off_plan'] } },
+  { name: 'handoverBy', description: 'Latest handover year (off-plan only)', schema: { type: 'integer', minimum: 2020, maximum: 2049 } },
   { name: 'rentFrequency', description: 'yearly, monthly, weekly or daily (rent only)', schema: { type: 'string', enum: ['yearly', 'monthly', 'weekly', 'daily'] } },
   { name: 'amenity', description: 'An amenity the home must have; repeat for more', schema: { type: 'string' } },
   { name: 'q', description: 'Words to look for in the title, building or community', schema: { type: 'string', maxLength: 100 } },

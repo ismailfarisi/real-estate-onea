@@ -39,7 +39,7 @@ export const DEMO_BRANDS = {
       languages: ['ar'],
     },
     // The assistant answers by itself here, so the demo can be tried without anyone approving replies.
-    settings: { assistant: { enabled: true, mode: 'auto' }, investors: { enabled: true }, voice: { enabled: true } },
+    settings: { listings: { handoverFilter: true }, assistant: { enabled: true, mode: 'auto' }, investors: { enabled: true }, voice: { enabled: true } },
     hero: { title: 'Find a home that fits your life in Dubai', excerpt: 'Search homes to buy and rent, compare new projects, and book a viewing with someone who knows the area.' },
     about: {
       title: 'About Larkmoor Homes',

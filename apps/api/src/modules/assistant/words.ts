@@ -39,6 +39,9 @@ export function reasonText(r: FitReason, lang: Lang): string {
     case 'in_budget': return r.under >= 1000 ? (ar ? `أقل من ميزانيتك بـ ${aed(r.under, lang)}` : `${aed(r.under, lang)} under your budget`) : ar ? 'ضمن ميزانيتك' : 'Within your budget';
     case 'amenities': return ar ? `يتوفر: ${list(r.amenities)}` : `Has ${list(r.amenities)}`;
     case 'ready': return ar ? 'جاهز للسكن' : 'Ready to move into';
+    case 'handover': return ar ? `التسليم ${r.handover}` : `Handover ${r.handover}`;
+    case 'later_handover': return ar ? `التسليم ${r.handover}، بعد الموعد الذي طلبته` : `Handover ${r.handover}, later than you asked for`;
+    case 'no_handover': return ar ? 'موعد التسليم غير مذكور في الإعلان' : 'The listing gives no handover date';
     case 'over_budget': return ar ? `أعلى من ميزانيتك بـ ${aed(r.over, lang)}` : `${aed(r.over, lang)} over your budget`;
     case 'other_area': return r.area ? (ar ? `في ${r.area}، منطقة أخرى` : `In ${r.area}, a different area`) : ar ? 'في منطقة أخرى' : 'In a different area';
     case 'other_beds': return r.beds === null ? bedsText(null, lang) : ar ? `${bedsText(r.beds, lang)}، خلاف ما طلبت` : `${bedsText(r.beds, lang)}, not what you asked for`.replace(/^s/, 'S');
@@ -56,7 +59,8 @@ export function needsText(n: Needs, lang: Lang, areaNames: Map<string, string>):
   const year = n.purpose === 'rent' ? (ar ? ' سنويًا' : ' a year') : '';
   const money = n.budgetMin && n.budgetMax ? (ar ? `من ${aed(n.budgetMin, lang)} إلى ${aed(n.budgetMax, lang)}${year}` : `from ${aed(n.budgetMin, lang)} to ${aed(n.budgetMax, lang)}${year}`) : n.budgetMax ? (ar ? `حتى ${aed(n.budgetMax, lang)}${year}` : `up to ${aed(n.budgetMax, lang)}${year}`) : n.budgetMin ? (ar ? `من ${aed(n.budgetMin, lang)}${year}` : `from ${aed(n.budgetMin, lang)}${year}`) : '';
   const must = n.mustHave?.length ? (ar ? `مع ${n.mustHave.join('، ')}` : `with ${n.mustHave.join(', ')}`) : '';
-  return (ar ? [types, beds, what, areas && `في ${areas}`, money, must] : [beds, types, what, areas && `in ${areas}`, money, must]).filter(Boolean).join(' ');
+  const ready = n.readyBy ? (ar ? `بتسليم حتى ${n.readyBy}` : `ready by ${n.readyBy}`) : '';
+  return (ar ? [types, beds, what, areas && `في ${areas}`, money, ready, must] : [beds, types, what, areas && `in ${areas}`, money, ready, must]).filter(Boolean).join(' ');
 }
 
 const EN = {

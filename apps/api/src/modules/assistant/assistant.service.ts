@@ -723,6 +723,9 @@ export function cleanNeeds(raw: Record<string, unknown>, vocab: Vocabulary, visi
     }))].slice(0, 10);
   }
   if (Array.isArray(raw.mustHave)) n.mustHave = [...new Set(raw.mustHave.flatMap((a) => vocab.amenities.find((v) => plain(v) === plain(String(a))) ?? []))].slice(0, 8);
+  // Only a year they wrote themselves.
+  const year = int(raw.readyBy, 2049);
+  if (year && year >= 2020 && plain(visitor).includes(String(year))) n.readyBy = year;
   n.minBeds = int(raw.minBeds, LIMITS.rooms);
   n.maxBeds = int(raw.maxBeds, LIMITS.rooms);
   if (n.minBeds !== undefined && n.maxBeds !== undefined && n.minBeds > n.maxBeds) [n.minBeds, n.maxBeds] = [n.maxBeds, n.minBeds];

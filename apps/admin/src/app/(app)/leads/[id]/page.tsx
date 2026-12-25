@@ -131,6 +131,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
               {lead.needs?.minBeds !== undefined || lead.needs?.maxBeds !== undefined ? (<><dt>Bedrooms</dt><dd>{bedsWanted(lead.needs)}</dd></>) : null}
               {lead.needs?.timing ? (<><dt>When</dt><dd>{TIMING_WORDS[lead.needs.timing]}</dd></>) : null}
               {lead.needs?.finance ? (<><dt>Paying by</dt><dd>{FINANCE_WORDS[lead.needs.finance]}</dd></>) : null}
+              {lead.needs?.readyBy ? (<><dt>Ready by</dt><dd>{lead.needs.readyBy}</dd></>) : null}
               {lead.needs?.mustHave?.length ? (<><dt>Must have</dt><dd>{lead.needs.mustHave.join(', ')}</dd></>) : null}
               <dt>Source</dt><dd>{sourceLabel(lead.source)}{lead.sourceDetail ? <span className="sub">{lead.sourceDetail}</span> : null}</dd>
               {lead.language ? (<><dt>Wrote in</dt><dd>{LANGS[lead.language]?.name ?? lead.language}</dd></>) : null}

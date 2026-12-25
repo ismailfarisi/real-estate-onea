@@ -19,6 +19,8 @@ export interface Filters {
   maxSize?: number;
   furnished: string[];
   completion?: string;
+  /** Off-plan only: handed over by the end of this year. */
+  handoverBy?: number;
   rentFrequency?: string;
   amenities: string[];
   q?: string;
@@ -75,6 +77,7 @@ export function parseFilters(raw: Raw, key?: SearchKey): Filters {
     furnished: purpose === 'off_plan' ? [] : list(raw.furnished).filter((f) => (FURNISHING as readonly string[]).includes(f)),
     // Completion only means something when buying; the rent period only when renting.
     completion: purpose === 'sale' || !purpose ? pick(one(raw.completion), COMPLETION_STATUSES) : undefined,
+    handoverBy: purpose === 'off_plan' && (whole(raw.handoverBy, 2049) ?? 0) >= 2020 ? whole(raw.handoverBy, 2049) : undefined,
     rentFrequency: purpose === 'rent' || !purpose ? pick(one(raw.rentFrequency), RENT_FREQUENCIES) : undefined,
     amenities: amenities.slice(0, SEARCH_MAX_CHOICES),
     q: one(raw.q)?.slice(0, 100) || undefined,
@@ -85,7 +88,7 @@ export function parseFilters(raw: Raw, key?: SearchKey): Filters {
 /** How many filters are set (the keyword and sort order don't count). */
 export function activeCount(f: Filters) {
   return f.areas.length + f.types.length + f.furnished.length + f.amenities.length
-    + [f.minBeds ?? f.maxBeds, f.minBaths, f.minPrice ?? f.maxPrice, f.minSize ?? f.maxSize, f.completion, f.rentFrequency].filter((v) => v !== undefined).length;
+    + [f.minBeds ?? f.maxBeds, f.minBaths, f.minPrice ?? f.maxPrice, f.minSize ?? f.maxSize, f.completion, f.handoverBy, f.rentFrequency].filter((v) => v !== undefined).length;
 }
 
 /** The search address for these filters: one area and one type in the path, the rest as query values. */
@@ -101,6 +104,7 @@ export function filtersHref(purpose: Purpose, f: Filters, extra: Record<string, 
   for (const [k, v] of nums) if (v !== undefined) u.set(k, String(v));
   for (const x of f.furnished) u.append('furnished', x);
   if (f.completion && purpose === 'sale') u.set('completion', f.completion);
+  if (f.handoverBy && purpose === 'off_plan') u.set('handoverBy', String(f.handoverBy));
   if (f.rentFrequency && purpose === 'rent') u.set('rentFrequency', f.rentFrequency);
   for (const a of f.amenities) u.append('amenity', a);
   if (f.sort) u.set('sort', f.sort);
@@ -124,6 +128,7 @@ export function apiQuery(purpose: Purpose, f: Filters): Record<string, string | 
     maxSize: f.maxSize,
     furnished: f.furnished.length ? f.furnished.join(',') : undefined,
     completion: purpose === 'sale' ? f.completion : undefined,
+    handoverBy: purpose === 'off_plan' ? f.handoverBy : undefined,
     rentFrequency: purpose === 'rent' ? f.rentFrequency : undefined,
     amenities: f.amenities.length ? f.amenities : undefined,
     q: f.q,
@@ -167,6 +172,7 @@ export function chips(purpose: Purpose, f: Filters, areaName: (slug: string) => 
   if (size) out.push({ label: size, href: without({ minSize: undefined, maxSize: undefined }) });
   for (const x of f.furnished) out.push({ label: i.t(FURNISHING_TEXT[x] ?? x), href: without({ furnished: f.furnished.filter((y) => y !== x) }) });
   if (f.completion) out.push({ label: i.t(COMPLETION_TEXT[f.completion]), href: without({ completion: undefined }) });
+  if (f.handoverBy) out.push({ label: i.t('Handover by {year}', { year: f.handoverBy }), href: without({ handoverBy: undefined }) });
   if (f.rentFrequency) out.push({ label: i.t(`Paid ${f.rentFrequency}`), href: without({ rentFrequency: undefined }) });
   for (const a of f.amenities) out.push({ label: i.t(a), href: without({ amenities: f.amenities.filter((x) => x !== a) }) });
   if (f.q) out.push({ label: `“${f.q}”`, href: without({ q: undefined }) });

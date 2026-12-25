@@ -52,7 +52,7 @@ export interface Listing extends Omit<Card, 'floorPlanCount'> {
   description: string | null; amenities: string[]; floorPlans: string[]; tourUrl: string | null; permitNumber: string | null; furnished: string | null; completionStatus: string | null;
   developer: string | null; handoverDate: string | null; updatedAt: string; descriptionTranslated?: boolean; agent: { name: string; slug: string | null; phone: string | null; email: string | null; photoUrl: string | null; brn: string | null; languages: string[] };
 }
-export interface SearchOptions { amenities: { name: string; count: number }[] }
+export interface SearchOptions { amenities: { name: string; count: number }[]; /** Off-plan, and only where the filter is switched on. */ handoverYears?: number[] }
 export interface SearchResult { items: Card[]; total: number; page: number; pageSize: number }
 export interface Facets {
   byType: { purpose: string; type: string; count: number }[];

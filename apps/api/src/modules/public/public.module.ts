@@ -56,6 +56,8 @@ export class SearchQuery extends LangQuery {
   @IsOptional() @Transform(toList) @IsArray() @ArrayMaxSize(FURNISHING.length) @IsIn(FURNISHING, { each: true }) furnished?: string[];
   /** Ready also covers homes with no status set: resale homes are built. */
   @IsOptional() @IsIn(COMPLETION_STATUSES) completion?: string;
+  /** Handed over by the end of this year. Finished homes always count. */
+  @IsOptional() @num() @IsInt() @Min(2020) @Max(2049) handoverBy?: number;
   @IsOptional() @IsIn(RENT_FREQUENCIES) rentFrequency?: string;
   /** Every amenity named must be on the listing (letter case doesn't matter). */
   @IsOptional() @Transform(toNames) @IsArray() @ArrayMaxSize(SEARCH_MAX_CHOICES) @IsString({ each: true }) @Length(1, 80, { each: true }) amenities?: string[];
@@ -164,6 +166,7 @@ export function searchConditions(q: SearchQuery): SQL[] {
   if (q.furnished?.length) where.push(inArray(listings.furnished, q.furnished));
   if (q.completion === 'off_plan') where.push(eq(listings.completionStatus, 'off_plan'));
   if (q.completion === 'ready') where.push(sql`${listings.completionStatus} is distinct from 'off_plan'`);
+  if (q.handoverBy) where.push(sql`((${listings.purpose} <> 'off_plan' and ${listings.completionStatus} is distinct from 'off_plan') or substring(${listings.handoverDate} from '20[0-9][0-9]')::int <= ${q.handoverBy})`);
   if (q.rentFrequency) where.push(eq(listings.rentFrequency, q.rentFrequency));
   for (const a of q.amenities ?? []) {
     where.push(sql`exists (select 1 from jsonb_array_elements_text(${listings.amenities}) am where lower(trim(am)) = ${a.toLowerCase()})`);
@@ -303,7 +306,10 @@ export class PublicService {
       order by count(*) desc, lower(trim(a))
       limit ${SEARCH_AMENITY_OPTIONS}`);
     const rows = res.rows as { name: string; count: number }[];
-    return { amenities: rows.map((r) => ({ name: r.name, count: Number(r.count) })) };
+    const out = { amenities: rows.map((r) => ({ name: r.name, count: Number(r.count) })) };
+    if (q.purpose !== 'off_plan' || !(await this.settings.get(t.id)).listings.handoverFilter) return out;
+    const years = await this.db.execute<{ year: number }>(sql`select distinct substring(handover_date from '20[0-9][0-9]')::int as year from ${listings} where tenant_id = ${t.id} and status = 'published' and purpose = 'off_plan' and handover_date ~ '20[0-9][0-9]' order by 1`);
+    return { ...out, handoverYears: years.rows.map((r) => r.year) };
   }
 
   async listing(slug: string, listingSlug: string, wanted?: Lang) {

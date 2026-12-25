@@ -94,6 +94,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
               <dt>Budget</dt><dd>{n.budgetMax ? `${n.budgetMin ? `${money(n.budgetMin)} to ` : 'Up to '}${money(n.budgetMax)}` : n.budgetMin ? `From ${money(n.budgetMin)}` : '—'}{n.purpose === 'rent' && (n.budgetMax || n.budgetMin) ? <span className="sub">a year</span> : null}</dd>
               <dt>When</dt><dd>{n.timing ? TIMING_WORDS[n.timing] : '—'}</dd>
               <dt>Paying by</dt><dd>{n.finance ? FINANCE_WORDS[n.finance] : '—'}</dd>
+              {n.readyBy ? (<><dt>Ready by</dt><dd>{n.readyBy}</dd></>) : null}
               {n.mustHave?.length ? (<><dt>Must have</dt><dd>{n.mustHave.join(', ')}</dd></>) : null}
               <dt>Phone</dt><dd>{c.contact.phone ?? '—'}</dd>
               <dt>Email</dt><dd>{c.contact.email ?? '—'}</dd>

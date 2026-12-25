@@ -14,6 +14,7 @@ interface Props {
   areas: Option[];
   types: Option[];
   amenities: Option[];
+  handoverYears?: number[];
   total: number;
   view: 'list' | 'map';
   clearHref: string;
@@ -193,6 +194,11 @@ export function SearchFilters(p: Props) {
             {p.purpose === 'sale' ? (
               <label className="field"><span>{t('Completion')}</span>
                 <select name="completion" defaultValue={f.completion ?? ''}><option value="">{t('Any')}</option>{Object.entries(COMPLETION_TEXT).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select>
+              </label>
+            ) : null}
+            {p.handoverYears?.length ? (
+              <label className="field"><span>{t('Handover by')}</span>
+                <select name="handoverBy" defaultValue={val(f.handoverBy)}><option value="">{t('Any')}</option>{[...new Set([...p.handoverYears, ...(f.handoverBy ? [f.handoverBy] : [])])].sort().map((y) => <option key={y} value={y}>{y}</option>)}</select>
               </label>
             ) : null}
             {p.purpose === 'rent' ? (

@@ -33,6 +33,7 @@ class AgentExitSettings {
   @IsOptional() @IsBoolean() pauseAssignmentsOnLeave?: boolean;
 }
 class ListingSettings {
+  @IsOptional() @IsBoolean() handoverFilter?: boolean;
   @IsOptional() @IsBoolean() requireApproval?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(APPROVAL_FIELD_CHOICES.length) @IsString({ each: true }) @IsIn(APPROVAL_FIELD_CHOICES, { each: true }) requiredForApproval?: string[];
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) @Max(365) staleAfterDays?: number;

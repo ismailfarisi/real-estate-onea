@@ -10,6 +10,7 @@ export const NOTE_NEEDS = tool('note_needs', 'Write down what the visitor is loo
   areas: { type: 'array', items: { type: 'string' }, description: 'Area addresses from the list you were given' },
   minBeds: count('Fewest bedrooms; 0 is a studio'), maxBeds: count('Most bedrooms'), budgetMin: count('AED'), budgetMax: count('AED'),
   timing: { type: 'string', enum: NEED_TIMINGS }, finance: { type: 'string', enum: NEED_FINANCE }, use: { type: 'string', enum: NEED_USES, description: 'To live in or to invest' },
+  readyBy: { type: 'integer', minimum: 2020, maximum: 2049, description: 'The latest handover year they want, like 2027' },
   mustHave: { type: 'array', items: { type: 'string' }, description: 'Amenities from the list you were given' },
 });
 

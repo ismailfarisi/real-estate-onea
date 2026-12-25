@@ -48,6 +48,11 @@ describe('reading what someone asks for', () => {
     expect(understand('I am looking for a flat', vocab).contact).toEqual({});
   });
 
+  it('reads the year it has to be ready by, and no other year', () => {
+    expect(understand('two bedrooms in Dubai Marina under 1.5 million, ready in 2027', vocab).needs).toMatchObject({ minBeds: 2, maxBeds: 2, budgetMax: 1_500_000, readyBy: 2027 });
+    expect(['handover by Q4 2028', 'completion in 2028', 'a 2028 handover', 'التسليم في 2028', 'جاهزة في 2028'].map((t) => understand(t, vocab).needs.readyBy)).toEqual(Array(5).fill(2028));
+    expect(['I moved here in 2027', 'ready to buy, budget 2,027,000', 'built in 2015'].map((t) => understand(t, vocab).needs.readyBy)).toEqual([undefined, undefined, undefined]);
+  });
   it('knows a person, a viewing, a cancel, a stop and a question about what it is', () => {
     expect(understand('can I speak to an agent', vocab).human).toBe(true);
     expect(understand('book a viewing of the second one', vocab)).toMatchObject({ viewing: true, ordinal: 2 });

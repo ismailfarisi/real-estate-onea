@@ -1,5 +1,5 @@
-import type { FitReason, Needs } from '@re/shared';
-import { and, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { type FitReason, handoverYear, type Needs } from '@re/shared';
+import { and, eq, inArray, ne, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../database/database.module.js';
 import { areas, listings } from '../../database/schema.js';
 
@@ -35,7 +35,9 @@ export const matchColumns = {
  */
 export async function matchHomes(db: Db, tenantId: string, n: Needs, opts: { limit?: number; exclude?: string[] } = {}): Promise<{ homes: Match[]; exactTotal: number }> {
   const where: (SQL | undefined)[] = [eq(listings.tenantId, tenantId), eq(listings.status, 'published')];
-  if (n.purpose) where.push(eq(listings.purpose, n.purpose));
+  // Someone buying a home that is ready in a later year is looking at off-plan homes too.
+  if (n.purpose) where.push(n.purpose === 'sale' && n.readyBy ? inArray(listings.purpose, ['sale', 'off_plan']) : eq(listings.purpose, n.purpose));
+  else if (n.readyBy) where.push(ne(listings.purpose, 'rent'));
   if (n.types?.length) where.push(inArray(listings.propertyType, n.types));
   if (n.budgetMax) where.push(sql`${YEARLY} <= ${n.budgetMax * (1 + STRETCH)}`);
   if (n.budgetMin) where.push(sql`${YEARLY} >= ${n.budgetMin}`);
@@ -71,8 +73,14 @@ export async function matchHomes(db: Db, tenantId: string, n: Needs, opts: { lim
       if (got.length) why.push({ code: 'amenities', amenities: got });
       if (not.length) but.push({ code: 'missing_amenities', amenities: not });
     }
-    if (n.timing === 'now' && r.purpose !== 'off_plan' && r.completionStatus !== 'off_plan') why.push({ code: 'ready' });
-    const cents = but.reduce((s, b) => s + (b.code === 'other_area' ? 3 : b.code === 'other_beds' ? 3 : b.code === 'over_budget' ? 1 + b.percent / 10 : 1), 0);
+    const built = r.purpose !== 'off_plan' && r.completionStatus !== 'off_plan';
+    if (built && (n.timing === 'now' || n.readyBy)) why.push({ code: 'ready' });
+    else if (n.readyBy) {
+      const year = handoverYear(r.handoverDate);
+      if (!year) but.push({ code: 'no_handover' });
+      else (year <= n.readyBy ? why : but).push({ code: year <= n.readyBy ? 'handover' : 'later_handover', handover: r.handoverDate! });
+    }
+    const cents = but.reduce((s, b) => s + (b.code === 'other_area' ? 3 : b.code === 'other_beds' || b.code === 'later_handover' ? 3 : b.code === 'over_budget' ? 1 + b.percent / 10 : 1), 0);
     const { yearly: _y, price, ...home } = r;
     return { ...home, price: price === null ? null : Number(price), exact: but.length === 0, why, but, misses: cents };
   });

@@ -25,6 +25,8 @@ export interface Needs {
   timing?: NeedTiming;
   finance?: NeedFinance;
   use?: NeedUse;
+  /** The latest year it may be handed over. A finished home always fits. */
+  readyBy?: number;
   /** Amenities they must have, as the listings name them. */
   mustHave?: string[];
 }
@@ -48,6 +50,9 @@ export const VIEWING_OPEN: readonly ViewingState[] = ['requested', 'confirmed'];
 export const ASSISTANT_MODES = ['approve', 'auto'] as const;
 export type AssistantMode = (typeof ASSISTANT_MODES)[number];
 
+/** The year in a handover date, however it was typed: "2028-Q2", "Q4 2027", "June 2027". */
+export const handoverYear = (v: string | null | undefined) => Number(/(?<!\d)20\d\d(?!\d)/.exec(v ?? '')?.[0]) || null;
+
 /** One thing about a home that matches, or doesn't, what someone asked for. */
 export type FitReason =
   | { code: 'area'; area: string }
@@ -56,6 +61,9 @@ export type FitReason =
   | { code: 'in_budget'; under: number }
   | { code: 'amenities'; amenities: string[] }
   | { code: 'ready' }
+  | { code: 'handover'; handover: string }
+  | { code: 'later_handover'; handover: string }
+  | { code: 'no_handover' }
   | { code: 'over_budget'; over: number; percent: number }
   | { code: 'other_area'; area: string | null }
   | { code: 'other_beds'; beds: number | null }

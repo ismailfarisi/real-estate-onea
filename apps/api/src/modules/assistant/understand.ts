@@ -175,6 +175,9 @@ export function understand(raw: string, vocab: Vocabulary): Understood {
   else if (any(rest, ['pre-approved', 'preapproved', 'pre approved', 'pre-approval', 'موافقة مبدئية'])) needs.finance = 'mortgage_approved';
   else if (any(rest, ['mortgage', 'loan', 'finance', 'bank', 'رهن', 'تمويل', 'قرض'])) needs.finance = 'mortgage';
 
+  const ready = /(?:ready|hand(?:ed)? ?over|complet(?:e|ed|es|ion)|deliver(?:ed|y)|finished|تسليم\S*|التسليم|يسلم|جاهز\S*)(?:[^.\d]|q[1-4]){0,20}(20[2-4]\d)(?!\d)|(20[2-4]\d)\s*(?:hand ?over|completion|delivery)/.exec(rest);
+  if (ready) needs.readyBy = +(ready[1] ?? ready[2]);
+
   const must = vocab.amenities.filter((a) => a.length >= 3 && (has(rest, plain(a)) || amenityWords(a).some((w) => has(rest, w))));
   if (must.length) needs.mustHave = must.slice(0, 8);
 

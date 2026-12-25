@@ -22,6 +22,7 @@ export const ar: Dictionary = {
     'That was a lot of messages at once. Please wait a minute and try again.': 'أرسلت رسائل كثيرة في وقت قصير. يرجى الانتظار دقيقة ثم المحاولة مرة أخرى.', 'Please keep the message under 1,500 characters.': 'يرجى ألا تزيد الرسالة على 1500 حرف.',
     'This chat has ended. Send your message again to start a new one.': 'انتهت هذه المحادثة. أرسل رسالتك مرة أخرى لبدء محادثة جديدة.', 'We couldn’t send that. Please try again, or call us.': 'تعذّر إرسال رسالتك. حاول مرة أخرى أو اتصل بنا.',
     Advisor: 'مستشار', 'You wrote:': 'كتبت:', 'Assistant:': 'المساعد:', 'No longer on our site': 'لم يعد معروضًا على موقعنا', 'The price has changed since this message.': 'تغيّر السعر منذ هذه الرسالة.', 'Different:': 'مختلف:',
+    'Handover by': 'التسليم حتى', 'Handover by {year}': 'التسليم حتى {year}',
     // Calls with the assistant
     Talk: 'تحدّث', 'to the assistant': 'مع المساعد', 'You’ll speak with an automated assistant, not a person. We keep a written copy of what is said so our team can help. We don’t record the sound.': 'ستتحدث مع مساعد آلي وليس مع شخص. نحتفظ بنسخة مكتوبة مما يُقال ليتمكن فريقنا من مساعدتك، ولا نسجّل الصوت.',
     'Your browser will ask to use your microphone.': 'سيطلب متصفحك الإذن باستخدام الميكروفون.', 'What is said on the call': 'ما يُقال في المكالمة', 'You said:': 'قلت:', 'Calling…': 'جارٍ الاتصال…', 'On the call': 'المكالمة جارية', 'The call has ended.': 'انتهت المكالمة.',

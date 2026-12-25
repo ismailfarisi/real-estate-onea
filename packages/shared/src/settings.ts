@@ -42,6 +42,8 @@ export interface TenantSettings {
   };
   listings: {
     requireApproval: boolean;
+    /** Shows a handover year filter on the website's off-plan search. */
+    handoverFilter: boolean;
     /** Fields that must be filled before a listing can be approved. */
     requiredForApproval: string[];
     /** Agents are asked whether a live listing is still available after this many days; 0 never asks. */
@@ -135,7 +137,7 @@ export const DEFAULT_SETTINGS: TenantSettings = {
   pool: { dailyClaimCap: 20, returnAfterHours: 72 },
   duplicates: { strategy: 'existing_agent', matchWindowDays: 0 },
   agentExit: { onTerminate: 'team_leader', onLeave: 'keep', pauseAssignmentsOnLeave: true },
-  listings: { requireApproval: true, requiredForApproval: ['permitNumber', 'contract.type', 'contract.expiresAt', 'price', 'images'], staleAfterDays: 0, hideAfterDays: 0 },
+  listings: { requireApproval: true, requiredForApproval: ['permitNumber', 'contract.type', 'contract.expiresAt', 'price', 'images'], staleAfterDays: 0, hideAfterDays: 0, handoverFilter: false },
   commission: { defaultAgentSharePercent: 50 },
   integrations: { whatsappTracking: false, callTracking: false },
   notifications: { email: true, followUpLeadMinutes: 15 },
